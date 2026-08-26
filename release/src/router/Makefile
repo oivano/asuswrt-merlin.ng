@@ -3135,8 +3135,7 @@ openssl-3.5/Makefile: openssl-3.5/include/openssl/configuration.h.in
 
 .PHONY: openssl-3.5
 openssl-3.5: openssl-3.5/Makefile
-	$(MAKE) -C $@ $(PARALLEL_BUILD)
-	$(MAKE) $@-stage
+	$(MAKE) -C openssl-3.5 $(PARALLEL_BUILD) && $(MAKE) $@-stage
 
 openssl-3.5-stage:
 	$(MAKE) -C openssl-3.5 install_sw DESTDIR=$(STAGEDIR)
