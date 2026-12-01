@@ -41,6 +41,28 @@
 OPENSSL_KEY_FALLBACK(RSA, key, n, e, d)
 #endif
 
+#define RSA_PUBLIC_KEY_MAX_MODULUS_BITS 8192
+#define RSA_PUBLIC_KEY_MAX_EXPONENT_BITS 64
+
+static bool rsa_public_key_is_bounded(const BIGNUM *n, const BIGNUM *e)
+{
+	if (!n || !e || BN_is_zero(n) || BN_is_negative(n) ||
+		BN_is_zero(e) || BN_is_negative(e) || !BN_is_odd(e) ||
+		BN_cmp(e, BN_value_one()) <= 0)
+	{
+		return FALSE;
+	}
+	if (BN_num_bits(n) > RSA_PUBLIC_KEY_MAX_MODULUS_BITS)
+	{
+		return FALSE;
+	}
+	if (BN_num_bits(e) > RSA_PUBLIC_KEY_MAX_EXPONENT_BITS)
+	{
+		return FALSE;
+	}
+	return BN_cmp(e, BN_value_one()) > 0;
+}
+
 typedef struct private_openssl_rsa_public_key_t private_openssl_rsa_public_key_t;
 
 /**
@@ -598,6 +620,12 @@ openssl_rsa_public_key_t *openssl_rsa_public_key_load(key_type_t type,
 
 		bn_n = BN_bin2bn((const u_char*)n.ptr, n.len, NULL);
 		bn_e = BN_bin2bn((const u_char*)e.ptr, e.len, NULL);
+		if (!rsa_public_key_is_bounded(bn_n, bn_e))
+		{
+			BN_free(bn_n);
+			BN_free(bn_e);
+			return NULL;
+		}
 
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 		OSSL_PARAM_BLD *bld;
@@ -646,6 +674,23 @@ openssl_rsa_public_key_t *openssl_rsa_public_key_load(key_type_t type,
 	if (!key)
 	{
 		return NULL;
+	}
+	{
+		RSA *rsa = EVP_PKEY_get1_RSA(key);
+		const BIGNUM *bn_n = NULL, *bn_e = NULL;
+
+		if (!rsa)
+		{
+			EVP_PKEY_free(key);
+			return NULL;
+		}
+		RSA_get0_key(rsa, &bn_n, &bn_e, NULL);
+		RSA_free(rsa);
+		if (!rsa_public_key_is_bounded(bn_n, bn_e))
+		{
+			EVP_PKEY_free(key);
+			return NULL;
+		}
 	}
 	this = create_internal(key);
 	return &this->public;
