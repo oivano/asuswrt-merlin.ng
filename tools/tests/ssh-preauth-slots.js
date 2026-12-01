@@ -84,6 +84,7 @@ assert.equal(admit('198.51.100.1', 30), true);
 
 assert.match(config, /^CONFIG_NETFILTER_XT_MATCH_CONNLIMIT=y$/m);
 assert.match(config, /^CONFIG_NETFILTER_XT_MATCH_HASHLIMIT=m$/m);
+assert.match(config, /^CONFIG_NETFILTER_XT_MATCH_RECENT=y$/m);
 const helper = firewall.match(/static void write_ssh_wan_limits\([\s\S]*?\n\}/)[0];
 assert.match(helper, /nvram_get_int\("sshd_enable"\) != 1/);
 assert.match(helper, /ipv6 \? 64 : 32/);
