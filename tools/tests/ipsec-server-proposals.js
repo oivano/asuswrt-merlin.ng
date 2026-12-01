@@ -7,7 +7,28 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const rc = read('release/src/router/rc/rc_ipsec.c');
 const topology = rc.slice(rc.indexOf('void rc_ipsec_topology_set()\n{'),
     rc.indexOf('void rc_ipsec_nvram_convert_check('));
+const daemonConfig = rc.slice(rc.indexOf('void rc_strongswan_conf_set()\n{'),
+    rc.indexOf('void rc_strongswan_conf_set()\n{') + 1800);
+const legacyXauthWriter = rc.slice(rc.indexOf('void rc_ipsec_psk_xauth_rw_init()\n{'),
+    rc.indexOf('void rc_ipsec_secrets_set()\n{'));
 const policy = topology.match(/const char \*server_ike = "([^"]+)";/)[1];
+
+assert.match(daemonConfig, /ikesa_limit = 1024\\n/,
+    'Bound the global number of IKE_SAs with headroom');
+assert.match(daemonConfig, /init_limit_half_open = 1000\\n/,
+    'Bound half-open IKE_SAs with headroom');
+assert.match(topology, /if\(PROF_SVR == prof_count && i == 0 &&\s*!nvram_get_int\("ipsec_server_ikev1_enable"\)\)\s*continue;/,
+    'IKEv1 server profile 1 must be opt-in');
+assert.match(legacyXauthWriter,
+    /if\s*\(!nvram_get_int\("ipsec_server_ikev1_enable"\)\)\s*return;[\s\S]*?ipsec_config_open\("\/etc\/ipsec\.conf",\s*1\)/,
+    'Legacy wildcard IKEv1 XAuth responder must also be opt-in');
+assert.match(read('release/src/router/shared/defaults.c'),
+    /\{ "ipsec_server_ikev1_enable",\s*"0"/,
+    'IKEv1 compatibility must default to disabled');
+const web = read('release/src/router/www/Advanced_VPN_IPSec.asp');
+assert.match(web, /name="ipsec_server_ikev1_enable"/);
+assert.match(web, /IKEv1 has weaker denial-of-service\s+resistance/);
+assert.match(web, /init_css_switch\("radio_ipsec_ikev1", ipsec_server_ikev1_enable == "1"/);
 
 assert.ok(policy.endsWith('!'), 'Do not append implicit strongSwan defaults');
 const proposals = policy.slice(0, -1).split(',');
