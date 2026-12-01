@@ -82,12 +82,13 @@ function initial(){
 	var firmver = '<% nvram_get("firmver"); %>';
 	var buildno = '<% nvram_get("buildno"); %>';
 	var extendno = '<% nvram_get("extendno"); %>';
+	var fwver = (based_modelid == "DSL-AC68U") ? buildno : firmver + '.' + buildno;
 	if ((extendno == "") || (extendno == "0"))
-		document.getElementById("fwver").innerHTML = firmver + '.' + buildno;
+		document.getElementById("fwver").innerHTML = fwver;
 	else if (/^[0-9]+-ion$/.test(extendno))
-		document.getElementById("fwver").innerHTML = firmver + '.' + buildno + '_' + extendno;
+		document.getElementById("fwver").innerHTML = fwver + '_' + extendno;
 	else
-		document.getElementById("fwver").innerHTML = firmver + '.' + buildno + '-' + extendno;
+		document.getElementById("fwver").innerHTML = fwver + '-' + extendno;
 
 
 	var rc_caps = "<% nvram_get("rc_support"); %>";
