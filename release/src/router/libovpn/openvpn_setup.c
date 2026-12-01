@@ -628,8 +628,14 @@ int ovpn_write_server_config(ovpn_sconf_t *sconf, int unit) {
 static bool
 client_custom_line_is_unsafe(const char *line, size_t length)
 {
+	static const char *managed[] = {
+		"dev", "dev-type", "auth-user-pass", "ca", "cert", "key",
+		"secret", "crl-verify", "extra-certs", "tls-auth", "tls-crypt",
+		"tls-crypt-v2", NULL
+	};
 	char option[OPTION_PARM_SIZE];
 	size_t i = 0, j = 0;
+	int k;
 	char quote = '\0';
 
 	while (i < length && isspace((unsigned char)line[i]))
@@ -644,6 +650,10 @@ client_custom_line_is_unsafe(const char *line, size_t length)
 		option[j++] = line[i++];
 	}
 	option[j] = '\0';
+	for (k = 0; managed[k]; ++k) {
+		if (!strcmp(option, managed[k]))
+			return true;
+	}
 	return ovpn_option_is_unsafe(option);
 }
 

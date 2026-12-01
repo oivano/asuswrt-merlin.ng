@@ -265,7 +265,7 @@ bool
 ovpn_option_is_unsafe(const char *option)
 {
 	static const char *allowed[] = {
-		"client", "dev", "dev-type", "proto", "remote", "port",
+		"client", "dev", "proto", "remote", "port",
 		"connect-retry", "connect-retry-max", "connect-timeout",
 		"resolv-retry", "remote-random", "remote-random-hostname",
 		"nobind", "persist-key", "persist-tun", "ca", "cert", "key",
@@ -336,6 +336,22 @@ read_inline_file (struct in_src *is, const char *close_tag)
 }
 
 static bool
+ovpn_inline_file_allowed(const char *option)
+{
+	static const char *allowed[] = {
+		"ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2",
+		"secret", "crl-verify", "extra-certs", NULL
+	};
+	int i;
+
+	for (i = 0; allowed[i]; ++i) {
+		if (streq(option, allowed[i]))
+			return true;
+	}
+	return false;
+}
+
+static bool
 check_inline_file (struct in_src *is, char *p[])
 {
 	bool ret = false;
@@ -380,6 +396,10 @@ add_custom(int unit, char *p[])
 		return;
 
 	while(p[i]) {
+		if (strchr(p[i], '\r') || strchr(p[i], '\n')) {
+			logmessage("OVPN", "Rejected multiline custom option");
+			return;
+		}
 		size += strlen(p[i]) + 1;
 		if(strchr(p[i], ' ')) {
 			size += 2;
@@ -435,6 +455,21 @@ static int
 add_option (char *p[], int line, int unit)
 {
 	char prefix[32] = {0};
+	int i;
+
+	if (p[1] && streq(p[1], INLINE_FILE_TAG)) {
+		if (!ovpn_inline_file_allowed(p[0])) {
+			logmessage("OVPN", "Rejected inline block '%s' at line %d", p[0], line);
+			return VPN_UPLOAD_REJECTED_OPTIONS;
+		}
+	} else {
+		for (i = 0; p[i]; ++i) {
+			if (strchr(p[i], '\r') || strchr(p[i], '\n')) {
+				logmessage("OVPN", "Rejected multiline option at line %d", line);
+				return VPN_UPLOAD_REJECTED_OPTIONS;
+			}
+		}
+	}
 
 	if (ovpn_option_is_unsafe(p[0])) {
 		logmessage("OVPN", "Rejected unsafe option '%s' at line %d", p[0], line);
