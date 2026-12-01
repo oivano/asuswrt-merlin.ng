@@ -3705,12 +3705,13 @@ static void write_guest_hairpin_drop_rule(FILE *fp, const char *lan_if, const ch
 static int xt_match_available(const char *match)
 {
 	char path[PATH_MAX];
-	int path_len;
+	int path_len, available;
 
 	path_len = snprintf(path, sizeof(path), "/sys/module/%s/initstate", match);
-	if (path_len < 0 || (size_t)path_len >= sizeof(path))
-		return 0;
-	return f_exists(path);
+	available = path_len >= 0 && (size_t)path_len < sizeof(path) && f_exists(path);
+	if (!available && !strcmp(match, "xt_hashlimit"))
+		logmessage("firewall", "xt_hashlimit unavailable; using reduced rate limits");
+	return available;
 }
 
 #ifdef RTCONFIG_SSH
@@ -7118,19 +7119,6 @@ mangle_setting(char *wan_if, char *wan_ip, char *lan_if, char *lan_ip, char *log
 	/* mark connect to bypass CTF */
 	if (nvram_match("ctf_disable", "0")) {
 #endif
-#if 0
-/* remove mangle rules due to RU ISP DHCP issue */
-#if defined(RTCONFIG_BWDPI)
-		/* DPI engine */
-		if (IS_AQOS()) {
-				eval("iptables", "-t", "mangle", "-N", "BWDPI_FILTER");
-				eval("iptables", "-t", "mangle", "-F", "BWDPI_FILTER");
-				eval("iptables", "-t", "mangle", "-A", "BWDPI_FILTER", "-i", wan_if, "-p", "udp", "--sport", "68", "--dport", "67", "-j", "DROP");
-				eval("iptables", "-t", "mangle", "-A", "BWDPI_FILTER", "-i", wan_if, "-p", "udp", "--sport", "67", "--dport", "68", "-j", "DROP");
-				eval("iptables", "-t", "mangle", "-A", "PREROUTING", "-i", wan_if, "-p", "udp", "-j", "BWDPI_FILTER");
-		}
-#endif
-#endif
 		/* mark 80 port connection */
 		if (nvram_match("url_enable_x", "1") || nvram_match("keyword_enable_x", "1")) {
 #ifdef HND_ROUTER
@@ -7386,29 +7374,6 @@ mangle_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)
 #else
 	/* mark connect to bypass CTF */
 	if (nvram_match("ctf_disable", "0")) {
-#endif
-#if 0
-/* remove mangle rules due to RU ISP DHCP issue */
-#if defined(RTCONFIG_BWDPI)
-		/* DPI engine */
-		if (IS_AQOS()) {
-				eval("iptables", "-t", "mangle", "-N", "BWDPI_FILTER");
-				eval("iptables", "-t", "mangle", "-F", "BWDPI_FILTER");
-
-			// for dual-wan case, it has mutli-mangle rules
-			for (unit = WAN_UNIT_FIRST; unit < wan_max_unit; unit++) {
-				wan_if = get_wan_ifname(unit);
-//#ifdef RTCONFIG_MULTICAST_IPTV
-				if (nvram_get_int("switch_stb_x") > 6 &&
-				    strstr(nvram_safe_get("iptv_wan_ifnames"), wan_if) != NULL)
-					continue;
-//#endif
-				eval("iptables", "-t", "mangle", "-A", "BWDPI_FILTER", "-i", wan_if, "-p", "udp", "--sport", "68", "--dport", "67", "-j", "DROP");
-				eval("iptables", "-t", "mangle", "-A", "BWDPI_FILTER", "-i", wan_if, "-p", "udp", "--sport", "67", "--dport", "68", "-j", "DROP");
-				eval("iptables", "-t", "mangle", "-A", "PREROUTING", "-i", wan_if, "-p", "udp", "-j", "BWDPI_FILTER");
-			}
-		}
-#endif
 #endif
 		/* mark 80 port connection */
 		if (nvram_match("url_enable_x", "1") || nvram_match("keyword_enable_x", "1")) {
@@ -7667,6 +7632,8 @@ int start_firewall(int wanunit, int lanunit)
 	 * auto-load them, and one missing match fails the whole restore. */
 	modprobe("xt_hashlimit");
 	modprobe("xt_length");
+	modprobe("ipt_NETMAP");
+	modprobe("ipt_REDIRECT");
 
 	lock = file_lock("firewall");
 
@@ -8138,8 +8105,8 @@ static int apply_filter_fallback(int ipv6)
 			fprintf(fp, "*filter\n:INPUT DROP [0:0]\n:FORWARD DROP [0:0]\n:OUTPUT %s [0:0]\n", output_policy);
 			if (ipv6) {
 				for (icmpv6_index = 0; icmpv6_index < sizeof(icmpv6_types) / sizeof(icmpv6_types[0]); ++icmpv6_index)
-					fprintf(fp, "-A INPUT -p ipv6-icmp --icmpv6-type %s -j ACCEPT\n-A FORWARD -p ipv6-icmp --icmpv6-type %s -j ACCEPT\n",
-						icmpv6_types[icmpv6_index], icmpv6_types[icmpv6_index]);
+					fprintf(fp, "-A INPUT -p ipv6-icmp --icmpv6-type %s -j ACCEPT\n",
+						icmpv6_types[icmpv6_index]);
 			}
 			fprintf(fp, "-A INPUT -m state --state INVALID -j DROP\n-A FORWARD -m state --state INVALID -j DROP\n");
 			if (!ipv6)
@@ -8186,10 +8153,6 @@ static int apply_filter_fallback(int ipv6)
 		}
 	}
 	if (forward_policy == 0) {
-		if (ipv6) {
-			for (icmpv6_index = 0; icmpv6_index < sizeof(icmpv6_types) / sizeof(icmpv6_types[0]); ++icmpv6_index)
-				forward_policy |= eval(iptables, "-A", "FORWARD", "-p", "ipv6-icmp", "--icmpv6-type", icmpv6_types[icmpv6_index], "-j", "ACCEPT");
-		}
 		forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "state", "--state", "INVALID", "-j", "DROP");
 		forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "mark", "--mark", guest_mask, "-j", "DROP");
 		if (forward_policy == 0) {
@@ -8206,14 +8169,17 @@ static int restore_filter_rules(const char *rule_path, int ipv6)
 {
 	char log_path[PATH_MAX], failed_log[PATH_MAX], failed[PATH_MAX], redirect[PATH_MAX + 2];
 	char *argv[] = { ipv6 ? "ip6tables-restore" : "iptables-restore", (char *)rule_path, NULL };
-	int ret, attempt, have_log, have_failed;
+	const char *rule_name = strrchr(rule_path, '/');
+	int ret, attempt, have_log, have_failed, max_attempts;
 
+	rule_name = rule_name ? rule_name + 1 : rule_path;
+	max_attempts = (!strcmp(rule_name, "filter.default") || !strcmp(rule_name, "filter_ipv6.default")) ? 1 : 3;
 	have_log = snprintf(log_path, sizeof(log_path), "%s.restore.log", rule_path) < sizeof(log_path) &&
 		snprintf(failed_log, sizeof(failed_log), "%s.failed.log", rule_path) < sizeof(failed_log);
 	have_failed = snprintf(failed, sizeof(failed), "%s.failed", rule_path) < sizeof(failed);
 	if (have_log)
 		snprintf(redirect, sizeof(redirect), ">%s", log_path);
-	for (attempt = 0; attempt < 3; ++attempt) {
+	for (attempt = 0; attempt < max_attempts; ++attempt) {
 		if (have_log)
 			unlink(log_path);
 		ret = _eval(argv, have_log ? redirect : NULL, 0, NULL);
@@ -8229,7 +8195,7 @@ static int restore_filter_rules(const char *rule_path, int ipv6)
 			argv[1] = failed;
 		else if (attempt != 0 || !have_failed)
 			log_restore_failure(rule_path, NULL);
-		if (attempt < 2)
+		if (attempt + 1 < max_attempts)
 			sleep(1);
 	}
 	return ret;

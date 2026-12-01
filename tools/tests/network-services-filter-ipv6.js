@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const source = fs.readFileSync(path.resolve(__dirname, '../../release/src/router/rc/firewall.c'), 'utf8');
 const start = source.indexOf('filter_setting(int wan_unit');
-const end = source.indexOf('evalRet = eval("iptables-restore"', start);
+const end = source.indexOf('evalRet = restore_filter_rules(', start);
 assert(start >= 0 && end > start, 'single-WAN filter_setting() is present');
 const body = source.slice(start, end);
 
@@ -33,14 +33,18 @@ assert.equal(dhcpv6Accepts.length, 4,
 for (const [rule] of dhcpv6Accepts) {
     assert.match(rule, /-i %s -s fe80::\/10/,
         'direct DHCPv6 accepts are limited to link-local sources on a specific interface');
-    assert.match(rule, /get_wan6face\(\)/,
-        'direct DHCPv6 accepts use the interface bound by odhcp6c');
+    assert.match(rule, /\bwan6(?:_if|face)\b/,
+        'direct DHCPv6 accepts use the cached WAN interface');
 }
+assert.equal((source.match(/strlcpy\(wan6_if, get_wan6face\(\), sizeof\(wan6_if\)\)/g) || []).length, 2);
+assert.match(source, /strlcpy\(wan6face, get_wan6face\(\), sizeof\(wan6face\)\)/);
+assert.equal((source.match(/if \(\*wan6(?:_if|face)\)\s*fprintf\([^;]*--dport 546[^;]*;/gs) || []).length, 4,
+    'all DHCPv6 accepts require a nonempty WAN interface');
 assert.doesNotMatch(source, /-A INPUT -p udp --sport 547 --dport 546/,
     'no unrestricted DHCPv6 client accept remains');
 
 const dualStart = source.indexOf('filter_setting2(char *lan_if');
-const dualRestore = source.indexOf('evalRet = eval("iptables-restore"', dualStart);
+const dualRestore = source.indexOf('evalRet = restore_filter_rules(', dualStart);
 assert(dualStart >= 0 && dualRestore > dualStart, 'dual-WAN firewall generator is present');
 const dualBody = source.slice(dualStart, dualRestore);
 const establishedRule = 'fprintf(fp_ipv6, "-A INPUT -m state --state RELATED,ESTABLISHED -j %s\\n", logaccept);';
