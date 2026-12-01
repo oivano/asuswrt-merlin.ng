@@ -1645,10 +1645,16 @@ int ej_connlist_array(int eid, webs_t wp, int argc, char **argv) {
 #ifdef RTCONFIG_IPV6
 	ret += websWrite(wp, "var connarray_route = [");
 
-	system("/usr/sbin/netstat-nat -Rno -X50 > /tmp/connect.log 2>&1");
+	if (httpd_create_tempfile(output_path, sizeof(output_path)) != 0) {
+		ret += websWrite(wp, "[]];\n");
+		return ret;
+	}
+	snprintf(redirect, sizeof(redirect), "/usr/sbin/netstat-nat -Rno -X50 > %s 2>&1", output_path);
+	system(redirect);
 
-	fp = fopen("/tmp/connect.log", "r");
+	fp = fopen(output_path, "r");
 	if (fp == NULL) {
+		unlink(output_path);
 		websWrite(wp, "[]];\n");
 		return ret;
 	}
@@ -1683,7 +1689,7 @@ int ej_connlist_array(int eid, webs_t wp, int argc, char **argv) {
 		ret += websWriteJsonString(wp, state); ret += websWrite(wp, "],\n");
 	}
 	fclose(fp);
-	unlink("/tmp/connect.log");
+	unlink(output_path);
 
 	ret += websWrite(wp, "[]];\n");
 #endif
