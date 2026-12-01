@@ -43,10 +43,10 @@ git fetch --prune "$REMOTE" \
     "+refs/heads/$SOURCE_BRANCH:refs/remotes/$REMOTE/$SOURCE_BRANCH" \
     "+refs/heads/$TARGET_BRANCH:refs/remotes/$REMOTE/$TARGET_BRANCH" >/dev/null 2>&1 || \
     die "Could not fetch $SOURCE_BRANCH and $TARGET_BRANCH from $REMOTE."
-git merge-base --is-ancestor "refs/remotes/$REMOTE/$SOURCE_BRANCH" "$SOURCE_BRANCH" || \
-    die "Local $SOURCE_BRANCH is missing or diverged from fetched $REMOTE/$SOURCE_BRANCH."
-git merge-base --is-ancestor "refs/remotes/$REMOTE/$TARGET_BRANCH" "$TARGET_BRANCH" || \
-    die "Local $TARGET_BRANCH is missing or diverged from fetched $REMOTE/$TARGET_BRANCH."
+[[ $(git rev-parse "refs/heads/$SOURCE_BRANCH") == $(git rev-parse "refs/remotes/$REMOTE/$SOURCE_BRANCH") ]] || \
+    die "Local $SOURCE_BRANCH differs from $REMOTE/$SOURCE_BRANCH."
+[[ $(git rev-parse "refs/heads/$TARGET_BRANCH") == $(git rev-parse "refs/remotes/$REMOTE/$TARGET_BRANCH") ]] || \
+    die "Local $TARGET_BRANCH differs from $REMOTE/$TARGET_BRANCH."
 if ! $DRY_RUN; then
     [[ -z "$(git status --porcelain --untracked-files=no)" ]] || \
         die "Tracked working tree files must be clean before releasing."
@@ -90,7 +90,9 @@ git checkout -q "$TARGET_BRANCH"
 
 # Only the "(...)" part is replaced so the changelog's CRLF endings survive
 sed -i -E "0,/${RELEASE_HEADER_RE}/{/${RELEASE_HEADER_RE}/s/\([^)]*\)/(${RELEASE_DATE})/}" "$CHANGELOG"
-sed -i -E -e "s/^SERIALNO=[0-9.]*/SERIALNO=${SERIALNO}/" -e "s/^EXTENDNO=[0-9]*/EXTENDNO=${EXTENDNO}/" "$VERSION_CONF"
+sed -i -E -e "s/^SERIALNO=.*/SERIALNO=${SERIALNO}/" -e "s/^EXTENDNO=.*/EXTENDNO=${EXTENDNO}/" "$VERSION_CONF"
+grep -Fqx "SERIALNO=${SERIALNO}" "$VERSION_CONF" && grep -Fqx "EXTENDNO=${EXTENDNO}" "$VERSION_CONF" || \
+    die "Failed to update $VERSION_CONF."
 git add -- "$CHANGELOG" "$VERSION_CONF"
 
 if git diff --cached --quiet; then
