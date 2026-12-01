@@ -478,7 +478,7 @@ function startLiveUpdate(){
 						document.getElementById("liveUpdate_div").style.display = "";
 						document.getElementById("current_fw_div").style.display = "";
 						document.getElementById("Latest_fw_div").style.display = "";
-						document.getElementById("currentFW").innerHTML = fwInfo.firmver + "." + fwInfo.buildno + (/^[0-9]+-ion$/.test(fwInfo.extendno) ? "_" : "-") + fwInfo.extendno;
+						document.getElementById("currentFW").innerHTML = (based_modelid == "DSL-AC68U" ? fwInfo.buildno : fwInfo.firmver + "." + fwInfo.buildno) + ((fwInfo.extendno != "" && fwInfo.extendno != "0") ? (/^[0-9]+-ion$/.test(fwInfo.extendno) ? "_" : "-") + fwInfo.extendno : "");
 						document.getElementById("latestFW").innerHTML = newFwVersion;
 
 						if(isNewFw == 2){

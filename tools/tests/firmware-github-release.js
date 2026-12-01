@@ -1,6 +1,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 
 const root = path.resolve(__dirname, '../..');
 const checker = fs.readFileSync(path.join(root, 'release/src/router/rc/github_fw_check.c'), 'utf8');
@@ -14,6 +15,14 @@ const defaults = fs.readFileSync(path.join(root, 'release/src/router/shared/defa
 const profileMakefile = fs.readFileSync(path.join(root, 'release/src-rt/Makefile'), 'utf8');
 const firmwarePage = fs.readFileSync(path.join(root, 'release/src/router/www/Advanced_FirmwareUpgrade_Content.asp'), 'utf8');
 const notifications = fs.readFileSync(path.join(root, 'release/src/router/www/notification.js'), 'utf8');
+const state = fs.readFileSync(path.join(root, 'release/src/router/www/state.js'), 'utf8');
+const feedback = fs.readFileSync(path.join(root, 'release/src/router/www/Feedback_Info.asp'), 'utf8');
+const sysinfo = fs.readFileSync(path.join(root, 'release/src/router/www/Tools_Sysinfo.asp'), 'utf8');
+const qisPages = [
+    ['release/src/router/www/sysdep/DSL-N55U/www/qis/QIS_finish.htm', 1],
+    ['release/src/router/www/qis_m/QIS_finish.htm', 2],
+    ['release/src/router/www/sysdep/FUNCTION/QIS_V2/qis/QIS_finish.htm', 2]
+];
 
 function expectedAssetPrefix(tag) {
     const separator = tag.indexOf('_');
@@ -51,6 +60,50 @@ function formatFirmwareVersion(product, firmver, buildno, extension) {
     if (extension && extension !== '0')
         version += (/^\d+-ion$/.test(extension) ? '_' : '-') + extension;
     return version;
+}
+
+function sourceBlock(source, pattern) {
+    const match = source.match(pattern);
+    assert(match, `Missing version formatting block: ${pattern}`);
+    return match[0];
+}
+
+const stateFormat = sourceBlock(state, /FWString = \(based_modelid == "DSL-AC68U"\)[\s\S]*?(?=\n\tif \(swpjverno)/);
+const firmwareFormat = sourceBlock(firmwarePage, /FWString = firmver\+"\."\+buildno;[\s\S]*?(?=\n\nfunction showclock)/);
+const feedbackFormat = sourceBlock(feedback, /FWString = \(based_modelid == "DSL-AC68U"\)[\s\S]*?\+\s*extendno;/);
+const sysinfoFormat = sourceBlock(sysinfo, /var fwver = \(based_modelid == "DSL-AC68U"\)[\s\S]*?innerHTML = fwver \+ '-' \+ extendno;/);
+const qisFormats = qisPages.flatMap(([filename, count]) => {
+    const source = fs.readFileSync(path.join(root, filename), 'utf8');
+    const matches = [...source.matchAll(/innerHTML = (\((?:parent\.)?based_modelid == "DSL-AC68U"[^\n]+);/g)];
+    assert.strictEqual(matches.length, count, `Unexpected QIS version displays in ${filename}`);
+    return matches.map(match => match[1]);
+});
+
+for (const product of ['DSL-AC68U', 'RT-AC68U']) {
+    for (const extension of ['', '0', 'ion', '2-ion', '2', 'DEV-abc']) {
+        const firmver = '3.0.0.4';
+        const buildno = '386.17';
+        const expected = formatFirmwareVersion(product, firmver, buildno, extension);
+        const context = {
+            based_modelid: product, firmver, buildno, extendno: extension,
+            ionupdate_support: product === 'DSL-AC68U', FWString: '', FWDisplayString: '',
+            parent: { based_modelid: product, exist_firmver: firmver, current_buildno: buildno, current_extendno: extension },
+            fwInfo: { firmver, buildno, extendno: extension }
+        };
+        vm.runInNewContext(stateFormat, context);
+        assert.strictEqual(context.FWString, expected, 'state.js');
+        vm.runInNewContext(firmwareFormat, context);
+        assert.strictEqual(context.FWDisplayString, expected, 'firmware page');
+        assert.strictEqual(context.FWString, formatFirmwareVersion('RT-AC68U', firmver, buildno, extension), 'firmware update request');
+        vm.runInNewContext(feedbackFormat, context);
+        assert.strictEqual(context.FWString, expected, 'feedback page');
+        const element = {};
+        context.document = { getElementById: () => element };
+        vm.runInNewContext(sysinfoFormat, context);
+        assert.strictEqual(element.innerHTML, expected, 'system information');
+        for (const expression of qisFormats)
+            assert.strictEqual(vm.runInNewContext(expression, context), expected, 'QIS');
+    }
 }
 
 function releaseIsNewer(available, current) {
@@ -180,7 +233,7 @@ assert(firmwarePage.includes('FWDisplayString = ionupdate_support ? buildno : FW
 assert(firmwarePage.includes('$("#FWString").html(FWDisplayString);'));
 assert(firmwarePage.includes('"fwver": FWString'));
 assert(fs.readFileSync(path.join(root, 'release/src/router/www/state.js'), 'utf8')
-    .includes('FWString = (based_modelid == "DSL-AC68U") ? buildno : firmver+"."+buildno;'));
+    .includes('FWString = (based_modelid == "DSL-AC68U") ? buildno : firmver + "." + buildno;'));
 assert(firmwarePage.includes('function show_ion_release_notes(tag, url)'));
 assert(firmwarePage.includes('iframe: "get_release_note0.asp"'));
 assert(firmwarePage.includes('show_ion_release_notes(tag, url);'));

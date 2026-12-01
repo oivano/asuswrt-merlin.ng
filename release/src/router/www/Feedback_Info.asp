@@ -32,8 +32,9 @@ var extendno = httpApi.nvramGet(["extendno"], true).extendno;
 var fb_split_files = Number(httpApi.nvramGet(["fb_split_files"], true).fb_split_files);
 
 var FWString = '';
-FWString = firmver+"."+buildno;
-FWString += (/^[0-9]+-ion$/.test(extendno) ? "_" : "-")+extendno;
+FWString = (based_modelid == "DSL-AC68U") ? buildno : firmver+"."+buildno;
+if ((extendno != "") && (extendno != "0"))
+	FWString += (/^[0-9]+-ion$/.test(extendno) ? "_" : "-")+extendno;
 
 const DHD_Service = 16;
 
