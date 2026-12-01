@@ -1690,6 +1690,42 @@ static bool ospf_te_tlv_length_valid(const struct tlv_header *tlvh,
 	return value_len >= min_len && value_len <= max_len;
 }
 
+static bool ospf_te_subtlvs_valid(struct tlv_header *tlvh, size_t remaining)
+{
+	while (remaining) {
+		size_t tlv_size;
+
+		if (!ospf_te_tlv_valid(tlvh, remaining))
+			return false;
+		tlv_size = TLV_SIZE(tlvh);
+		remaining -= tlv_size;
+		tlvh = TLV_HDR_NEXT(tlvh);
+	}
+	return true;
+}
+
+static bool ospf_te_sid_valid(const struct tlv_header *tlvh, size_t fixed,
+			      uint8_t label_flag)
+{
+	size_t length = ntohs(tlvh->length);
+	const uint8_t *value = TLV_DATA(tlvh);
+
+	return (length == fixed + 3 && CHECK_FLAG(value[0], label_flag))
+	       || length == fixed + 4;
+}
+
+static uint32_t ospf_te_sid_value(const void *value, bool is_label)
+{
+	const uint8_t *bytes = value;
+	uint32_t index;
+
+	if (is_label)
+		return (((uint32_t)bytes[0] << 16) | ((uint32_t)bytes[1] << 8)
+			| bytes[2]) & GET_LABEL_MASK;
+	memcpy(&index, value, sizeof(index));
+	return ntohl(index);
+}
+
 /**
  * Get Edge from TED by Link State Attribute ID. A new Edge and associated Link
  * State Attributes are created if not found.
@@ -2191,7 +2227,7 @@ static int ospf_te_parse_te(struct ls_ted *ted, struct ospf_lsa *lsa)
 	/* Initialize TLV browsing */
 	remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
 	if (!remaining)
-		return 0;
+		return -1;
 	tlvh = TLV_HDR_TOP(lsa->data);
 	if (!ospf_te_tlv_valid(tlvh, remaining))
 		return -1;
@@ -2485,25 +2521,44 @@ static int ospf_te_delete_te(struct ls_ted *ted, struct ospf_lsa *lsa)
 	struct tlv_header *tlvh;
 	struct in_addr addr;
 	uint64_t key = 0;
-	uint16_t len, sum;
+	size_t remaining, sub_remaining, tlv_size;
 	uint8_t lsa_id;
 
 	/* Initialize TLV browsing */
+	remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
 	tlvh = TLV_HDR_TOP(lsa->data);
+	if (!ospf_te_tlv_valid(tlvh, remaining))
+		return -1;
 	/* Skip Router TE ID if present */
-	if (ntohs(tlvh->type) == TE_TLV_ROUTER_ADDR)
+	if (ntohs(tlvh->type) == TE_TLV_ROUTER_ADDR) {
+		if (!ospf_te_tlv_length_valid(tlvh, TE_LINK_SUBTLV_DEF_SIZE,
+					      TE_LINK_SUBTLV_DEF_SIZE))
+			return -1;
+		remaining -= TLV_SIZE(tlvh);
 		tlvh = TLV_HDR_NEXT(tlvh);
-	len = TLV_BODY_SIZE(tlvh);
-	sum = 0;
+		if (!ospf_te_tlv_valid(tlvh, remaining))
+			return -1;
+	}
+	if (ntohs(tlvh->type) != TE_TLV_LINK)
+		return 0;
+	sub_remaining = ntohs(tlvh->length);
+	tlvh = TLV_DATA(tlvh);
+	if (!ospf_te_subtlvs_valid(tlvh, sub_remaining))
+		return -1;
 
 	/* Browse sub-TLV to find Link ID */
-	for (tlvh = TLV_DATA(tlvh); sum < len; tlvh = TLV_HDR_NEXT(tlvh)) {
+	for (; sub_remaining > 0; tlvh = TLV_HDR_NEXT(tlvh)) {
+		tlv_size = TLV_SIZE(tlvh);
 		if (ntohs(tlvh->type) == TE_LINK_SUBTLV_LCLIF_IPADDR) {
+			if (!ospf_te_tlv_length_valid(tlvh,
+						      TE_LINK_SUBTLV_DEF_SIZE,
+						      UINT16_MAX))
+				return -1;
 			memcpy(&addr, TLV_DATA(tlvh), TE_LINK_SUBTLV_DEF_SIZE);
 			key = ((uint64_t)ntohl(addr.s_addr)) & 0xffffffff;
 			break;
 		}
-		sum += TLV_SIZE(tlvh);
+		sub_remaining -= tlv_size;
 	}
 	if (key == 0)
 		return 0;
@@ -2574,13 +2629,14 @@ static int ospf_te_parse_ri(struct ls_ted *ted, struct ospf_lsa *lsa)
 {
 	struct ls_vertex *vertex;
 	struct ls_node *node;
-	struct lsa_header *lsah = lsa->data;
+	struct lsa_header *lsah;
 	struct tlv_header *tlvh;
 	size_t remaining, tlv_size, value_len;
 
 	if (!ted || !lsa || !lsa->data
-	    || lsa->size < OSPF_LSA_HEADER_SIZE)
+	    || lsa->size <= OSPF_LSA_HEADER_SIZE)
 		return -1;
+	lsah = lsa->data;
 
 	/* Get vertex / Node from LSA Advertised Router ID */
 	vertex = get_vertex(ted, lsa);
@@ -2758,13 +2814,20 @@ static int ospf_te_delete_ri(struct ls_ted *ted, struct ospf_lsa *lsa)
 	struct ls_node_id lnid;
 	struct ls_vertex *vertex;
 	struct ls_node *node;
+	struct tlv_header *tlvh;
+	size_t remaining;
+
+	remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
+	tlvh = TLV_HDR_TOP(lsa->data);
+	if (!remaining || !ospf_te_subtlvs_valid(tlvh, remaining))
+		return -1;
 
 	/* Search if a Link State Vertex already exist */
 	lnid.origin = OSPFv2;
 	lnid.id.ip.addr = lsa->data->adv_router;
 	lnid.id.ip.area_id = lsa->area->area_id;
 	vertex = ls_find_vertex_by_id(ted, lnid);
-	if (!vertex)
+	if (!vertex || !vertex->node)
 		return -1;
 
 	/* Remove Segment Routing Information if any */
@@ -2798,6 +2861,42 @@ static int ospf_te_delete_ri(struct ls_ted *ted, struct ospf_lsa *lsa)
  *
  * @return	0 if success, -1 otherwise
  */
+static bool ospf_te_ext_prefix_valid(struct ospf_lsa *lsa,
+				     struct ext_subtlv_prefix_sid **sid)
+{
+	struct ext_tlv_prefix *ext = (struct ext_tlv_prefix *)TLV_HDR_TOP(lsa->data);
+	struct tlv_header *tlvh;
+	size_t remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
+
+	*sid = NULL;
+	if (!ospf_te_tlv_valid(&ext->header, remaining)
+	    || ntohs(ext->header.type) != EXT_TLV_PREFIX
+	    || !ospf_te_tlv_length_valid(&ext->header, EXT_TLV_PREFIX_SIZE,
+					 UINT16_MAX)
+	    || ext->af != EXT_TLV_PREF_AF_IPV4 || ext->pref_length > 32)
+		return false;
+	remaining = ntohs(ext->header.length) - EXT_TLV_PREFIX_SIZE;
+	tlvh = (struct tlv_header *)((char *)ext + TLV_HDR_SIZE
+				     + EXT_TLV_PREFIX_SIZE);
+	while (remaining) {
+		size_t tlv_size;
+
+		if (!ospf_te_tlv_valid(tlvh, remaining))
+			return false;
+		tlv_size = TLV_SIZE(tlvh);
+		if (ntohs(tlvh->type) == EXT_SUBTLV_PREFIX_SID) {
+			if (!ospf_te_sid_valid(tlvh, 4,
+					       EXT_SUBTLV_PREFIX_SID_VFLG))
+				return false;
+			if (!*sid)
+				*sid = (struct ext_subtlv_prefix_sid *)tlvh;
+		}
+		remaining -= tlv_size;
+		tlvh = TLV_HDR_NEXT(tlvh);
+	}
+	return true;
+}
+
 static int ospf_te_parse_ext_pref(struct ls_ted *ted, struct ospf_lsa *lsa)
 {
 	struct ls_node_id lnid;
@@ -2807,6 +2906,11 @@ static int ospf_te_parse_ext_pref(struct ls_ted *ted, struct ospf_lsa *lsa)
 	struct ext_tlv_prefix *ext;
 	struct ext_subtlv_prefix_sid *pref_sid;
 	uint32_t label;
+
+	if (!ospf_te_ext_prefix_valid(lsa, &pref_sid))
+		return -1;
+	if (!pref_sid)
+		return 0;
 
 	/* Get corresponding Subnet from Link State Data Base */
 	ext = (struct ext_tlv_prefix *)TLV_HDR_TOP(lsa->data);
@@ -2830,11 +2934,9 @@ static int ospf_te_parse_ext_pref(struct ls_ted *ted, struct ospf_lsa *lsa)
 
 	/* Initialize TLV browsing */
 	ls_pref = subnet->ls_pref;
-	pref_sid = (struct ext_subtlv_prefix_sid *)((char *)(ext) + TLV_HDR_SIZE
-						    + EXT_TLV_PREFIX_SIZE);
-	label = CHECK_FLAG(pref_sid->flags, EXT_SUBTLV_PREFIX_SID_VFLG)
-			? GET_LABEL(ntohl(pref_sid->value))
-			: ntohl(pref_sid->value);
+	label = ospf_te_sid_value(&pref_sid->value,
+				  CHECK_FLAG(pref_sid->flags,
+					     EXT_SUBTLV_PREFIX_SID_VFLG));
 
 	/* Check if it is a simple refresh */
 	if (CHECK_FLAG(ls_pref->flags, LS_PREF_SR)
@@ -2880,6 +2982,12 @@ static int ospf_te_delete_ext_pref(struct ls_ted *ted, struct ospf_lsa *lsa)
 	struct ls_prefix *ls_pref;
 	struct prefix pref;
 	struct ext_tlv_prefix *ext;
+	struct ext_subtlv_prefix_sid *pref_sid;
+
+	if (!ospf_te_ext_prefix_valid(lsa, &pref_sid))
+		return -1;
+	if (!pref_sid)
+		return 0;
 
 	/* Get corresponding Subnet from Link State Data Base */
 	ext = (struct ext_tlv_prefix *)TLV_HDR_TOP(lsa->data);
@@ -2917,58 +3025,42 @@ static int ospf_te_delete_ext_pref(struct ls_ted *ted, struct ospf_lsa *lsa)
  *
  * @return	0 if success, -1 otherwise
  */
-static int ospf_te_parse_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
+static bool ospf_te_ext_link_valid(struct ospf_lsa *lsa)
 {
-	struct ls_node_id lnid;
+	struct ext_tlv_link *ext = (struct ext_tlv_link *)TLV_HDR_TOP(lsa->data);
 	struct tlv_header *tlvh;
-	struct ext_tlv_link *ext;
-	struct ls_edge *edge;
-	struct ls_attributes *atr;
-	size_t remaining, sub_remaining, tlv_size;
-	uint16_t i;
-	uint32_t label;
+	size_t remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
 
-	if (!ted || !lsa || !lsa->data || !lsa->area
-	    || lsa->size < OSPF_LSA_HEADER_SIZE)
-		return -1;
-
-	/* Get corresponding Edge from Link State Data Base */
-	lnid.origin = OSPFv2;
-	lnid.id.ip.addr = lsa->data->adv_router;
-	lnid.id.ip.area_id = lsa->area->area_id;
-	ext = (struct ext_tlv_link *)TLV_HDR_TOP(lsa->data);
-	remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
 	if (!ospf_te_tlv_valid(&ext->header, remaining)
 	    || ntohs(ext->header.type) != EXT_TLV_LINK
 	    || !ospf_te_tlv_length_valid(&ext->header, EXT_TLV_LINK_SIZE,
 					 UINT16_MAX))
-		return -1;
-	sub_remaining = ntohs(ext->header.length) - EXT_TLV_LINK_SIZE;
-	tlvh = (struct tlv_header *)((char *)(ext) + TLV_HDR_SIZE
+		return false;
+	remaining = ntohs(ext->header.length) - EXT_TLV_LINK_SIZE;
+	tlvh = (struct tlv_header *)((char *)ext + TLV_HDR_SIZE
 				     + EXT_TLV_LINK_SIZE);
-	for (remaining = sub_remaining; remaining > 0;) {
+	while (remaining) {
+		size_t tlv_size;
+
 		if (!ospf_te_tlv_valid(tlvh, remaining))
-			return -1;
+			return false;
 		tlv_size = TLV_SIZE(tlvh);
 		switch (ntohs(tlvh->type)) {
 		case EXT_SUBTLV_ADJ_SID:
-			if (!ospf_te_tlv_length_valid(
-				    tlvh, EXT_SUBTLV_ADJ_SID_SIZE - TLV_HDR_SIZE,
-				    EXT_SUBTLV_ADJ_SID_SIZE - TLV_HDR_SIZE))
-				return -1;
+			if (!ospf_te_sid_valid(tlvh, 4,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
+				return false;
 			break;
 		case EXT_SUBTLV_LAN_ADJ_SID:
-			if (!ospf_te_tlv_length_valid(
-				    tlvh,
-				    EXT_SUBTLV_LAN_ADJ_SID_SIZE - TLV_HDR_SIZE,
-				    EXT_SUBTLV_LAN_ADJ_SID_SIZE - TLV_HDR_SIZE))
-				return -1;
+			if (!ospf_te_sid_valid(tlvh, 8,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
+				return false;
 			break;
 		case EXT_SUBTLV_RMT_ITF_ADDR:
-			if (!ospf_te_tlv_length_valid(
-				    tlvh, EXT_SUBTLV_RMT_ITF_ADDR_SIZE,
-				    EXT_SUBTLV_RMT_ITF_ADDR_SIZE))
-				return -1;
+			if (!ospf_te_tlv_length_valid(tlvh,
+						      EXT_SUBTLV_RMT_ITF_ADDR_SIZE,
+						      EXT_SUBTLV_RMT_ITF_ADDR_SIZE))
+				return false;
 			break;
 		default:
 			break;
@@ -2976,6 +3068,32 @@ static int ospf_te_parse_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
 		remaining -= tlv_size;
 		tlvh = TLV_HDR_NEXT(tlvh);
 	}
+	return true;
+}
+
+static int ospf_te_parse_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
+{
+	struct ls_node_id lnid;
+	struct tlv_header *tlvh;
+	struct ext_tlv_link *ext;
+	struct ls_edge *edge;
+	struct ls_attributes *atr;
+	size_t sub_remaining, tlv_size;
+	uint16_t i;
+	uint32_t label;
+
+	if (!ted || !lsa || !lsa->data || !lsa->area
+	    || lsa->size < OSPF_LSA_HEADER_SIZE)
+		return -1;
+	if (!ospf_te_ext_link_valid(lsa))
+		return -1;
+
+	/* Get corresponding Edge from Link State Data Base */
+	lnid.origin = OSPFv2;
+	lnid.id.ip.addr = lsa->data->adv_router;
+	lnid.id.ip.area_id = lsa->area->area_id;
+	ext = (struct ext_tlv_link *)TLV_HDR_TOP(lsa->data);
+	sub_remaining = ntohs(ext->header.length) - EXT_TLV_LINK_SIZE;
 
 	/* Get corresponding Edge from Link State Data Base */
 	edge = get_edge(ted, lnid, ext->link_data);
@@ -2999,15 +3117,12 @@ static int ospf_te_parse_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
 		tlv_size = TLV_SIZE(tlvh);
 		switch (ntohs(tlvh->type)) {
 		case EXT_SUBTLV_ADJ_SID:
-			if (!ospf_te_tlv_length_valid(
-				    tlvh, EXT_SUBTLV_ADJ_SID_SIZE - TLV_HDR_SIZE,
-				    EXT_SUBTLV_ADJ_SID_SIZE - TLV_HDR_SIZE))
+			if (!ospf_te_sid_valid(tlvh, 4,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
 				return -1;
 			adj = (struct ext_subtlv_adj_sid *)tlvh;
-			label = CHECK_FLAG(adj->flags,
-					   EXT_SUBTLV_LINK_ADJ_SID_VFLG)
-					? GET_LABEL(ntohl(adj->value))
-					: ntohl(adj->value);
+			label = ospf_te_sid_value(&adj->value,
+				CHECK_FLAG(adj->flags, EXT_SUBTLV_LINK_ADJ_SID_VFLG));
 			i = CHECK_FLAG(adj->flags,
 				       EXT_SUBTLV_LINK_ADJ_SID_BFLG) ? 1 : 0;
 			if (((i && CHECK_FLAG(atr->flags, LS_ATTR_BCK_ADJ_SID))
@@ -3029,16 +3144,12 @@ static int ospf_te_parse_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
 
 			break;
 		case EXT_SUBTLV_LAN_ADJ_SID:
-			if (!ospf_te_tlv_length_valid(
-				    tlvh,
-				    EXT_SUBTLV_LAN_ADJ_SID_SIZE - TLV_HDR_SIZE,
-				    EXT_SUBTLV_LAN_ADJ_SID_SIZE - TLV_HDR_SIZE))
+			if (!ospf_te_sid_valid(tlvh, 8,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
 				return -1;
 			ladj = (struct ext_subtlv_lan_adj_sid *)tlvh;
-			label = CHECK_FLAG(ladj->flags,
-					   EXT_SUBTLV_LINK_ADJ_SID_VFLG)
-					? GET_LABEL(ntohl(ladj->value))
-					: ntohl(ladj->value);
+			label = ospf_te_sid_value(&ladj->value,
+				CHECK_FLAG(ladj->flags, EXT_SUBTLV_LINK_ADJ_SID_VFLG));
 			i = CHECK_FLAG(ladj->flags,
 				       EXT_SUBTLV_LINK_ADJ_SID_BFLG) ? 1 : 0;
 			if (((i && CHECK_FLAG(atr->flags, LS_ATTR_BCK_ADJ_SID))
@@ -3120,11 +3231,13 @@ static int ospf_te_delete_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
 
 	/* Search for corresponding Edge from Link State Data Base */
 	ext = (struct ext_tlv_link *)TLV_HDR_TOP(lsa->data);
+	if (!ospf_te_ext_link_valid(lsa))
+		return -1;
 	key = ((uint64_t)ntohl(ext->link_data.s_addr)) & 0xffffffff;
 	edge = ls_find_edge_by_key(ted, key);
 
 	/* Check if there is a corresponding Edge */
-	if (!edge)
+	if (!edge || !edge->attributes)
 		return -1;
 
 	ote_debug("  |- Delete Adj-SID %d to edge %pI4",
@@ -3155,8 +3268,17 @@ static int ospf_te_delete_ext_link(struct ls_ted *ted, struct ospf_lsa *lsa)
  */
 static int ospf_te_parse_opaque_lsa(struct ls_ted *ted, struct ospf_lsa *lsa)
 {
-	uint8_t key = GET_OPAQUE_TYPE(ntohl(lsa->data->id.s_addr));
+	uint8_t key;
 	int rc = -1;
+
+	if (!ted || !lsa || !lsa->data || lsa->size < OSPF_LSA_HEADER_SIZE)
+		return -1;
+	key = GET_OPAQUE_TYPE(ntohl(lsa->data->id.s_addr));
+	if ((key == OPAQUE_TYPE_ROUTER_INFORMATION_LSA
+	     || key == OPAQUE_TYPE_EXTENDED_PREFIX_LSA
+	     || key == OPAQUE_TYPE_EXTENDED_LINK_LSA)
+	    && (lsa->data->type != OSPF_OPAQUE_AREA_LSA || !lsa->area))
+		return -1;
 
 	ote_debug("MPLS-TE (%s): Parse Opaque LSA[%pI4] from Router[%pI4]",
 		  __func__, &lsa->data->id, &lsa->data->adv_router);
@@ -3192,8 +3314,17 @@ static int ospf_te_parse_opaque_lsa(struct ls_ted *ted, struct ospf_lsa *lsa)
  */
 static int ospf_te_delete_opaque_lsa(struct ls_ted *ted, struct ospf_lsa *lsa)
 {
-	uint8_t key = GET_OPAQUE_TYPE(ntohl(lsa->data->id.s_addr));
+	uint8_t key;
 	int rc = -1;
+
+	if (!ted || !lsa || !lsa->data || lsa->size < OSPF_LSA_HEADER_SIZE)
+		return -1;
+	key = GET_OPAQUE_TYPE(ntohl(lsa->data->id.s_addr));
+	if ((key == OPAQUE_TYPE_ROUTER_INFORMATION_LSA
+	     || key == OPAQUE_TYPE_EXTENDED_PREFIX_LSA
+	     || key == OPAQUE_TYPE_EXTENDED_LINK_LSA)
+	    && (lsa->data->type != OSPF_OPAQUE_AREA_LSA || !lsa->area))
+		return -1;
 
 	ote_debug("MPLS-TE (%s): Parse Opaque LSA[%pI4] from Router[%pI4]",
 		  __func__, &lsa->data->id, &lsa->data->adv_router);
