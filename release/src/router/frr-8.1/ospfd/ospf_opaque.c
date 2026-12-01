@@ -1195,7 +1195,7 @@ void show_opaque_info_detail(struct vty *vty, struct ospf_lsa *lsa,
 	}
 
 	/* Call individual output functions. */
-	if ((functab = ospf_opaque_functab_lookup(lsa)) != NULL)
+	if (vty != NULL && (functab = ospf_opaque_functab_lookup(lsa)) != NULL)
 		if (functab->show_opaque_info != NULL)
 			(*functab->show_opaque_info)(vty, lsa);
 
