@@ -1140,6 +1140,8 @@ struct peer {
 #define BGP_PEER_SU_UNSPEC(peer) (peer->su.sa.sa_family == AF_UNSPEC)
 	time_t uptime;       /* Last Up/Down time */
 	time_t readtime;     /* Last read time */
+	time_t last_error_log; /* Last throttled error log */
+	time_t last_notify_log; /* Last throttled notification log */
 	time_t resettime;    /* Last reset time */
 
 	char *conf_if;	 /* neighbor interface config name. */

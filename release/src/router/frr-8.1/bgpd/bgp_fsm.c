@@ -1801,8 +1801,13 @@ static int bgp_fsm_open(struct peer *peer)
    peer and change to Idle status. */
 static int bgp_fsm_event_error(struct peer *peer)
 {
-	flog_err(EC_BGP_FSM, "%s [FSM] unexpected packet received in state %s",
-		 peer->host, lookup_msg(bgp_status_msg, peer->status, NULL));
+	time_t now = time(NULL);
+
+	if (!peer->last_error_log || now - peer->last_error_log >= 30) {
+		flog_err(EC_BGP_FSM, "%s [FSM] unexpected packet received in state %s",
+			 peer->host, lookup_msg(bgp_status_msg, peer->status, NULL));
+		peer->last_error_log = now;
+	}
 
 	return bgp_stop_with_notify(peer, BGP_NOTIFY_FSM_ERR,
 				    bgp_fsm_error_subcode(peer->status));
