@@ -659,6 +659,11 @@ CFLAGS += -I$(TOP)/libletsencrypt
 LDFLAGS += -L$(TOP)/libletsencrypt -lletsencrypt
 endif
 
+ifeq ($(RTCONFIG_OPENSSL35),y)
+# Resolve indirect 1.1 dependencies from vendor libraries such as libletsencrypt.
+LDFLAGS += -Wl,-rpath-link,$(STAGEDIR)/usr/lib
+endif
+
 CFLAGS += $(if $(RTCONFIG_BLINK_LED),-I$(TOP)/bled)
 
 export CFLAGS
@@ -869,6 +874,9 @@ else
 LLDPD_DIR = $(TOP)/lldpd-0.9.8
 endif
 LDFLAGS += -L$(TOP)/amas-utils -lamas-utils -lpthread -L$(LLDPD_DIR)/src/lib/.libs -llldpctl -L$(STAGEDIR)/usr/lib/ -ljansson
+ifeq ($(RTCONFIG_OPENSSL35),y)
+LDFLAGS += -L$(TOP)/openssl11-compat -l:libcrypto.so.1.1 -l:libssl.so.1.1
+endif
 CFLAGS += -I$(TOP)/amas-utils -I$(TOP)/shared/sysdeps/amas -D_REENTRANT -pthread -DPTHREAD_STACK_SIZE_128K -DUSE_GET_TLV_SUPPORT_MAC
 OBJS += amas_wlcconnect.o
 OBJS += amas_bhctrl.o
