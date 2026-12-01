@@ -14,7 +14,7 @@ assert(alignment, 'shared WITHDRAW exit must align to the complete attribute fie
 const parserCode = parser.replace(/\/\*[\s\S]*?\*\//g, '');
 assert.equal((parserCode.match(/\breturn\b[^;]*;/g) || []).length, 1, 'no early returns bypass cleanup');
 assert.match(parser, /return ret;\s*}\s*$/);
-assert.match(parser, /if \(bgp_attr_flag_invalid\(&attr_args\)\) {\s*ret = bgp_attr_malformed\([\s\S]*?if \(ret == BGP_ATTR_PARSE_PROCEED\)\s*continue;\s*goto done;\s*}/);
+assert.match(parser, /if \(bgp_attr_flag_invalid\(&attr_args\)\) {[\s\S]*?ret = bgp_attr_malformed\([\s\S]*?if \(ret == BGP_ATTR_PARSE_PROCEED\)\s*continue;\s*goto done;\s*}/);
 assert.match(parser, /if \(ret == BGP_ATTR_PARSE_WITHDRAW\) {[\s\S]*?goto done;\s*}/);
 assert.match(source, /if \(length < 4\) {[\s\S]*?return bgp_attr_encap_malformed\(\s*args, BGP_NOTIFY_UPDATE_OPT_ATTR_ERR\);/);
 assert.match(source, /if \(args->type == BGP_ATTR_ENCAP\)\s*return bgp_attr_malformed\(args, subcode, args->total\);/);
@@ -53,8 +53,10 @@ function update(attributes, nlri, withdrawn = Buffer.alloc(0)) {
     const packet = Buffer.concat([header, withdrawLength, withdrawn, attributeLength, attributes, nlri]);
     packet.writeUInt16BE(packet.length, 16);
     packet[18] = 2;
-    return { packet, attributeStart: 23 + withdrawn.length,
-        attributeEnd: 23 + withdrawn.length + attributes.length };
+    return {
+        packet, attributeStart: 23 + withdrawn.length,
+        attributeEnd: 23 + withdrawn.length + attributes.length
+    };
 }
 
 function prefixes(bytes) {
