@@ -693,6 +693,8 @@ ifeq ($(RTCONFIG_OPENSSL11),y)
 OPENSSL := openssl-1.1
 else ifeq ($(RTCONFIG_OPENSSL10),y)
 OPENSSL := openssl-1.0
+else ifeq ($(RTCONFIG_OPENSSL35),y)
+OPENSSL := openssl-3.5
 else
 $(error OpenSSL is not defined)
 endif
@@ -1791,7 +1793,7 @@ obj-$(HND_ROUTER) += dhcpfwd
 
 # Last rule: append openssl dir if used
 ifneq ($(filter openssl, $(obj-y)),)
-ifeq ($(filter $(OPENSSL), $(obj-y)),)
+ifeq ($(filter $(OPENSSL), $(obj-y))$(RTCONFIG_OPENSSL35),)
 obj-y += $(OPENSSL)
 endif
 endif
@@ -3099,8 +3101,8 @@ openssl-clean:
 	@$(MAKE) $(OPENSSL)-clean
 	rm -f openssl
 
-openssl-install:
-ifneq ($(wildcard $(OPENSSL)/Makefile),)
+openssl-install: $(if $(RTCONFIG_OPENSSL35),openssl)
+ifneq ($(or $(RTCONFIG_OPENSSL35),$(wildcard $(OPENSSL)/Makefile)),)
 	@$(MAKE) $(OPENSSL)-install
 ifeq ($(HND_ROUTER),y)
 	mkdir -p $(BCM_FSBUILD_DIR)/public/include/openssl
@@ -3124,6 +3126,40 @@ export PRIORITY_CHACHA =
 else
 export PRIORITY_CHACHA = -DOPENSSL_PREFER_CHACHA_OVER_GCM
 endif
+openssl-3.5/Makefile: openssl-3.5/include/openssl/configuration.h.in
+	cd openssl-3.5 && ./Configure $(if $(RTCONFIG_DSL_TCLINUX),linux-bcmarm,$(HOSTCONFIG)) --prefix=/usr --libdir=lib --openssldir=/etc/ssl --cross-compile-prefix=' ' \
+		-Os -std=gnu99 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+		$(NETWORK_DAEMON_HARDEN_CFLAGS) $(NETWORK_DAEMON_HARDEN_LDFLAGS) \
+		shared no-async no-tests no-docs no-aria no-sm2 no-sm3 no-sm4 no-err \
+		$(if $(RTCONFIG_OPENVPN),enable-rc5) --api=1.1.1 --with-rand-seed=devrandom
+
+.PHONY: openssl-3.5
+openssl-3.5: openssl-3.5/Makefile
+	$(MAKE) -C $@ $(PARALLEL_BUILD)
+	$(MAKE) $@-stage
+
+openssl-3.5-stage:
+	$(MAKE) -C openssl-3.5 install_sw DESTDIR=$(STAGEDIR)
+	$(MAKE) -C openssl11-compat stage DESTDIR=$(STAGEDIR)
+
+openssl-3.5-clean:
+	[ ! -f openssl-3.5/Makefile ] || $(MAKE) -C openssl-3.5 distclean
+	$(MAKE) -C openssl11-compat clean
+
+openssl-3.5-install:
+	install -D openssl-3.5/libcrypto.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libcrypto.so.3
+	install -D openssl-3.5/libssl.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libssl.so.3
+	install -D openssl-3.5/providers/legacy.so $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/ossl-modules/legacy.so
+	install -D openssl-3.5/apps/openssl $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl
+	$(if $(RTCONFIG_DEBUG),,$(STRIP) $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libcrypto.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/libssl.so.3 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib/ossl-modules/legacy.so $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl)
+	chmod 0500 $(INSTALLDIR)$(INSTALLSUBDIR)/usr/sbin/openssl
+	cd $(INSTALLDIR)$(INSTALLSUBDIR)/usr/lib && ln -sf libcrypto.so.3 libcrypto.so && ln -sf libssl.so.3 libssl.so
+	$(MAKE) -C openssl11-compat install INSTALLSUBDIR=$(INSTALLSUBDIR)
+
+ifeq ($(RTCONFIG_OPENSSL35),y)
+httpd rc infosvr curl/Makefile: openssl
+endif
+
 openssl-1.1/Makefile:
 	cd openssl-1.1 && \
 	./Configure $(HOSTCONFIG) --prefix=/usr --openssldir=/etc/ssl --cross-compile-prefix=' ' \
@@ -6817,7 +6853,7 @@ curl/Makefile: curl/configure
 		--disable-threaded-resolver \
 		--disable-doh --disable-netrc --disable-dnsshuffle \
 		$(if $(RTCONFIG_TR069),--with-libssh2=$(STAGEDIR)/usr,--without-zlib) \
-		$(if $(RTCONFIG_OPENSSL11)$(RTCONFIG_OPENSSL10),--with-ssl=$(TOP)/openssl --with-ca-fallback,--without-ssl) \
+		$(if $(OPENSSL),--with-ssl=$(STAGEDIR)/usr --with-ca-fallback,--without-ssl) \
 		$(if $(RTCONFIG_MBEDTLS),--with-mbedtls=$(STAGEDIR)/usr,--without-mbedtls) \
 		$(if $(RTCONFIG_WOLFSSL),--with-wolfssl=$(STAGEDIR)/usr,--without-wolfssl) \
 		--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt \
@@ -6827,12 +6863,12 @@ curl/Makefile: curl/configure
 		LDFLAGS="-Wl$(if $(RTCONFIG_TR069),$(comma)-rpath-link=$(STAGEDIR)/usr/lib,),--gc-sections \
 			   -Wl$(if $(RTCONFIG_TR069),$(comma)-rpath=$(STAGEDIR)/usr/lib,),--gc-sections \
 			   $(LDFLAGS) -L$(STAGEDIR)/usr/lib" \
-		LIBS="-ldl $(if $(RTCONFIG_OPENSSL11),-lpthread,) \
-			   $(if $(RTCONFIG_OPENSSL11)$(RTCONFIG_OPENSSL10),-lcrypto -lssl,) \
+		LIBS="-ldl $(if $(RTCONFIG_OPENSSL11)$(RTCONFIG_OPENSSL35),-lpthread,) \
+			   $(if $(OPENSSL),-lcrypto -lssl,) \
 			   $(if $(RTCONFIG_MBEDTLS),-lmbedcrypto -lmbedx509 -lmbedtls,) \
 			   $(if $(RTCONFIG_WOLFSSL),-lwolfssl,)"
 
-curl: $(if $(RTCONFIG_OPENSSL11)$(RTCONFIG_OPENSSL10),openssl,) $(if $(RTCONFIG_TR069),libssh2,) $(if $(RTCONFIG_MBEDTLS),mbedtls,) $(if $(RTCONFIG_WOLFSSL),wolfssl,) curl/Makefile
+curl: $(if $(OPENSSL),openssl,) $(if $(RTCONFIG_TR069),libssh2,) $(if $(RTCONFIG_MBEDTLS),mbedtls,) $(if $(RTCONFIG_WOLFSSL),wolfssl,) curl/Makefile
 	@$(SEP)
 # temporary curl-7.21.7 path compatibility
 	[ "$(notdir $(realpath $curl-7.21.7))" = "$@" ] || (rm -f curl-7.21.7 && ln -s $@ curl-7.21.7)

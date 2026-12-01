@@ -255,6 +255,9 @@ endif
 
 CFLAGS += -I$(TOP)/json-c/build -I$(TOP)/json-c
 LIBS += -L$(TOP)/json-c/build -ljson-c
+ifeq ($(RTCONFIG_OPENSSL35),y)
+LIBS += -L$(TOP)/openssl11-compat -l:libcrypto.so.1.1 -l:libssl.so.1.1
+endif
 
 ifeq ($(RTCONFIG_BWDPI),y)
 LIBS += -L$(TOP)/bwdpi_source/asus -lbwdpi

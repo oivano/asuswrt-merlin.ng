@@ -284,7 +284,7 @@ config RTCONFIG_OPENVPN
 
 config RTCONFIG_OPENCONNECT
 	bool "openconnect VPN client compatible with several SSL/DTLS VPN implementations (ocserv, Cisco AnyConnect, Juniper, Palo Alto)"
-	depends on RTCONFIG_OPENSSL11
+	depends on RTCONFIG_OPENSSL11 || RTCONFIG_OPENSSL35
 	default n
 
 config RTCONFIG_IPSEC
@@ -2415,6 +2415,9 @@ config RTCONFIG_OPENSSL10
 
 config RTCONFIG_OPENSSL11
 	bool "OpenSSL 1.1.x"
+
+config RTCONFIG_OPENSSL35
+	bool "OpenSSL 3.5.x"
 
 endchoice
 
