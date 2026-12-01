@@ -19,6 +19,9 @@ const uiSources = uiPaths.map(file => fs.readFileSync(file, 'utf8'));
 const policy = optionsSource.match(/ovpn_option_is_unsafe\(const char \*option\)\s*\{([\s\S]*?)\n\}/);
 assert(policy, 'unsafe OpenVPN option classifier exists');
 const allowed = [...policy[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+const inlinePolicy = optionsSource.match(/ovpn_inline_file_allowed\(const char \*option\)\s*\{([\s\S]*?)\n\}/);
+assert(inlinePolicy, 'inline credential block allowlist exists');
+const inlineAllowed = [...inlinePolicy[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
 
 function isUnsafe(option) {
     if (option.startsWith('--')) option = option.slice(2);
@@ -31,7 +34,7 @@ for (const option of [
     'plugin', 'script-security', 'management', 'management-client', 'log',
     'log-append', 'status', 'writepid', 'chroot', 'setenv', 'setenv-safe',
     'config', 'cd', 'daemon', 'dev-node', 'iproute', 'pkcs12', 'askpass',
-    'tls-export-cert', 'auth-gen-token-secret', 'tmp-dir', 'dns-updown',
+    'dev-type', 'tls-export-cert', 'auth-gen-token-secret', 'tmp-dir', 'dns-updown',
     'engine', 'pkcs11-providers', 'providers', 'unknown-directive'
 ]) {
     assert(isUnsafe(option), `${option} must be rejected`);
@@ -50,6 +53,33 @@ assert(/if\s*\(ovpn_option_is_unsafe\(p\[0\]\)\)[\s\S]*?return VPN_UPLOAD_REJECT
     'profile importer rejects unsafe options before custom fall-through');
 assert(setupSource.includes('return ovpn_option_is_unsafe(option);'),
     'client custom writer uses the same unsafe-option policy');
+assert.deepEqual(inlineAllowed, [
+    'ca', 'cert', 'key', 'tls-auth', 'tls-crypt', 'tls-crypt-v2',
+    'secret', 'crl-verify', 'extra-certs'
+], 'only credential-bearing inline blocks are accepted');
+assert.match(optionsSource, /p\[1\] && streq\(p\[1\], INLINE_FILE_TAG\)[\s\S]*?ovpn_inline_file_allowed\(p\[0\]\)[\s\S]*?return VPN_UPLOAD_REJECTED_OPTIONS;/,
+    'non-credential inline block bodies are consumed and rejected');
+assert.match(optionsSource, /strchr\(p\[i\], '\\r'\) \|\| strchr\(p\[i\], '\\n'\)/,
+    'multiline non-inline parameters are rejected');
+assert.match(optionsSource, /Rejected multiline custom option/,
+    'custom storage independently rejects CR/LF parameters');
+const customFilter = setupSource.match(/client_custom_line_is_unsafe\(const char \*line, size_t length\)\s*\{([\s\S]*?)\n\}/);
+assert(customFilter, 'client custom-line filter exists');
+const managedOptions = [...customFilter[1].matchAll(/"([^\"]+)"/g)].map(match => match[1]);
+for (const option of [
+    'dev', 'dev-type', 'auth-user-pass', 'ca', 'cert', 'key', 'secret',
+    'crl-verify', 'extra-certs', 'tls-auth', 'tls-crypt', 'tls-crypt-v2'
+]) {
+    assert(managedOptions.includes(option), `${option} must not be emitted from custom config`);
+}
+const customLineIsDropped = line => managedOptions.includes(line.trim().split(/\s+/, 1)[0]);
+for (const line of [
+    'dev tun11; touch /tmp/pwn', 'dev-type tun', 'auth-user-pass /etc/shadow',
+    'ca /etc/shadow', 'key /tmp/provider.key'
+]) {
+    assert(customLineIsDropped(line), `${line} must be omitted from generated config`);
+}
+assert(!customLineIsDropped('remote vpn.example 1194'), 'ordinary custom options remain supported');
 
 const clientWriterStart = setupSource.indexOf('int ovpn_write_client_config(');
 const clientWriterEnd = setupSource.indexOf('\nvoid ovpn_write_client_keys', clientWriterStart);

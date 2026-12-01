@@ -34,6 +34,17 @@ assert.match(wanRouteHelper, /_ovpn_route_has_dev\(route_args, route_argc, wan_i
 const clientUp = section('void ovpn_client_up_handler(int unit)', '\n\n// Remove all rules pointing');
 assert.match(clientUp, /popen\("\/usr\/sbin\/ip route show table main", "r"\)/);
 assert.match(clientUp, /_ovpn_apply_route_listing\(fp_route, unit, "add", NULL, 1, verb\)/);
+assert.match(clientUp, /snprintf\(expected_dev, sizeof\(expected_dev\), "tun%d", unit \+ OVPN_CLIENT_BASEIF\)/);
+assert.match(clientUp, /dev_env && !strcmp\(dev_env, expected_dev\)/);
+assert.doesNotMatch(clientUp, /\bsystem\s*\(/, 'client-up route handler must not invoke a shell');
+assert.match(clientUp, /_ovpn_env_ipv4\(gateway_env, gateway_address, sizeof\(gateway_address\)\)/);
+assert.match(clientUp, /_ovpn_env_ipv4\(remote_env, remote_address, sizeof\(remote_address\)\)/);
+assert.match(clientUp, /_ovpn_env_ipv4\(localgw, localgw_address, sizeof\(localgw_address\)\)/);
+assert.match(clientUp, /_ovpn_env_ipv4\(remotegw_env, vpn_gateway_address, sizeof\(vpn_gateway_address\)\)/);
+assert.match(clientUp, /_ovpn_valid_route_metric\(metric_env\)/);
+assert.match(clientUp, /_eval\(argv, NULL, 0, NULL\)/);
+assert.match(clientUp, /sprintf\(buffer, "route_network_%d", i\)/);
+assert.match(clientUp, /argc = 0;[\s\S]*?argv\[argc\+\+\] = "\/usr\/sbin\/ip"/);
 assert.match(defaults, /\{ "dr_enable_x", "0", CKN_STR1, CKN_TYPE_DEFAULT/);
 
 const dhcpRouteRequestStart = udhcpc.indexOf('/* 0: disable, 1: MS routes, 2: RFC routes, 3: Both */');
@@ -80,6 +91,9 @@ assert.ok(argv.includes(';'));
 assert.ok(argv.includes('`touch'));
 assert.ok(argv.includes('$(id)'));
 assert.match(routeHelper, /_eval\(argv, NULL, 0, NULL\)/);
+assert.equal(/^tun\d+$/.test('tun11;touch /tmp/pwn'), false);
+assert.equal('tun11;touch /tmp/pwn' === 'tun11', false,
+    'shell metacharacters in dev must fail exact interface validation');
 
 const pushedOptions = clientUp.slice(clientUp.indexOf('// Parse foreign options'), clientUp.indexOf('\nexit:'));
 for (const [kind, offset, output] of [

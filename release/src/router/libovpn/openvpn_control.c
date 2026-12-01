@@ -54,6 +54,25 @@ static int _ovpn_route_has_dev(char **route_args, int route_argc, const char *if
 	return 0;
 }
 
+static int _ovpn_env_ipv4(const char *value, char *address, size_t size)
+{
+	struct in_addr parsed;
+
+	return value && inet_pton(AF_INET, value, &parsed) == 1 &&
+	       inet_ntop(AF_INET, &parsed, address, size) != NULL;
+}
+
+static int _ovpn_valid_route_metric(const char *metric)
+{
+	if (!metric || !*metric)
+		return 0;
+	while (*metric) {
+		if (!isdigit((unsigned char)*metric++))
+			return 0;
+	}
+	return 1;
+}
+
 static int _ovpn_route_has_wan_dev(char **route_args, int route_argc)
 {
 	int unit;
@@ -376,11 +395,16 @@ void ovpn_client_up_handler(int unit)
 	char dirname[64];
 	char prefix[32];
 	FILE *fp_resolv = NULL, *fp_conf = NULL, *fp_qos = NULL, *fp_route = NULL;;
-	int i, j, verb, rgw, lock;
+	int i, j, argc, verb, rgw, lock;
 	char *option, *option2;
 	char *network_env, *netmask_env, *gateway_env, *metric_env, *remotegw_env, *dev_env;
 	char *remote_env, *localgw;
-	char address[INET_ADDRSTRLEN];
+	char address[INET_ADDRSTRLEN], network_address[INET_ADDRSTRLEN];
+	char netmask_address[INET_ADDRSTRLEN], gateway_address[INET_ADDRSTRLEN];
+	char remote_address[INET_ADDRSTRLEN], localgw_address[INET_ADDRSTRLEN];
+	char vpn_gateway_address[INET_ADDRSTRLEN], network_cidr[INET_ADDRSTRLEN * 2];
+	char remote_cidr[INET_ADDRSTRLEN + 4], expected_dev[16], table[16];
+	char *argv[16];
 	struct in_addr network, netmask;
 
 	if ((unit < 1) || (unit > OVPN_CLIENT_MAX))
@@ -390,11 +414,19 @@ void ovpn_client_up_handler(int unit)
 	sprintf(dirname, "/etc/openvpn/client%d", unit);
 
 	verb = nvram_pf_get_int(prefix, "verb");
+	snprintf(expected_dev, sizeof(expected_dev), "tun%d", unit + OVPN_CLIENT_BASEIF);
+	snprintf(table, sizeof(table), "ovpnc%d", unit);
+	dev_env = getenv("dev");
 
 	// Routing handling, only for TUN
-	if (!strncmp(_safe_getenv("dev"),"tun", 3)) {
-		snprintf(buffer, sizeof (buffer), "/usr/sbin/ip route flush table ovpnc%d", unit);
-		system(buffer);
+	if (dev_env && !strcmp(dev_env, expected_dev)) {
+		argv[0] = "/usr/sbin/ip";
+		argv[1] = "route";
+		argv[2] = "flush";
+		argv[3] = "table";
+		argv[4] = table;
+		argv[5] = NULL;
+		_eval(argv, NULL, 0, NULL);
 
 		// Copy main table routes
 		fp_route = popen("/usr/sbin/ip route show table main", "r");
@@ -404,8 +436,6 @@ void ovpn_client_up_handler(int unit)
 		}
 
 		// Apply pushed routes
-		dev_env = _safe_getenv("dev");
-
 		i = 0;
 		while (1) {
 			i++;
@@ -421,14 +451,31 @@ void ovpn_client_up_handler(int unit)
 			if (!network_env || !netmask_env || !gateway_env)
 				break;
 
-			if ( (inet_pton(AF_INET, network_env, &network) == 1)
-			    && (inet_pton(AF_INET, netmask_env, &netmask) == 1)) {
-
-				snprintf(buffer, sizeof (buffer),"/usr/sbin/ip route add %s/%s via %s dev %s %s %s table ovpnc%d",
-			                network_env, netmask_env, gateway_env, dev_env, (metric_env ? "metric" : ""), (metric_env ? metric_env : ""), unit);
+			if (_ovpn_env_ipv4(network_env, network_address, sizeof(network_address)) &&
+			    _ovpn_env_ipv4(netmask_env, netmask_address, sizeof(netmask_address)) &&
+			    _ovpn_env_ipv4(gateway_env, gateway_address, sizeof(gateway_address)) &&
+			    (!metric_env || _ovpn_valid_route_metric(metric_env)) &&
+			    snprintf(network_cidr, sizeof(network_cidr), "%s/%s", network_address,
+			             netmask_address) < (int)sizeof(network_cidr)) {
+				argc = 0;
+				argv[argc++] = "/usr/sbin/ip";
+				argv[argc++] = "route";
+				argv[argc++] = "add";
+				argv[argc++] = network_cidr;
+				argv[argc++] = "via";
+				argv[argc++] = gateway_address;
+				argv[argc++] = "dev";
+				argv[argc++] = dev_env;
+				if (metric_env) {
+					argv[argc++] = "metric";
+					argv[argc++] = metric_env;
+				}
+				argv[argc++] = "table";
+				argv[argc++] = table;
+				argv[argc] = NULL;
 				if (verb >= 3)
-					logmessage("openvpn-routing","Add pushed route: %s", buffer);
-				system(buffer);
+					logmessage("openvpn-routing", "Add pushed route for client %d", unit);
+				_eval(argv, NULL, 0, NULL);
 			}
 		}
 
@@ -436,8 +483,14 @@ void ovpn_client_up_handler(int unit)
 		rgw = nvram_pf_get_int(prefix, "rgw");
 
 		if (rgw == OVPN_RGW_NONE) {
-			snprintf(buffer, sizeof (buffer), "/usr/sbin/ip route del default table ovpnc%d", unit);
-			system(buffer);
+			argv[0] = "/usr/sbin/ip";
+			argv[1] = "route";
+			argv[2] = "del";
+			argv[3] = "default";
+			argv[4] = "table";
+			argv[5] = table;
+			argv[6] = NULL;
+			_eval(argv, NULL, 0, NULL);
 			if (verb >= 6)
 				logmessage("openvpn-routing", "Remove default gateway for client %d table", unit);
 		} else {
@@ -445,24 +498,43 @@ void ovpn_client_up_handler(int unit)
 			remote_env = getenv("trusted_ip");
 			localgw = getenv("route_net_gateway");
 
-			if (remote_env && localgw) {
-				snprintf(buffer, sizeof (buffer), "/usr/sbin/ip route add %s/32 via %s table ovpnc%d",
-					remote_env, localgw, unit);
+			if (_ovpn_env_ipv4(remote_env, remote_address, sizeof(remote_address)) &&
+			    _ovpn_env_ipv4(localgw, localgw_address, sizeof(localgw_address)) &&
+			    snprintf(remote_cidr, sizeof(remote_cidr), "%s/32", remote_address) <
+			    (int)sizeof(remote_cidr)) {
+				argv[0] = "/usr/sbin/ip";
+				argv[1] = "route";
+				argv[2] = "add";
+				argv[3] = remote_cidr;
+				argv[4] = "via";
+				argv[5] = localgw_address;
+				argv[6] = "table";
+				argv[7] = table;
+				argv[8] = NULL;
 				if (verb >= 6)
-					logmessage("openvpn-routing", "Add route to remote endpoint: %s", buffer);
-				system(buffer);
+					logmessage("openvpn-routing", "Add route to remote endpoint for client %d", unit);
+				_eval(argv, NULL, 0, NULL);
 			} else {
-				logmessage("openvpn-routing", "Missing remote IP or local gateway - cannot configure route");
+				logmessage("openvpn-routing", "Invalid or missing remote IP or local gateway - cannot configure route");
 			}
 
 			// Use VPN as default gateway
 			remotegw_env = getenv("route_vpn_gateway");
-			if (remotegw_env) {
-				snprintf(buffer, sizeof (buffer), "/usr/sbin/ip route replace default via %s dev %s table ovpnc%d",
-				         remotegw_env, dev_env, unit);
+			if (_ovpn_env_ipv4(remotegw_env, vpn_gateway_address, sizeof(vpn_gateway_address))) {
+				argv[0] = "/usr/sbin/ip";
+				argv[1] = "route";
+				argv[2] = "replace";
+				argv[3] = "default";
+				argv[4] = "via";
+				argv[5] = vpn_gateway_address;
+				argv[6] = "dev";
+				argv[7] = dev_env;
+				argv[8] = "table";
+				argv[9] = table;
+				argv[10] = NULL;
 				if (verb >= 3)
 					logmessage("openvpn-routing","Setting client %d routing table's default route through the tunnel", unit);
-				system(buffer);
+				_eval(argv, NULL, 0, NULL);
 			} else {
 				logmessage("openvpn-routing","WARNING: no VPN gateway provided, routing might not work properly!");
 			}
@@ -470,7 +542,8 @@ void ovpn_client_up_handler(int unit)
 
 		ovpn_set_routing_rules(unit);
 		_flush_routing_cache();
-
+	} else if (dev_env) {
+		logmessage("openvpn-routing", "Rejecting unexpected tunnel interface for client %d", unit);
 	}	// end IF_TUN
 
 
