@@ -79,9 +79,8 @@ const getRecord = (records, capacity, key, now) => {
 const allowed = (source, user, now) => {
     const sourceRecord = getRecord(sourceRecords, sourceCapacity, source, now);
     const userRecord = getRecord(userRecords, userCapacity, user, now);
-    if (!userRecord) return false;
+    if (!sourceRecord || !userRecord) return false;
     for (const record of [sourceRecord, userRecord]) {
-        if (!record) continue;
         if (record.blockedUntil > now) return false;
         if (record.blockedUntil || now - record.firstFailure >= windowSeconds) {
             record.failures = 0;
@@ -135,8 +134,8 @@ for (let source = 0; source < sourceCapacity; source++) {
     }
 }
 assert.equal(sourceRecords.size, sourceCapacity, 'source table is filled with active lockouts');
-assert.equal(allowed('203.0.113.1', 'new-user', 1010), true,
-    'an unrelated username remains usable when source slots are locked');
+assert.equal(allowed('203.0.113.1', 'new-user', 1010), false,
+    'a new source is denied when all source slots are locked');
 assert.equal(allowed('198.51.100.0', 'locked-0', 1010), false,
     'a previously blocked source keeps its lockout after table saturation');
 assert.equal(allowed('203.0.113.1', 'locked-0', 1010), false,

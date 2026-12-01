@@ -188,7 +188,7 @@ static int ssh_source_allowed(const char *host, time_t now) {
 		budget = oldest;
 	}
 	if (!budget) {
-		return 1;
+		return 0;
 	}
 	if (budget->connections && strcmp(budget->host, host) == 0 &&
 			now < budget->blocked_until) {

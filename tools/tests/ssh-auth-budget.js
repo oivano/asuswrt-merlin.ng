@@ -64,8 +64,8 @@ for (let source = 0; source < 64; source++) {
     for (let attempt = 0; attempt < 5; attempt++) assert.equal(full(`2001:db8::${source}`, 100), 1);
     assert.equal(full(`2001:db8::${source}`, 100), 0);
 }
-assert.equal(full('198.51.100.1', 101), 1);
-assert.equal(full('198.51.100.2', 399), 1);
+assert.equal(full('198.51.100.1', 101), 0);
+assert.equal(full('198.51.100.2', 399), 0);
 assert.equal(full('2001:db8::1', 101), 0);
 assert.equal(full('198.51.100.1', 400), 1);
 assert.equal(makeLimiter()(null, 0), 0);

@@ -643,6 +643,7 @@ METHOD(ike_sa_manager_t, auth_attempt_allowed, bool,
 	{
 		entry = find_auth_attempt(this, source, TRUE, now);
 	}
+	allowed = allowed && entry != NULL;
 	user_entry = find_auth_user_attempt(this, user, FALSE, now);
 	if (!user_entry)
 	{
