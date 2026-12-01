@@ -3045,6 +3045,9 @@ start_default_filter(int lanunit)
 	char *enable, *srcip, *accessType;
 	char *lan_if = nvram_safe_get("lan_ifname");
 	int evalRet, n;
+#if defined(RTCONFIG_IPV6) && defined(RTCONFIG_SOFTWIRE46)
+	char wan6_if[IFNAMSIZ + 1];
+#endif
 #ifdef CONFIG_BCMWL5
 	int debug = factory_debug();
 #else
@@ -3279,6 +3282,7 @@ start_default_filter(int lanunit)
 
 #ifdef RTCONFIG_SOFTWIRE46
 		if (!strncmp(nvram_safe_get("territory_code"), "JP", 2)) {
+			strlcpy(wan6_if, get_wan6face(), sizeof(wan6_if));
 			fprintf(fp, "-A INPUT -i %s -j ACCEPT\n", lan_if);
 			fprintf(fp, "-A INPUT -i lo -j ACCEPT\n");
 			switch (get_ipv6_service()) {
@@ -3287,8 +3291,9 @@ start_default_filter(int lanunit)
 #endif
 			case IPV6_NATIVE_DHCP:
 				/* allow responses from the dhcpv6 server */
-				fprintf(fp, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT\n",
-					get_wan6face());
+				if (*wan6_if)
+					fprintf(fp, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j ACCEPT\n",
+						wan6_if);
 				break;
 			}
 			for (n = 0; n < sizeof(allowed_local_icmpv6)/sizeof(int); n++) {
@@ -3669,6 +3674,9 @@ static void write_guest_ipv4_input_rules(FILE *fp, const char *lan_ip)
 #ifdef RTCONFIG_IPV6
 static void write_guest_ipv6_input_rules(FILE *fp)
 {
+	char wan6_if[IFNAMSIZ + 1];
+
+	strlcpy(wan6_if, get_wan6face(), sizeof(wan6_if));
 	fprintf(fp, "-A INPUT -m mark --mark %s/%s -p ipv6-icmp -j ACCEPT\n",
 		BIT_GUEST_IPV6, BIT_GUEST_IPV6);
 	fprintf(fp, "-A INPUT -m mark --mark %s/%s -p tcp --dport 53 -j ACCEPT\n",
@@ -3677,8 +3685,9 @@ static void write_guest_ipv6_input_rules(FILE *fp)
 		BIT_GUEST_IPV6, BIT_GUEST_IPV6);
 	fprintf(fp, "-A INPUT -m mark --mark %s/%s -p udp --dport 547 -j ACCEPT\n",
 		BIT_GUEST_IPV6, BIT_GUEST_IPV6);
-	fprintf(fp, "-A INPUT -i %s -s fe80::/10 -m mark --mark %s/%s -p udp --sport 547 --dport 546 -j ACCEPT\n",
-		get_wan6face(), BIT_GUEST_IPV6, BIT_GUEST_IPV6);
+	if (*wan6_if)
+		fprintf(fp, "-A INPUT -i %s -s fe80::/10 -m mark --mark %s/%s -p udp --sport 547 --dport 546 -j ACCEPT\n",
+			wan6_if, BIT_GUEST_IPV6, BIT_GUEST_IPV6);
 	fprintf(fp, "-A INPUT -m mark --mark %s/%s -j DROP\n",
 		BIT_GUEST_IPV6, BIT_GUEST_IPV6);
 }
@@ -4204,10 +4213,12 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -i %s -m state --state NEW -j %s\n", "lo", "ACCEPT");
 #ifdef RTCONFIG_IPV6
 		if (ipv6_enabled()) {
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -j %s\n", wan6face, logdrop);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -j %s\n", wan6face, logdrop);
+			if (*wan6face) {
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -j %s\n", wan6face, logdrop);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -j %s\n", wan6face, logdrop);
+			}
 			fprintf(fp_ipv6, "-A INPUT -m state --state RELATED,ESTABLISHED -j %s\n", logaccept);
 			fprintf(fp_ipv6, "-A INPUT -i %s -m state --state NEW -j %s\n", lan_if, "ACCEPT");
 			fprintf(fp_ipv6, "-A INPUT -i %s -m state --state NEW -j %s\n", "lo", "ACCEPT");
@@ -4769,8 +4780,9 @@ TRACE_PT("writing Parental Control\n");
 #endif
 		case IPV6_NATIVE_DHCP:
 			/* allow responses from the dhcpv6 server */
-			fprintf(fp_ipv6, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j %s\n",
-				get_wan6face(), logaccept);
+			if (*wan6face)
+				fprintf(fp_ipv6, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j %s\n",
+					wan6face, logaccept);
 			break;
 		}
 
@@ -5733,10 +5745,12 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -i %s -m state --state NEW -j %s\n", "lo", "ACCEPT");
 #ifdef RTCONFIG_IPV6
 		if (ipv6_enabled()) {
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -j %s\n", wan6face, logdrop);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
-			fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -j %s\n", wan6face, logdrop);
+			if (*wan6face) {
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 128 -m state --state NEW,ESTABLISHED -j %s\n", wan6face, logdrop);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -m limit --limit 1/s -j %s\n", wan6face, logaccept);
+				fprintf(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp --icmpv6-type 2 -m state --state RELATED -j %s\n", wan6face, logdrop);
+			}
 			fprintf(fp_ipv6, "-A INPUT -m state --state RELATED,ESTABLISHED -j %s\n", logaccept);
 			fprintf(fp_ipv6, "-A INPUT -i %s -m state --state NEW -j %s\n", lan_if, "ACCEPT");
 			fprintf(fp_ipv6, "-A INPUT -i %s -m state --state NEW -j %s\n", "lo", "ACCEPT");
@@ -6280,8 +6294,9 @@ TRACE_PT("writing Parental Control\n");
 #endif
 		case IPV6_NATIVE_DHCP:
 			/* allow responses from the dhcpv6 server to client */
-			fprintf(fp_ipv6, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j %s\n",
-				get_wan6face(), logaccept);
+			if (*wan6face)
+				fprintf(fp_ipv6, "-A INPUT -i %s -s fe80::/10 -p udp --sport 547 --dport 546 -j %s\n",
+					wan6face, logaccept);
 			break;
 		}
 
@@ -6760,11 +6775,16 @@ TRACE_PT("write wl filter\n");
 			continue;
 
 #ifdef RTCONFIG_IPV6
-		if ((get_ipv6_service_by_unit(unit) != IPV6_DISABLED)) {
+		if (get_ipv6_service_by_unit(unit) != IPV6_DISABLED) {
+			char wan6_if[IFNAMSIZ + 1];
+
+			strlcpy(wan6_if, get_wan6_ifname(unit), sizeof(wan6_if));
+			if (!*wan6_if)
+				continue;
 			if (nvram_match("ipv6_fw_enable", "1")) {
-				fprintf(fp_ipv6, "-A FORWARD -o %s -i %s -j %s\n", get_wan6_ifname(unit), lan_if, logaccept);
+				fprintf(fp_ipv6, "-A FORWARD -o %s -i %s -j %s\n", wan6_if, lan_if, logaccept);
 			} else {	// The default DROP rule from the IPv6 firewall would take care of it
-				fprintf(fp_ipv6, "-A FORWARD -o %s ! -i %s -j %s\n", get_wan6_ifname(unit), lan_if, logdrop);
+				fprintf(fp_ipv6, "-A FORWARD -o %s ! -i %s -j %s\n", wan6_if, lan_if, logdrop);
 			}
 		}
 #endif
@@ -8025,19 +8045,73 @@ static int disable_inbound_nat(void)
 	return ret;
 }
 
+static int apply_filter_fallback(int ipv6)
+{
+	char path[] = FIREWALL_RULES("filter-fallback-XXXXXX");
+	const char *restore = ipv6 ? "ip6tables-restore" : "iptables-restore";
+	const char *iptables = ipv6 ? "ip6tables" : "iptables";
+	const char *lan_if = nvram_safe_get("lan_ifname");
+	const char *guest_mark = ipv6 ? BIT_GUEST_IPV6 : BIT_GUEST_IPV4;
+	const char *output_policy = "ACCEPT";
+	FILE *fp;
+	int fd, ret = -1, write_failed, input_policy, forward_policy;
+
+#ifdef RTCONFIG_IPV6
+	if (ipv6 && !ipv6_enabled())
+		output_policy = "DROP";
+#endif
+	fd = mkstemp(path);
+	if (fd >= 0) {
+		fp = fdopen(fd, "w");
+		if (fp) {
+			fprintf(fp, "*filter\n:INPUT DROP [0:0]\n:FORWARD DROP [0:0]\n:OUTPUT %s [0:0]\n", output_policy);
+			fprintf(fp, "-A INPUT -i lo -j ACCEPT\n-A FORWARD -i lo -o lo -j ACCEPT\n");
+			if (!ipv6)
+				fprintf(fp, "-A INPUT ! -i lo -p udp -m multiport --dports 37000,38000,39000,42000,43000,51000,59000 -j DROP\n");
+			fprintf(fp, "-A INPUT -m mark --mark %s/%s -j DROP\n", guest_mark, guest_mark);
+			fprintf(fp, "-A FORWARD -m mark --mark %s/%s -j DROP\n", guest_mark, guest_mark);
+			if (*lan_if && strlen(lan_if) < IFNAMSIZ &&
+			    strspn(lan_if, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-") == strlen(lan_if)) {
+				fprintf(fp, "-A INPUT -i %s -j ACCEPT\n", lan_if);
+				fprintf(fp, "-A FORWARD -i %s -o %s -j ACCEPT\n", lan_if, lan_if);
+			}
+			fprintf(fp, "COMMIT\n");
+			write_failed = ferror(fp);
+			if (fclose(fp) == 0 && !write_failed)
+				ret = eval(restore, path);
+		} else
+			close(fd);
+		unlink(path);
+	}
+	if (ret == 0)
+		return 0;
+
+	input_policy = eval(iptables, "-P", "INPUT", "DROP");
+	forward_policy = eval(iptables, "-P", "FORWARD", "DROP");
+	if (input_policy == 0)
+		input_policy = eval(iptables, "-F", "INPUT");
+	if (forward_policy == 0)
+		forward_policy = eval(iptables, "-F", "FORWARD");
+	return input_policy || forward_policy ? -1 : 1;
+}
+
 void rule_apply_checking(char *caller, int line, char *rule_path, int ret) {
 	if (ret) {
 		const char *rule_name = strrchr(rule_path, '/');
-		int nat_fallback_ret;
+		int fallback_ret;
 
 		rule_name = rule_name ? rule_name + 1 : rule_path;
 		logmessage(caller, "apply rules error(%d)", line);
-		if (!strncmp(rule_name, "nat_rules", sizeof("nat_rules") - 1)
-		 || !strncmp(rule_name, "redirect_rules", sizeof("redirect_rules") - 1)
-		 || !strncmp(rule_name, "filter", sizeof("filter") - 1)) {
-			nat_fallback_ret = disable_inbound_nat();
+		if (!strcmp(rule_name, "filter.default") || !strcmp(rule_name, "filter_rules") ||
+		    !strcmp(rule_name, "filter_ipv6.default") || !strcmp(rule_name, "filter_rules_ipv6")) {
+			int ipv6 = !strcmp(rule_name, "filter_ipv6.default") || !strcmp(rule_name, "filter_rules_ipv6");
+			fallback_ret = apply_filter_fallback(ipv6);
+			logmessage(caller, "failed to apply %s rules (error %d); filter fallback %s",
+				rule_name, ret, fallback_ret == 0 ? "applied" : fallback_ret > 0 ? "emergency DROP only" : "failed");
+		} else if (!strcmp(rule_name, "nat_rules") || !strcmp(rule_name, "redirect_rules")) {
+			fallback_ret = disable_inbound_nat();
 			logmessage(caller, "failed to apply %s rules (error %d); inbound NAT fallback %s",
-				rule_name, ret, nat_fallback_ret == 0 ? "applied" : "failed");
+				rule_name, ret, fallback_ret == 0 ? "applied" : "failed");
 		}
 	}
 }

@@ -42,12 +42,35 @@ assert.match(firewall, /static int disable_inbound_nat\(void\)[\s\S]*?iptables",
     'safe fallback removes inbound and locally generated DNAT entry points');
 const applyCheck = firewall.match(/void rule_apply_checking\([^\)]*\)\s*\{[\s\S]*?\n\}/);
 assert.ok(applyCheck, 'firewall rule-apply error handler exists');
-assert.match(applyCheck[0], /!strncmp\(rule_name, "nat_rules"/);
-assert.match(applyCheck[0], /!strncmp\(rule_name, "redirect_rules"/);
-assert.match(applyCheck[0], /!strncmp\(rule_name, "filter"/);
+assert.match(applyCheck[0], /!strcmp\(rule_name, "nat_rules"\)/);
+assert.match(applyCheck[0], /!strcmp\(rule_name, "redirect_rules"\)/);
+assert.match(applyCheck[0], /apply_filter_fallback\(ipv6\)/);
 assert.match(applyCheck[0], /disable_inbound_nat\(\)/);
 assert.match(applyCheck[0], /inbound NAT fallback %s/,
     'restore failures report the fallback result to syslog');
+const fallback = firewall.match(/static int apply_filter_fallback\(int ipv6\)\s*\{[\s\S]*?\n\}/);
+assert.ok(fallback, 'family-specific filter fallback exists');
+assert.match(fallback[0], /ipv6 \? "ip6tables-restore" : "iptables-restore"/);
+assert.match(fallback[0], /:INPUT DROP \[0:0\]\\n:FORWARD DROP \[0:0\]/);
+assert.match(fallback[0], /if \(ipv6 && !ipv6_enabled\(\)\)\s*output_policy = "DROP"/);
+assert.match(fallback[0], /-A INPUT -i lo -j ACCEPT/);
+assert.match(fallback[0], /-A FORWARD -i lo -o lo -j ACCEPT/);
+assert.match(fallback[0], /-A INPUT -m mark --mark %s\/%s -j DROP/);
+assert.match(fallback[0], /-A FORWARD -m mark --mark %s\/%s -j DROP/);
+assert(fallback[0].indexOf('-A INPUT -m mark') < fallback[0].indexOf('-A INPUT -i %s -j ACCEPT'));
+assert.match(fallback[0], /eval\(iptables, "-P", "INPUT", "DROP"\)/);
+assert.match(fallback[0], /eval\(iptables, "-P", "FORWARD", "DROP"\)/);
+assert.match(fallback[0], /eval\(iptables, "-F", "INPUT"\)/);
+assert.match(fallback[0], /eval\(iptables, "-F", "FORWARD"\)/);
+assert.match(applyCheck[0], /else if \(!strcmp\(rule_name, "nat_rules"\) \|\| !strcmp\(rule_name, "redirect_rules"\)\)/);
+assert.match(applyCheck[0], /"filter_ipv6\.default"[\s\S]*?"filter_rules_ipv6"/);
+
+const guest6 = firewall.match(/static void write_guest_ipv6_input_rules\(FILE \*fp\)\s*\{[\s\S]*?\n\}/);
+assert.match(guest6[0], /strlcpy\(wan6_if, get_wan6face\(\), sizeof\(wan6_if\)\)/);
+assert.match(guest6[0], /if \(\*wan6_if\)\s*fprintf\(fp, "-A INPUT -i %s -s fe80::\/10/);
+assert.equal((firewall.match(/if \(\*wan6face\) \{\s*fprintf\(fp_ipv6, "-A INPUT -i %s -p ipv6-icmp/g) || []).length, 2);
+assert.equal((firewall.match(/if \(\*wan6face\)\s*fprintf\(fp_ipv6, "-A INPUT -i %s -s fe80::\/10/g) || []).length, 2);
+assert.match(firewall, /if \(!\*wan6_if\)\s*continue;\s*if \(nvram_match\("ipv6_fw_enable"/);
 
 function functionSource(signature) {
     const start = firewall.indexOf(signature);
