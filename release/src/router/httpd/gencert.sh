@@ -132,11 +132,13 @@ if ! flock -n 9; then
 	exit 0
 fi
 
-CSR_DIR=$(mktemp -d /tmp/gencert.XXXXXX) || exit 1
-CSR_FILE=${CSR_DIR}/https_srv.csr
+# Keep the CSR in /etc (/tmp/etc, created by rc as root 0755). Only root can
+# create entries there, so the fixed name cannot be pre-planted, and nothing
+# an unprivileged process does can stop certificate generation.
+CSR_FILE=/etc/https_srv.csr
+rm -f "${CSR_FILE}" || exit 1
 cleanup_csr() {
 	rm -f "${CSR_FILE}"
-	rmdir "${CSR_DIR}"
 }
 trap cleanup_csr 0
 

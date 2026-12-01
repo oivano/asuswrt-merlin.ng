@@ -754,6 +754,9 @@ function hide_upload_window(){
 }
 
 function show_cert_details(){
+	document.getElementById("CAissueTo").textContent = httpd_cert_info.CAissueTo || "";
+	document.getElementById("CAissueBy").textContent = httpd_cert_info.CAissueBy || "";
+	document.getElementById("CAexpireOn").textContent = httpd_cert_info.CAexpire || "";
 	if(httpd_cert_info.issueTo != "" && httpd_cert_info.issueBy != "" && httpd_cert_info.expire != ""){
 		if(orig_le_enable == "1" && le_state == "0"){
 			if(httpd_cert_info.issueBy.indexOf("Let's Encrypt") == -1)
