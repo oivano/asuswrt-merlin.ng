@@ -19,6 +19,44 @@
 #include <tests/utils/exchange_test_helper.h>
 #include <tests/utils/exchange_test_asserts.h>
 #include <tests/utils/sa_asserts.h>
+#include <config/ike_cfg.h>
+#include <config/peer_cfg.h>
+
+#ifdef USE_IKEV1
+START_TEST(test_ikev1_responder_reauth_without_config)
+{
+	ike_sa_id_t *id;
+	ike_sa_t *sa;
+	peer_cfg_t *peer;
+	ike_cfg_create_t ike = {
+		.version = IKEV1,
+		.local = "127.0.0.1",
+		.local_port = 500,
+		.remote = "127.0.0.1",
+		.remote_port = 500,
+	};
+	peer_cfg_create_t peer_data = {};
+
+	id = ike_sa_id_create(IKEV1, 1, 2, FALSE);
+	sa = ike_sa_create(id, FALSE, IKEV1);
+	id->destroy(id);
+	ck_assert(sa != NULL);
+	sa->set_state(sa, IKE_CONNECTING);
+	ck_assert(sa->get_peer_cfg(sa) == NULL);
+	ck_assert_int_eq(DESTROY_ME, sa->reauth(sa));
+	ck_assert_int_eq(IKE_CONNECTING, sa->get_state(sa));
+	sa->reset(sa, FALSE);
+	ck_assert_int_eq(IKE_CREATED, sa->get_state(sa));
+	peer = peer_cfg_create("responder", ike_cfg_create(&ike), &peer_data);
+	sa->set_peer_cfg(sa, peer);
+	peer->destroy(peer);
+	sa->set_state(sa, IKE_CONNECTING);
+	ck_assert_int_eq(DESTROY_ME, sa->reauth(sa));
+	ck_assert_int_eq(IKE_CONNECTING, sa->get_state(sa));
+	sa->destroy(sa);
+}
+END_TEST
+#endif
 
 /**
  * Regular IKE_SA delete either initiated by the original initiator or
@@ -133,6 +171,12 @@ Suite *ike_delete_suite_create()
 	tc = tcase_create("collisions");
 	tcase_add_test(tc, test_collision);
 	suite_add_tcase(s, tc);
+
+#ifdef USE_IKEV1
+	tc = tcase_create("ikev1 reauthentication");
+	tcase_add_test(tc, test_ikev1_responder_reauth_without_config);
+	suite_add_tcase(s, tc);
+#endif
 
 	return s;
 }

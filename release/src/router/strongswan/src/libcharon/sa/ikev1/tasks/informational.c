@@ -98,6 +98,17 @@ METHOD(task_t, process_r, status_t,
 				notify = (notify_payload_t*)payload;
 				type = notify->get_notify_type(notify);
 
+				if (!message->has_verified_hash(message))
+				{
+					DBG1(DBG_IKE, "ignoring unprotected %N notify",
+						 notify_type_names, type);
+					if (type < 16384 &&
+						this->ike_sa->get_state(this->ike_sa) == IKE_CONNECTING)
+					{
+						status = FAILED;
+					}
+					continue;
+				}
 				if (type == INITIAL_CONTACT_IKEV1)
 				{
 					this->ike_sa->set_condition(this->ike_sa,
@@ -108,6 +119,15 @@ METHOD(task_t, process_r, status_t,
 					host_t *redirect, *me;
 					chunk_t data;
 
+					if (!this->ike_sa->get_id(this->ike_sa)->is_initiator(
+												this->ike_sa->get_id(this->ike_sa)) ||
+						this->ike_sa->get_state(this->ike_sa) != IKE_ESTABLISHED ||
+						!this->ike_sa->get_peer_cfg(this->ike_sa))
+					{
+						DBG1(DBG_IKE, "ignoring %N notify for ineligible IKE_SA",
+							 notify_type_names, type);
+						continue;
+					}
 					data = notify->get_notification_data(notify);
 					redirect = host_create_from_chunk(AF_INET, data,
 													  IKEV2_UDP_PORT);
@@ -156,6 +176,11 @@ METHOD(task_t, process_r, status_t,
 				}
 				continue;
 			case PLV1_DELETE:
+				if (!message->has_verified_hash(message))
+				{
+					DBG1(DBG_IKE, "ignoring unprotected delete payload");
+					continue;
+				}
 				if (!this->del)
 				{
 					delete = (delete_payload_t*)payload;

@@ -2037,6 +2037,13 @@ bool ike_sa_can_reauthenticate(ike_sa_t *public)
 METHOD(ike_sa_t, reauth, status_t,
 	private_ike_sa_t *this)
 {
+	if (!this->peer_cfg ||
+		(this->state == IKE_CONNECTING &&
+		 !this->ike_sa_id->is_initiator(this->ike_sa_id)))
+	{
+		DBG1(DBG_IKE, "unable to reinitiate IKE_SA without an initiator configuration");
+		return DESTROY_ME;
+	}
 	if (this->state == IKE_PASSIVE)
 	{
 		return INVALID_STATE;
