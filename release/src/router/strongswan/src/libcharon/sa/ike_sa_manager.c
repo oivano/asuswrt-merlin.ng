@@ -43,6 +43,7 @@
 #define DEFAULT_SEGMENT_COUNT 1
 
 #define AUTH_ATTEMPT_SOURCES 256
+#define AUTH_ATTEMPT_USERS 1024
 #define AUTH_ATTEMPT_LIMIT 5
 #define AUTH_ATTEMPT_WINDOW 900
 #define AUTH_ATTEMPT_COOLDOWN 300
@@ -273,6 +274,16 @@ struct auth_attempt_t {
 	u_int failures;
 };
 
+typedef struct auth_user_attempt_t auth_user_attempt_t;
+
+struct auth_user_attempt_t {
+	identification_t *user;
+	time_t first_failure;
+	time_t last_seen;
+	time_t blocked_until;
+	u_int failures;
+};
+
 struct init_hash_t {
 	/** hash of IKE_SA_INIT or initial phase1 message (data is not cloned) */
 	chunk_t hash;
@@ -357,6 +368,7 @@ struct private_ike_sa_manager_t {
 
 	/** Failed password attempts, shared across IKE_SAs and auth methods. */
 	auth_attempt_t auth_attempts[AUTH_ATTEMPT_SOURCES];
+	auth_user_attempt_t auth_user_attempts[AUTH_ATTEMPT_USERS];
 
 	/** Synchronizes access to auth_attempts. */
 	mutex_t *auth_attempt_mutex;
@@ -511,7 +523,6 @@ static auth_attempt_t *find_auth_attempt(private_ike_sa_manager_t *this,
 											 host_t *source, bool create, time_t now)
 {
 	auth_attempt_t *oldest = NULL;
-	auth_attempt_t *oldest_blocked = NULL;
 	host_t *key;
 	u_int i;
 
@@ -539,20 +550,12 @@ static auth_attempt_t *find_auth_attempt(private_ike_sa_manager_t *this,
 		}
 		if (entry->blocked_until > now)
 		{
-			if (!oldest_blocked || entry->last_seen < oldest_blocked->last_seen)
-			{
-				oldest_blocked = entry;
-			}
 			continue;
 		}
 		if (!oldest || entry->last_seen < oldest->last_seen)
 		{
 			oldest = entry;
 		}
-	}
-	if (!oldest)
-	{
-		oldest = oldest_blocked;
 	}
 	if (!create || !oldest)
 	{
@@ -568,14 +571,69 @@ static auth_attempt_t *find_auth_attempt(private_ike_sa_manager_t *this,
 	return oldest;
 }
 
+static auth_user_attempt_t *find_auth_user_attempt(
+									private_ike_sa_manager_t *this,
+									identification_t *user, bool create, time_t now)
+{
+	auth_user_attempt_t *oldest = NULL;
+	u_int i;
+
+	if (!user)
+	{
+		return NULL;
+	}
+	for (i = 0; i < AUTH_ATTEMPT_USERS; i++)
+	{
+		auth_user_attempt_t *entry = &this->auth_user_attempts[i];
+
+		if (entry->user && entry->user->equals(entry->user, user))
+		{
+			return entry;
+		}
+		if (!entry->user)
+		{
+			if (!oldest)
+			{
+				oldest = entry;
+			}
+			continue;
+		}
+		if (entry->blocked_until > now)
+		{
+			continue;
+		}
+		if (!oldest || entry->last_seen < oldest->last_seen)
+		{
+			oldest = entry;
+		}
+	}
+	if (!create || !oldest)
+	{
+		return NULL;
+	}
+	DESTROY_IF(oldest->user);
+	*oldest = (auth_user_attempt_t){
+		.user = user->clone(user),
+		.first_failure = now,
+		.last_seen = now,
+	};
+	if (!oldest->user)
+	{
+		*oldest = (auth_user_attempt_t){0};
+		return NULL;
+	}
+	return oldest;
+}
+
 METHOD(ike_sa_manager_t, auth_attempt_allowed, bool,
-	private_ike_sa_manager_t *this, host_t *source)
+	private_ike_sa_manager_t *this, host_t *source, identification_t *user)
 {
 	auth_attempt_t *entry;
+	auth_user_attempt_t *user_entry;
 	time_t now = time_monotonic(NULL);
 	bool allowed = TRUE;
 
-	if (!source)
+	if (!source || !user)
 	{
 		return FALSE;
 	}
@@ -584,7 +642,12 @@ METHOD(ike_sa_manager_t, auth_attempt_allowed, bool,
 	if (!entry)
 	{
 		entry = find_auth_attempt(this, source, TRUE, now);
-		allowed = entry != NULL;
+	}
+	user_entry = find_auth_user_attempt(this, user, FALSE, now);
+	if (!user_entry)
+	{
+		user_entry = find_auth_user_attempt(this, user, TRUE, now);
+		allowed = allowed && user_entry != NULL;
 	}
 	if (entry)
 	{
@@ -603,22 +666,42 @@ METHOD(ike_sa_manager_t, auth_attempt_allowed, bool,
 			entry->last_seen = now;
 		}
 	}
+	if (user_entry)
+	{
+		if (user_entry->blocked_until > now)
+		{
+			allowed = FALSE;
+		}
+		else
+		{
+			if (user_entry->blocked_until ||
+				now - user_entry->first_failure >= AUTH_ATTEMPT_WINDOW)
+			{
+				user_entry->failures = 0;
+				user_entry->first_failure = now;
+				user_entry->blocked_until = 0;
+			}
+			user_entry->last_seen = now;
+		}
+	}
 	this->auth_attempt_mutex->unlock(this->auth_attempt_mutex);
 	return allowed;
 }
 
 METHOD(ike_sa_manager_t, auth_attempt_failed, void,
-	private_ike_sa_manager_t *this, host_t *source)
+	private_ike_sa_manager_t *this, host_t *source, identification_t *user)
 {
 	auth_attempt_t *entry;
+	auth_user_attempt_t *user_entry;
 	time_t now = time_monotonic(NULL);
 
-	if (!source)
+	if (!source || !user)
 	{
 		return;
 	}
 	this->auth_attempt_mutex->lock(this->auth_attempt_mutex);
 	entry = find_auth_attempt(this, source, TRUE, now);
+	user_entry = find_auth_user_attempt(this, user, TRUE, now);
 	if (entry && entry->blocked_until <= now)
 	{
 		if (now - entry->first_failure >= AUTH_ATTEMPT_WINDOW)
@@ -633,24 +716,45 @@ METHOD(ike_sa_manager_t, auth_attempt_failed, void,
 			entry->blocked_until = now + AUTH_ATTEMPT_COOLDOWN;
 		}
 	}
+	if (user_entry && user_entry->blocked_until <= now)
+	{
+		if (now - user_entry->first_failure >= AUTH_ATTEMPT_WINDOW)
+		{
+			user_entry->failures = 0;
+			user_entry->first_failure = now;
+		}
+		user_entry->failures++;
+		user_entry->last_seen = now;
+		if (user_entry->failures >= AUTH_ATTEMPT_LIMIT)
+		{
+			user_entry->blocked_until = now + AUTH_ATTEMPT_COOLDOWN;
+		}
+	}
 	this->auth_attempt_mutex->unlock(this->auth_attempt_mutex);
 }
 
 METHOD(ike_sa_manager_t, auth_attempt_succeeded, void,
-	private_ike_sa_manager_t *this, host_t *source)
+	private_ike_sa_manager_t *this, host_t *source, identification_t *user)
 {
 	auth_attempt_t *entry;
+	auth_user_attempt_t *user_entry;
 
-	if (!source)
+	if (!source || !user)
 	{
 		return;
 	}
 	this->auth_attempt_mutex->lock(this->auth_attempt_mutex);
 	entry = find_auth_attempt(this, source, FALSE, 0);
+	user_entry = find_auth_user_attempt(this, user, FALSE, 0);
 	if (entry)
 	{
 		entry->source->destroy(entry->source);
 		*entry = (auth_attempt_t){0};
+	}
+	if (user_entry)
+	{
+		user_entry->user->destroy(user_entry->user);
+		*user_entry = (auth_user_attempt_t){0};
 	}
 	this->auth_attempt_mutex->unlock(this->auth_attempt_mutex);
 }
@@ -2734,6 +2838,10 @@ METHOD(ike_sa_manager_t, destroy, void,
 	for (i = 0; i < AUTH_ATTEMPT_SOURCES; i++)
 	{
 		DESTROY_IF(this->auth_attempts[i].source);
+	}
+	for (i = 0; i < AUTH_ATTEMPT_USERS; i++)
+	{
+		DESTROY_IF(this->auth_user_attempts[i].user);
 	}
 	this->auth_attempt_mutex->destroy(this->auth_attempt_mutex);
 
