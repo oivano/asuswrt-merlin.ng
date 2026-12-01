@@ -108,4 +108,5 @@ SKIP: {
     ok(scalar @match > 0 ? 1 : 0);
 }
 
-ok(run(test(["pemtest"])), "running pemtest");
+ok(run(test(["pemtest", srctop_file("test", "certs", "servercert.pem")])),
+   "running pemtest");
