@@ -75,6 +75,34 @@
 	outline: none; /* for Firefox */
  	hlbr:expression(this.onFocus=this.blur()); /* for IE */
 }
+.ion_release_notes .confirm {
+	width: calc(100% - 30px);
+}
+.ion_release_notes .confirm_contentB {
+	box-sizing: border-box;
+	width: 100% !important;
+	padding-bottom: 0;
+}
+.ion_release_notes .confirm_contentC {
+	display: none;
+}
+.ion_release_notes .confirm > div:last-child {
+	display: flex !important;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 10px;
+	box-sizing: border-box;
+	margin-top: 0 !important;
+	padding: 20px 15px;
+}
+.ion_release_notes .confirm_button_gen_long_left,
+.ion_release_notes .confirm_button_gen_long_right {
+	margin: 0;
+}
+.fw_action_button {
+	width: 122px;
+	min-width: 122px;
+}
 </style>
 <script type="text/javascript" src="/js/jquery.js"></script>
 <script language="JavaScript" type="text/javascript" src="/state.js"></script>
@@ -250,7 +278,7 @@ function initial(){
 		html += "<th><#AiMesh_Check_Update#></th>";
 		html += "<td>";
 		html += '<div>';
-		html += '<input type="button" id="update" name="update" class="button_gen" onclick="show_offline_msg(true);" value="<#liveupdate#>" />';
+		html += '<input type="button" id="update" name="update" class="button_gen fw_action_button" onclick="show_offline_msg(true);" value="<#liveupdate#>" />';
 		html += '<div><input type="button" id="amas_update" class="button_gen" style="margin:-33px 0px 0px 200px;display:none;" onclick="cfgsync_firmware_upgrade();" value="<#CTL_upgrade#>"/><div>';
 		html += '</div>';
 		html += '<div id="linkpage_div" class="button_helplink" style="margin-left:200px;margin-top:-38px;display:none;">';
@@ -406,7 +434,6 @@ function initial(){
 		document.getElementById("fw_tr").style.display = "";
 		document.getElementById("fwcheck_tr").style.display = "";
 		document.getElementById("fw_version_tr").style.display = "";
-		document.getElementById("update").value = "Check for updates";
 		refresh_ion_firmware_status(40);
 	}
 	else if(no_update_support){	//no live update
@@ -675,6 +702,7 @@ function show_ion_release_notes(tag, url){
 		margin: "100px 0px 0px 25px",
 		note_display_flag: note_display
 	});
+	$(".confirm_block").addClass("ion_release_notes");
 }
 
 function append_ion_release_notes($state, tag, url){
@@ -1594,7 +1622,7 @@ function toggle_fw_check(state) {
 				<td>
 					<div id="FWString" style="height:33px;margin-top:5px;"></div>
 					<div id="update_div" style="margin-left:300px;margin-top:-38px;display:none;">
-						<input type="button" id="update" name="update" class="button_gen" onclick="detect_update();" value="<#liveupdate#>" />						
+						<input type="button" id="update" name="update" class="button_gen fw_action_button" onclick="detect_update();" value="<#liveupdate#>" />
 					</div>
 					<div id="linkpage_div" class="button_helplink" style="margin-left:300px;margin-top:-38px;display:none;">
 						<a id="linkpage" target="_blank"><div style="padding-top:5px;"><#liveupdate#></div></a>
@@ -1609,7 +1637,7 @@ function toggle_fw_check(state) {
 				<th><#FW_item5#></th>
 				<td>
 					<input type="file" name="file" class="input" style="color:#FFCC00;*color:#000;width: 294px;">
-					<input type="button" name="upload" class="button_gen" onclick="submitForm()" value="<#CTL_upload#>" />
+					<input type="button" name="upload" class="button_gen fw_action_button" onclick="submitForm()" value="<#CTL_upload#>" />
 				</td>
 			</tr>
 		</table>
