@@ -1180,12 +1180,14 @@ EXPORT_SYMBOL(sk_release_kernel);
 struct sock *sk_clone(const struct sock *sk, const gfp_t priority)
 {
 	struct sock *newsk;
+	struct proto *prot = sk->sk_prot;
 
-	newsk = sk_prot_alloc(sk->sk_prot, priority, sk->sk_family);
+	newsk = sk_prot_alloc(prot, priority, sk->sk_family);
 	if (newsk != NULL) {
 		struct sk_filter *filter;
 
 		sock_copy(newsk, sk);
+		newsk->sk_prot_creator = prot;
 
 		/* SANITY */
 		get_net(sock_net(newsk));
