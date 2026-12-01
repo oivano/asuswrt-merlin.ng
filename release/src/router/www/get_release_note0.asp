@@ -2,6 +2,19 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <script language="JavaScript" type="text/javascript" src="/js/jquery.js"></script>
+<style type="text/css">
+body { margin: 0; }
+#noteArea0 {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 12px;
+	font: 13px/1.5 Arial, sans-serif;
+	color: #fff;
+	background: rgb(43, 55, 59);
+	border: 1px solid #68777a;
+	resize: none;
+}
+</style>
 <script>
 function reSize(){
 	parent.document.getElementById('status_iframe').height=document.body.scrollHeight;	
@@ -24,9 +37,9 @@ function GenContent(){
 		},
 
 		success: function(resp){
-			content = parent.htmlEnDeCode.htmlEncode(resp);
+			content = resp.replace(/\r?\n[ \t]{8,}(?=\S)/g, " ");
 			if(content.length > 10){
-				$("#noteArea0").html(content);
+				$("#noteArea0").val(content);
 			}
 			else{
 				$("#noteArea0").html("<#FW_rlnote_failed#>");
@@ -37,7 +50,7 @@ function GenContent(){
 </script>		
 </head>		
 <body onload="GenContent();reSize();">
-<textarea cols='63' rows='18' wrap='normal' id="noteArea0" readonly='readonly' style='width:98%; font-family:Courier New, Courier, mono; font-size:13px;color:#FFFFFF;background-color:rgb(43, 55, 59); word-wrap:normal; border:0px;'>
+<textarea cols='63' rows='18' wrap='soft' id="noteArea0" readonly='readonly'>
 </textarea>
 </body>
 </html>
