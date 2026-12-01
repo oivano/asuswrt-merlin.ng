@@ -1271,6 +1271,9 @@ bgp_attr_malformed(struct bgp_attr_parser_args *args, uint8_t subcode,
 	 */
 	uint8_t *notify_datap = (length > 0 ? args->startp : NULL);
 
+	if (args->type == BGP_ATTR_PREFIX_SID)
+		return BGP_ATTR_PARSE_ERROR;
+
 	if (bgp_debug_update(peer, NULL, NULL, 1)) {
 		char attr_str[BUFSIZ] = {0};
 
@@ -2722,12 +2725,15 @@ bgp_attr_srv6_service(struct bgp_attr_parser_args *args, size_t available)
 
 		// Sub-Sub-TLV found
 		if (length > BGP_PREFIX_SID_SRV6_L3_SERVICE_SID_INFO_LENGTH) {
+			size_t sub_end = stream_get_getp(peer->curr) + length
+				- BGP_PREFIX_SID_SRV6_L3_SERVICE_SID_INFO_LENGTH;
 			err = bgp_attr_srv6_service_data(
 				args,
 				length - BGP_PREFIX_SID_SRV6_L3_SERVICE_SID_INFO_LENGTH);
 
 			if (err != BGP_ATTR_PARSE_PROCEED)
 				return err;
+			stream_set_getp(peer->curr, sub_end);
 		}
 
 		attr->srv6_l3vpn = srv6_l3vpn_intern(attr->srv6_l3vpn);
@@ -2915,6 +2921,9 @@ static bgp_attr_parse_ret_t bgp_attr_psid_sub(uint8_t type, uint16_t length,
 
 	/* Placeholder code for the SRv6 L3 Service type */
 	else if (type == BGP_PREFIX_SID_SRV6_L3_SERVICE) {
+		bgp_attr_parse_ret_t ret;
+		size_t service_end;
+
 		if (length < 1 || STREAM_READABLE(peer->curr) < length) {
 			flog_err(
 				EC_BGP_ATTR_LEN,
@@ -2928,7 +2937,11 @@ static bgp_attr_parse_ret_t bgp_attr_psid_sub(uint8_t type, uint16_t length,
 		/* ignore reserved */
 		stream_getc(peer->curr);
 
-		return bgp_attr_srv6_service(args, length - 1);
+		service_end = stream_get_getp(peer->curr) + length - 1;
+		ret = bgp_attr_srv6_service(args, length - 1);
+		if (ret == BGP_ATTR_PARSE_PROCEED)
+			stream_set_getp(peer->curr, service_end);
+		return ret;
 	}
 
 	/* Placeholder code for Unsupported TLV */
@@ -2963,8 +2976,6 @@ bgp_attr_parse_ret_t bgp_attr_prefix_sid(struct bgp_attr_parser_args *args)
 	struct peer *const peer = args->peer;
 	struct attr *const attr = args->attr;
 	bgp_attr_parse_ret_t ret;
-
-	attr->flag |= ATTR_FLAG_BIT(BGP_ATTR_PREFIX_SID);
 
 	uint8_t type;
 	uint16_t length;
@@ -3017,6 +3028,7 @@ bgp_attr_parse_ret_t bgp_attr_prefix_sid(struct bgp_attr_parser_args *args)
 		}
 	}
 
+	attr->flag |= ATTR_FLAG_BIT(BGP_ATTR_PREFIX_SID);
 	return BGP_ATTR_PARSE_PROCEED;
 }
 
@@ -3181,6 +3193,26 @@ static int bgp_attr_check(struct peer *peer, struct attr *attr)
 
 	return bgp_attr_mandatory_missing(peer, attr) ? BGP_ATTR_PARSE_WITHDRAW
 						       : BGP_ATTR_PARSE_PROCEED;
+}
+
+static void bgp_attr_prefix_sid_discard(struct attr *attr)
+{
+	if (attr->srv6_l3vpn) {
+		if (attr->srv6_l3vpn->refcnt)
+			srv6_l3vpn_unintern(&attr->srv6_l3vpn);
+		else
+			srv6_l3vpn_free(attr->srv6_l3vpn);
+		attr->srv6_l3vpn = NULL;
+	}
+	if (attr->srv6_vpn) {
+		if (attr->srv6_vpn->refcnt)
+			srv6_vpn_unintern(&attr->srv6_vpn);
+		else
+			srv6_vpn_free(attr->srv6_vpn);
+		attr->srv6_vpn = NULL;
+	}
+	attr->label_index = BGP_INVALID_LABEL_INDEX;
+	UNSET_FLAG(attr->flag, ATTR_FLAG_BIT(BGP_ATTR_PREFIX_SID));
 }
 
 /* Read attribute of update packet.  This function is called from
@@ -3349,6 +3381,12 @@ bgp_attr_parse_ret_t bgp_attr_parse(struct peer *peer, struct attr *attr,
 		   Attribute Flags Error.  The Data field contains the erroneous
 		   attribute (type, length and value). */
 		if (bgp_attr_flag_invalid(&attr_args)) {
+			if (type == BGP_ATTR_PREFIX_SID) {
+				bgp_attr_prefix_sid_discard(attr);
+				stream_set_getp(BGP_INPUT(peer),
+						attr_endp - STREAM_DATA(BGP_INPUT(peer)));
+				continue;
+			}
 			ret = bgp_attr_malformed(
 				&attr_args, BGP_NOTIFY_UPDATE_ATTR_FLAG_ERR,
 				attr_args.total);
@@ -3427,6 +3465,18 @@ bgp_attr_parse_ret_t bgp_attr_parse(struct peer *peer, struct attr *attr,
 		default:
 			ret = bgp_attr_unknown(&attr_args);
 			break;
+		}
+
+		if (type == BGP_ATTR_PREFIX_SID
+		    && (ret != BGP_ATTR_PARSE_PROCEED
+			|| BGP_INPUT_PNT(peer) != attr_endp)) {
+			flog_warn(EC_BGP_ATTRIBUTE_PARSE_ERROR,
+				  "%s: malformed Prefix-SID attribute discarded",
+				  peer->host);
+			bgp_attr_prefix_sid_discard(attr);
+			stream_set_getp(BGP_INPUT(peer),
+					attr_endp - STREAM_DATA(BGP_INPUT(peer)));
+			continue;
 		}
 
 		if (ret == BGP_ATTR_PARSE_ERROR_NOTIFYPLS) {
