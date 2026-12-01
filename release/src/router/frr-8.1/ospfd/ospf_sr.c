@@ -946,6 +946,40 @@ static inline void update_adj_sid(struct sr_nhlfe n1, struct sr_nhlfe n2)
  */
 
 /* Extended Link SubTLVs Getter */
+static bool ospf_sr_tlv_valid(const struct tlv_header *tlvh, size_t remaining)
+{
+	size_t value_len;
+
+	if (!tlvh || remaining < TLV_HDR_SIZE)
+		return false;
+	value_len = ntohs(tlvh->length);
+	return ROUNDUP(value_len, sizeof(uint32_t)) <= remaining - TLV_HDR_SIZE;
+}
+
+static bool ospf_sr_sid_valid(const struct tlv_header *tlvh, size_t fixed,
+			      uint8_t label_flag)
+{
+	size_t length = ntohs(tlvh->length);
+	const uint8_t *value = TLV_DATA(tlvh);
+
+	return (length == fixed + 3 && CHECK_FLAG(value[0], label_flag))
+	       || length == fixed + 4;
+}
+
+static uint32_t ospf_sr_sid_value(const void *value, bool is_label,
+				  size_t length)
+{
+	const uint8_t *bytes = value;
+	uint32_t index;
+
+	if (is_label && length == 3)
+		return (((uint32_t)bytes[0] << 16) | ((uint32_t)bytes[1] << 8)
+			| bytes[2]) & GET_LABEL_MASK;
+	memcpy(&index, value, sizeof(index));
+	index = ntohl(index);
+	return is_label ? GET_LABEL(index) : index;
+}
+
 static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 {
 
@@ -956,10 +990,11 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 	struct ext_subtlv_rmt_itf_addr *rmt_itf;
 
 	struct tlv_header *sub_tlvh;
-	uint16_t length = 0, sum = 0, i = 0;
+	size_t remaining, tlv_size;
+	uint16_t i = 0;
 
 	/* Check TLV size */
-	if ((ntohs(tlvh->length) > size)
+	if (!ospf_sr_tlv_valid(tlvh, size)
 	    || ntohs(tlvh->length) < EXT_TLV_LINK_SIZE) {
 		zlog_warn("Wrong Extended Link TLV size. Abort!");
 		return NULL;
@@ -968,12 +1003,18 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 	srl = XCALLOC(MTYPE_OSPF_SR_PARAMS, sizeof(struct sr_link));
 
 	/* Initialize TLV browsing */
-	length = ntohs(tlvh->length) - EXT_TLV_LINK_SIZE;
+	remaining = ntohs(tlvh->length) - EXT_TLV_LINK_SIZE;
 	sub_tlvh = (struct tlv_header *)((char *)(tlvh) + TLV_HDR_SIZE
 					 + EXT_TLV_LINK_SIZE);
-	for (; sum < length && sub_tlvh; sub_tlvh = TLV_HDR_NEXT(sub_tlvh)) {
+	for (; remaining > 0; sub_tlvh = TLV_HDR_NEXT(sub_tlvh)) {
+		if (!ospf_sr_tlv_valid(sub_tlvh, remaining))
+			goto invalid_link;
+		tlv_size = TLV_SIZE(sub_tlvh);
 		switch (ntohs(sub_tlvh->type)) {
 		case EXT_SUBTLV_ADJ_SID:
+			if (!ospf_sr_sid_valid(sub_tlvh, 4,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
+				goto invalid_link;
 			adj_sid = (struct ext_subtlv_adj_sid *)sub_tlvh;
 			srl->type = ADJ_SID;
 			i = CHECK_FLAG(adj_sid->flags,
@@ -981,14 +1022,15 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 				    ? 1
 				    : 0;
 			srl->flags[i] = adj_sid->flags;
-			if (CHECK_FLAG(adj_sid->flags,
-				       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
-				srl->sid[i] = GET_LABEL(ntohl(adj_sid->value));
-			else
-				srl->sid[i] = ntohl(adj_sid->value);
+			srl->sid[i] = ospf_sr_sid_value(&adj_sid->value,
+				CHECK_FLAG(adj_sid->flags, EXT_SUBTLV_LINK_ADJ_SID_VFLG),
+				ntohs(sub_tlvh->length) - 4);
 			IPV4_ADDR_COPY(&srl->nhlfe[i].nexthop, &link->link_id);
 			break;
 		case EXT_SUBTLV_LAN_ADJ_SID:
+			if (!ospf_sr_sid_valid(sub_tlvh, 8,
+					       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
+				goto invalid_link;
 			lan_sid = (struct ext_subtlv_lan_adj_sid *)sub_tlvh;
 			srl->type = LAN_ADJ_SID;
 			i = CHECK_FLAG(lan_sid->flags,
@@ -996,15 +1038,15 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 				    ? 1
 				    : 0;
 			srl->flags[i] = lan_sid->flags;
-			if (CHECK_FLAG(lan_sid->flags,
-				       EXT_SUBTLV_LINK_ADJ_SID_VFLG))
-				srl->sid[i] = GET_LABEL(ntohl(lan_sid->value));
-			else
-				srl->sid[i] = ntohl(lan_sid->value);
+			srl->sid[i] = ospf_sr_sid_value(&lan_sid->value,
+				CHECK_FLAG(lan_sid->flags, EXT_SUBTLV_LINK_ADJ_SID_VFLG),
+				ntohs(sub_tlvh->length) - 8);
 			IPV4_ADDR_COPY(&srl->nhlfe[i].nexthop,
 				       &lan_sid->neighbor_id);
 			break;
 		case EXT_SUBTLV_RMT_ITF_ADDR:
+			if (ntohs(sub_tlvh->length) < EXT_SUBTLV_RMT_ITF_ADDR_SIZE)
+				goto invalid_link;
 			rmt_itf = (struct ext_subtlv_rmt_itf_addr *)sub_tlvh;
 			IPV4_ADDR_COPY(&srl->nhlfe[0].nexthop, &rmt_itf->value);
 			IPV4_ADDR_COPY(&srl->nhlfe[1].nexthop, &rmt_itf->value);
@@ -1012,7 +1054,7 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 		default:
 			break;
 		}
-		sum += TLV_SIZE(sub_tlvh);
+		remaining -= tlv_size;
 	}
 
 	IPV4_ADDR_COPY(&srl->itf_addr, &link->link_data);
@@ -1021,6 +1063,10 @@ static struct sr_link *get_ext_link_sid(struct tlv_header *tlvh, size_t size)
 		  srl->sid[0], srl->sid[1], &srl->itf_addr);
 
 	return srl;
+
+invalid_link:
+	XFREE(MTYPE_OSPF_SR_PARAMS, srl);
+	return NULL;
 }
 
 /* Extended Prefix SubTLVs Getter */
@@ -1033,11 +1079,12 @@ static struct sr_prefix *get_ext_prefix_sid(struct tlv_header *tlvh,
 	struct ext_subtlv_prefix_sid *psid;
 
 	struct tlv_header *sub_tlvh;
-	uint16_t length = 0, sum = 0;
+	size_t remaining, tlv_size;
 
 	/* Check TLV size */
-	if ((ntohs(tlvh->length) > size)
-	    || ntohs(tlvh->length) < EXT_TLV_PREFIX_SIZE) {
+	if (!ospf_sr_tlv_valid(tlvh, size)
+	    || ntohs(tlvh->length) < EXT_TLV_PREFIX_SIZE
+	    || pref->pref_length > 32 || pref->af != EXT_TLV_PREF_AF_IPV4) {
 		zlog_warn("Wrong Extended Link TLV size. Abort!");
 		return NULL;
 	}
@@ -1045,12 +1092,18 @@ static struct sr_prefix *get_ext_prefix_sid(struct tlv_header *tlvh,
 	srp = XCALLOC(MTYPE_OSPF_SR_PARAMS, sizeof(struct sr_prefix));
 
 	/* Initialize TLV browsing */
-	length = ntohs(tlvh->length) - EXT_TLV_PREFIX_SIZE;
+	remaining = ntohs(tlvh->length) - EXT_TLV_PREFIX_SIZE;
 	sub_tlvh = (struct tlv_header *)((char *)(tlvh) + TLV_HDR_SIZE
 					 + EXT_TLV_PREFIX_SIZE);
-	for (; sum < length && sub_tlvh; sub_tlvh = TLV_HDR_NEXT(sub_tlvh)) {
+	for (; remaining > 0; sub_tlvh = TLV_HDR_NEXT(sub_tlvh)) {
+		if (!ospf_sr_tlv_valid(sub_tlvh, remaining))
+			goto invalid_prefix;
+		tlv_size = TLV_SIZE(sub_tlvh);
 		switch (ntohs(sub_tlvh->type)) {
 		case EXT_SUBTLV_PREFIX_SID:
+			if (!ospf_sr_sid_valid(sub_tlvh, 4,
+					       EXT_SUBTLV_PREFIX_SID_VFLG))
+				goto invalid_prefix;
 			psid = (struct ext_subtlv_prefix_sid *)sub_tlvh;
 			if (psid->algorithm != SR_ALGORITHM_SPF) {
 				flog_err(EC_OSPF_INVALID_ALGORITHM,
@@ -1061,10 +1114,9 @@ static struct sr_prefix *get_ext_prefix_sid(struct tlv_header *tlvh,
 			}
 			srp->type = PREF_SID;
 			srp->flags = psid->flags;
-			if (CHECK_FLAG(psid->flags, EXT_SUBTLV_PREFIX_SID_VFLG))
-				srp->sid = GET_LABEL(ntohl(psid->value));
-			else
-				srp->sid = ntohl(psid->value);
+			srp->sid = ospf_sr_sid_value(&psid->value,
+				CHECK_FLAG(psid->flags, EXT_SUBTLV_PREFIX_SID_VFLG),
+				ntohs(sub_tlvh->length) - 4);
 			IPV4_ADDR_COPY(&srp->prefv4.prefix, &pref->address);
 			srp->prefv4.prefixlen = pref->pref_length;
 			srp->prefv4.family = AF_INET;
@@ -1073,13 +1125,17 @@ static struct sr_prefix *get_ext_prefix_sid(struct tlv_header *tlvh,
 		default:
 			break;
 		}
-		sum += TLV_SIZE(sub_tlvh);
+		remaining -= tlv_size;
 	}
 
 	osr_debug("  |-  Found SID %u for prefix %pFX", srp->sid,
 		  (struct prefix *)&srp->prefv4);
 
 	return srp;
+
+invalid_prefix:
+	XFREE(MTYPE_OSPF_SR_PARAMS, srp);
+	return NULL;
 }
 
 /*
@@ -1336,8 +1392,11 @@ void ospf_sr_ri_lsa_update(struct ospf_lsa *lsa)
 	struct ri_sr_tlv_sid_label_range *ri_srlb = NULL;
 	struct ri_sr_tlv_sr_algorithm *algo = NULL;
 	struct sr_block srgb;
-	uint16_t length = 0, sum = 0;
+	size_t remaining, tlv_size;
 	uint8_t msd = 0;
+
+	if (lsa->size < OSPF_LSA_HEADER_SIZE)
+		return;
 
 	osr_debug("SR (%s): Process Router Information LSA 4.0.0.%u from %pI4",
 		  __func__, GET_OPAQUE_ID(ntohl(lsah->id.s_addr)),
@@ -1360,29 +1419,41 @@ void ospf_sr_ri_lsa_update(struct ospf_lsa *lsa)
 
 	/* Collect Router Information Sub TLVs */
 	/* Initialize TLV browsing */
-	length = lsa->size - OSPF_LSA_HEADER_SIZE;
+	remaining = lsa->size - OSPF_LSA_HEADER_SIZE;
 	srgb.range_size = 0;
 	srgb.lower_bound = 0;
 
-	for (tlvh = TLV_HDR_TOP(lsah); (sum < length) && (tlvh != NULL);
+	for (tlvh = TLV_HDR_TOP(lsah); remaining > 0;
 	     tlvh = TLV_HDR_NEXT(tlvh)) {
+		if (!ospf_sr_tlv_valid(tlvh, remaining))
+			return;
+		tlv_size = TLV_SIZE(tlvh);
 		switch (ntohs(tlvh->type)) {
 		case RI_SR_TLV_SR_ALGORITHM:
+			if (ntohs(tlvh->length) < 1
+			    || ntohs(tlvh->length) > ALGORITHM_COUNT)
+				return;
 			algo = (struct ri_sr_tlv_sr_algorithm *)tlvh;
 			break;
 		case RI_SR_TLV_SRGB_LABEL_RANGE:
+			if (ntohs(tlvh->length) < RI_SR_TLV_LABEL_RANGE_SIZE)
+				return;
 			ri_srgb = (struct ri_sr_tlv_sid_label_range *)tlvh;
 			break;
 		case RI_SR_TLV_SRLB_LABEL_RANGE:
+			if (ntohs(tlvh->length) < RI_SR_TLV_LABEL_RANGE_SIZE)
+				return;
 			ri_srlb = (struct ri_sr_tlv_sid_label_range *)tlvh;
 			break;
 		case RI_SR_TLV_NODE_MSD:
+			if (ntohs(tlvh->length) < RI_SR_TLV_NODE_MSD_SIZE)
+				return;
 			msd = ((struct ri_sr_tlv_node_msd *)(tlvh))->value;
 			break;
 		default:
 			break;
 		}
-		sum += TLV_SIZE(tlvh);
+		remaining -= tlv_size;
 	}
 
 	/* Check if Segment Routing Capabilities has been found */
@@ -1439,8 +1510,8 @@ void ospf_sr_ri_lsa_update(struct ospf_lsa *lsa)
 	/* Update Algorithm, SRLB and MSD if present */
 	if (algo != NULL) {
 		int i;
-		for (i = 0; i < ntohs(algo->header.length); i++)
-			srn->algo[i] = algo->value[0];
+		for (i = 0; i < ALGORITHM_COUNT && i < ntohs(algo->header.length); i++)
+			srn->algo[i] = algo->value[i];
 		for (; i < ALGORITHM_COUNT; i++)
 			srn->algo[i] = SR_ALGORITHM_UNSET;
 	} else {
@@ -1522,7 +1593,10 @@ void ospf_sr_ext_link_lsa_update(struct ospf_lsa *lsa)
 	struct lsa_header *lsah = lsa->data;
 	struct sr_link *srl;
 
-	int length;
+	size_t length, tlv_size;
+
+	if (lsa->size < OSPF_LSA_HEADER_SIZE)
+		return;
 
 	osr_debug("SR (%s): Process Extended Link LSA 8.0.0.%u from %pI4",
 		  __func__, GET_OPAQUE_ID(ntohl(lsah->id.s_addr)),
@@ -1550,8 +1624,11 @@ void ospf_sr_ext_link_lsa_update(struct ospf_lsa *lsa)
 
 	/* Initialize TLV browsing */
 	length = lsa->size - OSPF_LSA_HEADER_SIZE;
-	for (tlvh = TLV_HDR_TOP(lsah); length > 0 && tlvh;
+	for (tlvh = TLV_HDR_TOP(lsah); length > 0;
 	     tlvh = TLV_HDR_NEXT(tlvh)) {
+		if (!ospf_sr_tlv_valid(tlvh, length))
+			return;
+		tlv_size = TLV_SIZE(tlvh);
 		if (ntohs(tlvh->type) == EXT_TLV_LINK) {
 			/* Got Extended Link information */
 			srl = get_ext_link_sid(tlvh, length);
@@ -1561,7 +1638,7 @@ void ospf_sr_ext_link_lsa_update(struct ospf_lsa *lsa)
 				update_ext_link_sid(srn, srl, lsa->flags);
 			}
 		}
-		length -= TLV_SIZE(tlvh);
+		length -= tlv_size;
 	}
 }
 
@@ -1755,7 +1832,10 @@ void ospf_sr_ext_prefix_lsa_update(struct ospf_lsa *lsa)
 	struct lsa_header *lsah = (struct lsa_header *)lsa->data;
 	struct sr_prefix *srp;
 
-	int length;
+	size_t length, tlv_size;
+
+	if (lsa->size < OSPF_LSA_HEADER_SIZE)
+		return;
 
 	osr_debug("SR (%s): Process Extended Prefix LSA 7.0.0.%u from %pI4",
 		  __func__, GET_OPAQUE_ID(ntohl(lsah->id.s_addr)),
@@ -1783,8 +1863,11 @@ void ospf_sr_ext_prefix_lsa_update(struct ospf_lsa *lsa)
 
 	/* Initialize TLV browsing */
 	length = lsa->size - OSPF_LSA_HEADER_SIZE;
-	for (tlvh = TLV_HDR_TOP(lsah); length > 0 && tlvh;
+	for (tlvh = TLV_HDR_TOP(lsah); length > 0;
 	     tlvh = TLV_HDR_NEXT(tlvh)) {
+		if (!ospf_sr_tlv_valid(tlvh, length))
+			return;
+		tlv_size = TLV_SIZE(tlvh);
 		if (ntohs(tlvh->type) == EXT_TLV_LINK) {
 			/* Got Extended Link information */
 			srp = get_ext_prefix_sid(tlvh, length);
@@ -1794,7 +1877,7 @@ void ospf_sr_ext_prefix_lsa_update(struct ospf_lsa *lsa)
 				update_ext_prefix_sid(srn, srp);
 			}
 		}
-		length -= TLV_SIZE(tlvh);
+		length -= tlv_size;
 	}
 }
 

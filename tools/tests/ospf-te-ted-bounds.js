@@ -144,4 +144,129 @@ const label = labelSid.subarray(8, 11);
 assert.equal(((label[0] << 16) | (label[1] << 8) | label[2]) & 0x00ffffff, 0x012345);
 assert.equal(sid.readUInt32BE(8), 9);
 cases += 5;
+
+const srSource = fs.readFileSync(path.join(__dirname, '../../release/src/router/frr-8.1/ospfd/ospf_sr.c'), 'utf8');
+function srBody(name) {
+    const match = srSource.match(new RegExp(`^(?:static [^\\n]*?\\b|void\\s+)${name}\\([^]*?\\n\\{([^]*?)\\n\\}`, 'm'));
+    assert(match, `${name} exists`);
+    return match[1];
+}
+const validSource = srBody('ospf_sr_tlv_valid');
+assert.match(validSource, /remaining < TLV_HDR_SIZE/);
+assert.match(validSource, /ROUNDUP\(value_len, sizeof\(uint32_t\)\) <= remaining - TLV_HDR_SIZE/);
+const sidSource = srBody('ospf_sr_sid_valid');
+assert.match(sidSource, /length == fixed \+ 3 && CHECK_FLAG\(value\[0\], label_flag\)/);
+assert.match(sidSource, /length == fixed \+ 4/);
+const valueSource = srBody('ospf_sr_sid_value');
+assert.match(valueSource, /is_label && length == 3/);
+assert.match(valueSource, /bytes\[2\]/);
+assert.match(valueSource, /memcpy\(&index, value, sizeof\(index\)\)/);
+const labelExpression = valueSource.match(/return (\(\(\(uint32_t\)bytes\[0\][^;]+);/);
+assert(labelExpression);
+const decodeLabel = new Function('bytes', `return ${labelExpression[1].replace(/\(uint32_t\)/g, '').replace('GET_LABEL_MASK', '0x00ffffff')};`);
+assert.equal(decodeLabel(Buffer.from([0x01, 0x23, 0x45])), 0x012345);
+
+const riSource = srBody('ospf_sr_ri_lsa_update');
+assert(riSource.indexOf('lsa->size < OSPF_LSA_HEADER_SIZE') < riSource.indexOf('osr_debug('));
+assert(riSource.indexOf('!ospf_sr_tlv_valid(tlvh, remaining)') < riSource.indexOf('switch (ntohs(tlvh->type))'));
+assert.match(riSource, /ntohs\(tlvh->length\) > ALGORITHM_COUNT/);
+assert.match(riSource, /i < ALGORITHM_COUNT && i < ntohs\(algo->header.length\)/);
+assert.match(riSource, /srn->algo\[i\] = algo->value\[i\]/);
+for (const [type, size] of [['SRGB_LABEL_RANGE', 'LABEL_RANGE'], ['SRLB_LABEL_RANGE', 'LABEL_RANGE'], ['NODE_MSD', 'NODE_MSD']]) {
+    const branch = riSource.slice(riSource.indexOf(`case RI_SR_TLV_${type}:`));
+    assert.match(branch, new RegExp(`ntohs\\(tlvh->length\\) < RI_SR_TLV_${size}_SIZE`));
+}
+for (const kind of ['link', 'prefix']) {
+    const getter = srBody(`get_ext_${kind}_sid`);
+    const update = srBody(`ospf_sr_ext_${kind}_lsa_update`);
+    assert.match(getter, /size_t remaining, tlv_size/);
+    assert.match(getter, /!ospf_sr_tlv_valid\(tlvh, size\)/);
+    assert.match(getter, /!ospf_sr_tlv_valid\(sub_tlvh, remaining\)/);
+    assert.match(getter, /remaining -= tlv_size/);
+    assert.match(getter, /ospf_sr_sid_valid/);
+    assert.match(getter, /ospf_sr_sid_value/);
+    assert.match(getter, /XFREE\(MTYPE_OSPF_SR_PARAMS, sr[lp]\)/);
+    assert(update.indexOf('lsa->size < OSPF_LSA_HEADER_SIZE') < update.indexOf('osr_debug('));
+    assert(update.indexOf('!ospf_sr_tlv_valid(tlvh, length)') < update.indexOf('ntohs(tlvh->type)'));
+    assert.match(update, /size_t length, tlv_size/);
+    assert.match(update, /length -= tlv_size/);
+}
+assert.match(srBody('get_ext_link_sid'), /ntohs\(sub_tlvh->length\) < EXT_SUBTLV_RMT_ITF_ADDR_SIZE/);
+assert.match(srBody('get_ext_prefix_sid'), /pref->pref_length > 32/);
+
+function srWalk(buffer, kind) {
+    let offset = header, remaining = buffer.length - header;
+    if (remaining < 0) return null;
+    const algorithms = [];
+    while (remaining) {
+        const item = validTlv(buffer, offset, remaining);
+        if (!item) return null;
+        if (kind === 'ri') {
+            if (item.type === 8) {
+                if (item.length < 1 || item.length > 4) return null;
+                algorithms.push(...buffer.subarray(offset + 4, offset + 4 + item.length));
+            }
+            if ((item.type === 9 || item.type === 14) && item.length < 12) return null;
+            if (item.type === 12 && item.length < 4) return null;
+        } else if (item.type === 1) {
+            const fixed = kind === 'prefix' ? 8 : 12;
+            if (item.length < fixed) return null;
+            if (kind === 'prefix' && (buffer[offset + 5] > 32 || buffer[offset + 6] !== 0)) return null;
+            if (!nested(buffer, offset + 4 + fixed, item.length - fixed, kind)) return null;
+        }
+        remaining -= item.size;
+        offset += item.size;
+    }
+    return algorithms;
+}
+const range = tlv(9, Buffer.alloc(12));
+const algorithms = tlv(8, Buffer.from([0, 1, 2, 3]));
+assert.deepEqual(srWalk(lsa(Buffer.concat([range, algorithms])), 'ri'), [0, 1, 2, 3]);
+for (const type of [9, 14, 12]) {
+    const minimum = type === 12 ? 4 : 12;
+    for (let length = 0; length < minimum; length++) {
+        assert.equal(srWalk(lsa(tlv(type, Buffer.alloc(length))), 'ri'), null);
+        cases++;
+    }
+    assert.notEqual(srWalk(lsa(tlv(type, Buffer.alloc(minimum))), 'ri'), null);
+}
+for (const length of [0, 5, 16, 255, 65533, 65534, 65535]) {
+    const bad = Buffer.alloc(8);
+    bad.writeUInt16BE(8, 0);
+    bad.writeUInt16BE(length, 2);
+    assert.equal(srWalk(lsa(Buffer.concat([range, bad])), 'ri'), null);
+    for (const [kind, fixed] of [['prefix', prefFixed], ['link', linkFixed]]) {
+        bad.writeUInt16BE(2, 0);
+        assert.equal(srWalk(lsa(tlv(1, Buffer.concat([fixed, bad]))), kind), null);
+    }
+    cases += 3;
+}
+for (const length of [5, 16, 65533, 65534, 65535]) {
+    assert.equal(srWalk(lsa(Buffer.concat([range, tlv(8, Buffer.alloc(length))])), 'ri'), null);
+    cases++;
+}
+for (const [kind, fixed] of [['prefix', prefFixed], ['link', linkFixed]]) {
+    const labelTlv = kind === 'prefix' ? labelSid : adjLabel;
+    const packet = lsa(tlv(1, Buffer.concat([fixed, unknown, labelTlv])));
+    assert.notEqual(srWalk(packet, kind), null);
+    for (let length = header + 1; length < packet.length; length++) {
+        assert.equal(srWalk(packet.subarray(0, length), kind), null);
+        cases++;
+    }
+}
+for (const type of [2, 3, 32768]) {
+    const minimum = type === 3 ? 12 : type === 2 ? 8 : 4;
+    for (let length = 0; length < minimum; length++) {
+        if (type !== 32768 && length === minimum - 1) continue;
+        assert.equal(srWalk(lsa(tlv(1, Buffer.concat([linkFixed, tlv(type, Buffer.alloc(length))]))), 'link'), null);
+        cases++;
+    }
+}
+for (let length = 0; length < 8; length++) {
+    assert.equal(srWalk(lsa(tlv(1, Buffer.concat([prefFixed, tlv(2, Buffer.alloc(length))]))), 'prefix'), null);
+    cases++;
+}
+assert.notEqual(srWalk(lsa(tlv(1, Buffer.concat([linkFixed, adjLabel, lanLabel]))), 'link'), null);
+assert.equal(srWalk(lsa(tlv(1, Buffer.concat([prefFixed, invalidIndex]))), 'prefix'), null);
+cases += 8;
 console.log(`OSPF TE TED bounds: ${cases} modeled cases and source contracts passed`);
