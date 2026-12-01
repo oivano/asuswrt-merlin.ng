@@ -1763,11 +1763,11 @@ void create_passwd(void)
 #endif
 
 	/* Shell user */
-	if (nvram_get_int("telnetd_enable")
 #ifdef RTCONFIG_SSH
-		|| (nvram_get_int("sshd_enable") && nvram_get_int("sshd_pass"))
+	if (nvram_get_int("sshd_enable") && nvram_get_int("sshd_pass")) {
+#else
+	if (0) {
 #endif
-	) {
 		shell_user = nvram_safe_get("shell_username");
 		if (strcmp(shell_user, http_user) == 0)
 			shell_user = "";
@@ -3825,12 +3825,6 @@ void add_ip6_lanaddr(void)
 			nvram_set(ipv6_nvname("ipv6_prefix"), (char*)p);
 		break;
 	}
-#ifdef RTCONFIG_IPV6
-	if (nvram_get_int("telnetd_enable") && *p) {
-		sleep(2);
-		notify_rc("restart_telnetd");
-	}
-#endif
 }
 
 void start_ipv6_tunnel(void)
@@ -7862,35 +7856,7 @@ stop_telnetd(void)
 #ifdef RTCONFIG_IPV6
 int start_telnetd6(void)
 {
-	int ret = 0;
-	const char *p = NULL;
-	char *value;
-	char *telnetd_ipv6_argv[] = { "telnetd", "-b", NULL, NULL };
-
-	if (!nvram_get_int("telnetd_enable"))
-		return 0;
-
-	if (!is_routing_enabled() || !ipv6_enabled())
-		return 0;
-
-	if (getpid() != 1) {
-		notify_rc("start_telnetd6");
-		return 0;
-	}
-
-	setup_passwd();
-	//chpass(nvram_safe_get("http_username"), nvram_safe_get("http_passwd"));	// vsftpd also needs
-	p = getifaddr(nvram_safe_get("lan_ifname"), AF_INET6, GIF_PREFIXLEN);
-	if (p != NULL) {
-		value = strchr(p, '/');
-		if (value)
-			*value = '\0';
-
-		telnetd_ipv6_argv[2] = (char *) p;
-		ret = _eval(telnetd_ipv6_argv, NULL, 0, NULL);
-	}
-
-	return ret;
+	return 1;
 }
 
 void stop_telnetd6(void)

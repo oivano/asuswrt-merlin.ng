@@ -4117,9 +4117,9 @@ define BusyboxOptions
 				sed -i "/CONFIG_FEATURE_TELNET_AUTOLOGIN/d" $(1); \
 				echo "# CONFIG_FEATURE_TELNET_AUTOLOGIN is not set" >>$(1); \
 				sed -i "/CONFIG_TELNETD/d" $(1); \
-				echo "CONFIG_TELNETD=y" >>$(1); \
+				echo "# CONFIG_TELNETD is not set" >>$(1); \
 				sed -i "/CONFIG_FEATURE_TELNETD_STANDALONE/d" $(1); \
-				echo "CONFIG_FEATURE_TELNETD_STANDALONE=y" >>$(1); \
+				echo "# CONFIG_FEATURE_TELNETD_STANDALONE is not set" >>$(1); \
 				sed -i "/CONFIG_FEATURE_TELNETD_INETD_WAIT/d" $(1); \
 				echo "# CONFIG_FEATURE_TELNETD_INETD_WAIT is not set" >>$(1); \
 				sed -i "/CONFIG_FTPGET/d" $(1); \
