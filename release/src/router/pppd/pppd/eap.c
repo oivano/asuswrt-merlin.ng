@@ -1756,7 +1756,7 @@ int len;
 	switch (typenum) {
 	case EAPT_IDENTITY:
 		if (esp->es_server.ea_state != eapIdentify) {
-			dbglog("EAP discarding unwanted Identify \"%.q\"", len,
+			dbglog("EAP discarding unwanted Identify \"%.*q\"", len,
 			    inp);
 			break;
 		}
@@ -2103,11 +2103,13 @@ int inlen;
 	/* Dispatch based on message code */
 	switch (code) {
 	case EAP_REQUEST:
-		eap_request(esp, inp, id, len);
+		if (esp->es_client.ea_state > eapClosed)
+			eap_request(esp, inp, id, len);
 		break;
 
 	case EAP_RESPONSE:
-		eap_response(esp, inp, id, len);
+		if (esp->es_server.ea_state > eapClosed)
+			eap_response(esp, inp, id, len);
 		break;
 
 	case EAP_SUCCESS:
@@ -2115,7 +2117,8 @@ int inlen;
 		break;
 
 	case EAP_FAILURE:
-		eap_failure(esp, inp, id, len);
+		if (esp->es_client.ea_state > eapClosed)
+			eap_failure(esp, inp, id, len);
 		break;
 
 	default:				/* XXX Need code reject */

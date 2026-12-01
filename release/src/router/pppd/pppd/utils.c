@@ -301,10 +301,11 @@ vslprintf(buf, buflen, fmt, args)
 		    p = (unsigned char *)"<NULL>";
 	    if (fillch == '0' && prec >= 0) {
 		n = prec;
+	    } else if (prec >= 0) {
+		for (n = 0; n < prec && p[n] != 0; ++n)
+		    ;
 	    } else {
 		n = strlen((char *)p);
-		if (prec >= 0 && n > prec)
-		    n = prec;
 	    }
 	    while (n > 0 && buflen > 0) {
 		c = *p++;
