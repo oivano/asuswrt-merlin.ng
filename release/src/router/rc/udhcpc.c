@@ -1700,50 +1700,6 @@ static char *get_s46_ra_routes(char *rules, char *addr, size_t addrsz)
 }
 #endif
 
-static int restart_telnet6_if_lan_v6addr_changed(void)
-{
-	int restart = 0, found = 0, l;
-	pid_t *pid, *list = NULL;
-	const char *p;
-	char *q, buf[128], path[sizeof("/proc/XXX/cmdline") + 10];
-	char lan_ipv6_addr[sizeof("0000:1111:2222:3333:4444:5555:6666:7777/128XXX")] = "";
-
-	if (!nvram_get_int("telnetd_enable"))
-		return 0;
-
-	if ((p = getifaddr(nvram_safe_get("lan_ifname"), AF_INET6, GIF_PREFIXLEN)) != NULL)
-		strlcpy(lan_ipv6_addr, p, sizeof(lan_ipv6_addr));
-	if ((q = strchr(lan_ipv6_addr, '/')) != NULL)
-		*q = '\0';
-	if (p == NULL)
-		return 0;
-
-	list = find_pid_by_name("telnetd");
-	for (pid = list; pid && *pid; ++pid) {
-		snprintf(path, sizeof(path), "/proc/%d/cmdline", *pid);
-		if ((l = f_read_string(path, buf, sizeof(buf))) <= 0)
-			continue;
-		for (q = buf; (q - buf) <= l; ++q) {
-			if (*q == '\0')
-				*q = ' ';
-		}
-		*q = '\0';
-		if ((q = strchr(buf, ':')) != NULL && strchr(q + 1, ':')) {
-			found++;
-			if (!strstr(buf, lan_ipv6_addr)) {
-				kill_pid_tk(*pid);
-				restart++;
-			}
-		}
-	}
-	if (list)
-		free(list);
-	if (!found || restart) {
-		notify_rc("start_telnetd6");
-	}
-	return 0;
-}
-
 static int
 bound6(char *wan_ifname, int bound)
 {
@@ -2063,8 +2019,6 @@ skip:
 		start_ddns(NULL);
 	}
 #endif
-		restart_telnet6_if_lan_v6addr_changed();
-
 	return 0;
 }
 

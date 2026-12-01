@@ -20302,6 +20302,7 @@ def_boot_reinit:
 		init_nvram();	//refill nvram parameters after restore	
 	}
 	init_nvram2();
+	nvram_set("telnetd_enable", "0");
 #ifdef RPAX56
 	if(def_boot) {
 		reset_psr_hwaddr();
