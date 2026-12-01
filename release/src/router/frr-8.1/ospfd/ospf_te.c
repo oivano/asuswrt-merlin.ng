@@ -2872,9 +2872,13 @@ static bool ospf_te_ext_prefix_valid(struct ospf_lsa *lsa,
 	if (!ospf_te_tlv_valid(&ext->header, remaining)
 	    || ntohs(ext->header.type) != EXT_TLV_PREFIX
 	    || !ospf_te_tlv_length_valid(&ext->header, EXT_TLV_PREFIX_SIZE,
-					 UINT16_MAX)
-	    || ext->af != EXT_TLV_PREF_AF_IPV4 || ext->pref_length > 32)
+					 UINT16_MAX))
 		return false;
+	if (ext->af != EXT_TLV_PREF_AF_IPV4 || ext->pref_length > 32) {
+		zlog_warn("Ignoring Extended Prefix TLV with prefix length %u and address family %u",
+			  (unsigned int)ext->pref_length, (unsigned int)ext->af);
+		return false;
+	}
 	remaining = ntohs(ext->header.length) - EXT_TLV_PREFIX_SIZE;
 	tlvh = (struct tlv_header *)((char *)ext + TLV_HDR_SIZE
 				     + EXT_TLV_PREFIX_SIZE);

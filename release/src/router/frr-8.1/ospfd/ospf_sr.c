@@ -1083,9 +1083,13 @@ static struct sr_prefix *get_ext_prefix_sid(struct tlv_header *tlvh,
 
 	/* Check TLV size */
 	if (!ospf_sr_tlv_valid(tlvh, size)
-	    || ntohs(tlvh->length) < EXT_TLV_PREFIX_SIZE
-	    || pref->pref_length > 32 || pref->af != EXT_TLV_PREF_AF_IPV4) {
-		zlog_warn("Wrong Extended Link TLV size. Abort!");
+	    || ntohs(tlvh->length) < EXT_TLV_PREFIX_SIZE) {
+		zlog_warn("Wrong Extended Prefix TLV size. Abort!");
+		return NULL;
+	}
+	if (pref->pref_length > 32 || pref->af != EXT_TLV_PREF_AF_IPV4) {
+		zlog_warn("Ignoring Extended Prefix TLV with prefix length %u and address family %u",
+			  (unsigned int)pref->pref_length, (unsigned int)pref->af);
 		return NULL;
 	}
 
