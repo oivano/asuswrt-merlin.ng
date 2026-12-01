@@ -21173,8 +21173,6 @@ login_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 		}
 	}
 #endif
-	httpd_login_response_headers(wp, fromapp_flag, now, 200);
-
 	if(authpass_fail == 0){
 		/* Is this the right user and password? */
 		if(nvram_match("http_username", authinfo) && (compare_passwd_in_shadow(authinfo, authpass) || app_auth(authinfo, authpass)))
@@ -21196,16 +21194,19 @@ login_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 		}
 	}
 
-	if (!authpass_fail && !auth_pass && !httpd_login_attempt_admit(&retry_after)) {
+	if (!auth_pass) {
 		login_error_status = httpd_login_failed(ACCOUNTFAIL);
-		httpd_login_response_headers(wp, fromapp_flag, now, 429);
-		websWrite(wp, "Connection: close\r\n\r\n");
-		if (fromapp_flag != 0)
-			websWrite(wp, "{\n\"error_status\":\"%d\"\n}\n", LOGINRETRY);
-		else
-			websWrite(wp, "<HTML><BODY>Too many login attempts. Please try again later.</BODY></HTML>\n");
-		return 0;
+		if (!httpd_login_attempt_admit(&retry_after)) {
+			httpd_login_response_headers(wp, fromapp_flag, now, 429);
+			websWrite(wp, "Connection: close\r\n\r\n");
+			if (fromapp_flag != 0)
+				websWrite(wp, "{\n\"error_status\":\"%d\"\n}\n", LOGINRETRY);
+			else
+				websWrite(wp, "<HTML><BODY>Too many login attempts. Please try again later.</BODY></HTML>\n");
+			return 0;
+		}
 	}
+	httpd_login_response_headers(wp, fromapp_flag, now, 200);
 
 	if (!authpass_fail && auth_pass
 #ifdef RTCONFIG_CAPTCHA
@@ -21273,7 +21274,6 @@ login_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 	}else{
 		websWrite(wp,"Connection: close\r\n" );
 		websWrite(wp,"\r\n" );
-		login_error_status = httpd_login_failed(ACCOUNTFAIL);
 		login_dt = 0;
 #if defined(RTCONFIG_RGBLED) && defined(GTAC2900)
 		send_aura_event("LoginFail");
