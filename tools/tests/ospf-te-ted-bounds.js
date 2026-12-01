@@ -269,4 +269,37 @@ for (let length = 0; length < 8; length++) {
 assert.notEqual(srWalk(lsa(tlv(1, Buffer.concat([linkFixed, adjLabel, lanLabel]))), 'link'), null);
 assert.equal(srWalk(lsa(tlv(1, Buffer.concat([prefFixed, invalidIndex]))), 'prefix'), null);
 cases += 8;
+
+const srPrefix = srBody('get_ext_prefix_sid');
+const srGuard = srPrefix.match(/if \((pref->pref_length > 32 \|\| pref->af != EXT_TLV_PREF_AF_IPV4)\)\s*\{\s*zlog_warn\([^]*?\);\s*return NULL;/);
+const teGuard = prefix.match(/if \((ext->af != EXT_TLV_PREF_AF_IPV4 \|\| ext->pref_length > 32)\)\s*\{\s*zlog_warn\([^]*?\);\s*return false;/);
+assert(srGuard && teGuard, 'invalid prefix fields must be logged and rejected');
+assert(srPrefix.indexOf('ntohs(tlvh->length) < EXT_TLV_PREFIX_SIZE') < srPrefix.indexOf(srGuard[0]));
+assert(prefix.indexOf('ospf_te_tlv_length_valid(&ext->header, EXT_TLV_PREFIX_SIZE') < prefix.indexOf(teGuard[0]));
+assert(srPrefix.indexOf(srGuard[0]) < srPrefix.indexOf('apply_mask_ipv4('));
+assert(prefix.indexOf(teGuard[0]) < prefix.indexOf('remaining = ntohs(ext->header.length)'));
+for (const operation of ['parse', 'delete']) {
+    const handler = body(`int ospf_te_${operation}_ext_pref`);
+    assert(handler.indexOf('!ospf_te_ext_prefix_valid(lsa, &pref_sid)') < handler.indexOf('pref.prefixlen = ext->pref_length'));
+    assert(handler.indexOf('!ospf_te_ext_prefix_valid(lsa, &pref_sid)') < handler.indexOf('ls_find_subnet('));
+}
+assert(body('int ospf_te_parse_ext_pref').indexOf('!ospf_te_ext_prefix_valid(lsa, &pref_sid)') <
+    body('int ospf_te_parse_ext_pref').indexOf('ls_prefix_new('));
+const evalGuard = (guard, variable) => new Function(variable, 'EXT_TLV_PREF_AF_IPV4',
+    `return ${guard.replaceAll('->', '.')};`);
+const rejectSr = evalGuard(srGuard[1], 'pref');
+const rejectTe = evalGuard(teGuard[1], 'ext');
+for (let length = 0; length <= 255; length++) {
+    for (const af of [0, 1, 255]) {
+        const fields = { pref_length: length, af };
+        const rejected = length > 32 || af !== 0;
+        assert.equal(rejectSr(fields, 0), rejected);
+        assert.equal(rejectTe(fields, 0), rejected);
+        const fixed = Buffer.from([1, length, af, 0, 192, 0, 2, 0]);
+        const packet = lsa(tlv(1, Buffer.concat([fixed, sid])));
+        assert.equal(accept(packet, 7, 10, true, false), !rejected);
+        assert.equal(srWalk(packet, 'prefix') !== null, !rejected);
+        cases++;
+    }
+}
 console.log(`OSPF TE TED bounds: ${cases} modeled cases and source contracts passed`);
