@@ -181,7 +181,7 @@ asusnls_u2c(char *name)
                 else {
                         len = 0;
                         //if (ret=utf8_mbstowcs(unibuf, xfrstr, strlen(xfrstr)))
-                        if (ret=utf8s_to_utf16s(xfrstr, strlen(xfrstr), unibuf))
+						if (ret=utf8s_to_utf16s(xfrstr, strlen(xfrstr), UTF16_HOST_ENDIAN, unibuf, ARRAY_SIZE(unibuf)))
                         {
                                 int i;
                                 for (i = 0; (i < ret) && unibuf[i]; i++) {
