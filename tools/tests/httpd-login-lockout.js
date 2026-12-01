@@ -37,29 +37,32 @@ assert.match(captchaMatcher, /fromapp_flag != FROM_DUTUtil/);
 assert.match(captchaMatcher, /strlcpy\(user_agent, "Mozilla\/5\.0", sizeof\(user_agent\)\)/);
 assert.match(captchaMatcher, /matched = is_captcha_match\(captcha_text\);\s*strlcpy\(user_agent, saved_user_agent, sizeof\(user_agent\)\);/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_CAPACITY 5/);
+assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_WEB_CAPACITY 64/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_REFILL_SECONDS 30/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_FILE_LAN "\/tmp\/httpd\/login-budget-lan"/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_FILE_WAN "\/tmp\/httpd\/login-budget-wan"/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_FILE_UNKNOWN "\/tmp\/httpd\/login-budget-unknown"/);
 assert.match(sharedBudgetSource, /#define LOGIN_BUDGET_FILE_SSH "\/tmp\/httpd\/login-budget-ssh"/);
 const loginBudget = body(sharedBudgetSource, 'shared_login_attempt_admit');
+assert.match(loginBudget, /scope == LOGIN_BUDGET_SSH \? LOGIN_BUDGET_CAPACITY : LOGIN_BUDGET_WEB_CAPACITY/);
 assert.match(loginBudget, /file_lock\("httpd-login-budget"\)/);
 assert.match(loginBudget, /login_budget_ensure_temp_dir\(\)/);
 assert.match(loginBudget, /O_CREAT \| O_RDWR \| O_NOFOLLOW/);
 assert.match(loginBudget, /st\.st_uid != geteuid\(\).*st\.st_nlink != 1/);
-assert.match(loginBudget, /state\.tokens > LOGIN_BUDGET_CAPACITY/);
+assert.match(loginBudget, /state\.tokens > capacity/);
 assert.match(loginBudget, /state\.tokens = 0/);
 assert.match(loginBudget, /LOGIN_BUDGET_REFILL_SECONDS -/);
 assert.match(loginBudget, /write\(fd, &state, sizeof\(state\)\)/);
 assert.match(header, /#define LOGINRETRY\s+12/);
 assert.match(source, /shared_login_attempt_admit\(scope, retry_after\)/);
 assert.match(source, /cur_login_ip_type == 0[\s\S]*LOGIN_BUDGET_LAN[\s\S]*cur_login_ip_type == 1[\s\S]*LOGIN_BUDGET_WAN/);
-assert.match(login, /if \(!authpass_fail && !auth_pass && !httpd_login_attempt_admit\(&retry_after\)\)/);
+assert.match(login, /if \(!auth_pass\)\s*\{\s*login_error_status = httpd_login_failed\(ACCOUNTFAIL\);\s*if \(!httpd_login_attempt_admit\(&retry_after\)\)/);
 assert.doesNotMatch(login, /Retry-After|retry_after\\"/);
-assert(login.indexOf('httpd_login_attempt_admit') > login.indexOf('compare_passwd_in_shadow'));
-const throttledLogin = login.slice(login.indexOf('if (!authpass_fail && !auth_pass && !httpd_login_attempt_admit'),
-    login.indexOf('if (!authpass_fail && auth_pass'));
-assert.match(throttledLogin, /httpd_login_failed\(ACCOUNTFAIL\)/);
+assert(login.indexOf('httpd_login_attempt_admit') > login.lastIndexOf('compare_passwd_in_shadow'));
+assert(login.indexOf('httpd_login_attempt_admit') < login.lastIndexOf('httpd_login_response_headers(wp, fromapp_flag, now, 200)'));
+const throttledLogin = login.slice(login.indexOf('if (!httpd_login_attempt_admit'),
+    login.lastIndexOf('httpd_login_response_headers(wp, fromapp_flag, now, 200)'));
+assert.doesNotMatch(throttledLogin, /compare_passwd_in_shadow|app_auth|httpd_login_failed/);
 assert.match(throttledLogin, /httpd_login_response_headers\(wp, fromapp_flag, now, 429\)/);
 assert.doesNotMatch(throttledLogin, /Retry-After|retry_after\\"/);
 assert.doesNotMatch(login, /admin_account|login_name/);
@@ -117,7 +120,7 @@ function translated(name, parameters) {
         .replace(/\*elapsed/g, 'elapsed.value');
     if (name === 'login_source_get' || name === 'login_client_get') {
         body = body.slice(body.indexOf('\n\tfor (index'));
-        body = `{ let address = ${name === 'login_source_get' ? 'networkAddress(currentAddress)' : 'currentAddress'}, now = uptime(), scope = currentScope, slot = null, index;` + body;
+        body = `{ let address = ${name === 'login_source_get' ? 'networkAddress(currentAddress)' : 'currentAddress'}, now = uptime(), scope = currentScope, slot = null, oldest = null, index;` + body;
         body = body.replace(/&login_sources/g, 'login_sources')
             .replace(/&login_clients/g, 'login_clients')
             .replace(/\bNULL\b/g, 'null')
@@ -207,13 +210,38 @@ context.currentAddress = '2001:db8::5';
 assert.equal(context.httpd_login_status(elapsed), 7);
 context.now = 1;
 assert.equal(context.httpd_login_status(elapsed), 0);
+context.currentAddress = '2001:db8:ffff::1';
+for (let attempt = 0; attempt < 5; ++attempt)
+    context.httpd_login_failed(3);
+assert.equal(context.httpd_login_status(elapsed), 7);
 for (let index = 0; index <= limit; ++index) {
     context.currentAddress = `2001:db8:${index + 1}::1`;
     context.httpd_login_failed(3);
 }
 context.currentAddress = '192.168.1.3';
-assert.equal(context.httpd_login_status(elapsed), 0);
+assert.equal(context.httpd_login_status(elapsed), 0, 'a new source is not locked by a full table');
+assert.equal(context.httpd_login_failed(3), 3, 'a new source evicts an old record and records its failure');
+assert.equal(context.httpd_login_attempts(), 1);
+context.currentAddress = '2001:db8:ffff::1';
+assert.equal(context.httpd_login_status(elapsed), 0, 'oldest active records can be evicted under table pressure');
 assert.equal(context.login_sources.length, limit);
+context.now = 200;
+for (let index = 0; index < limit; ++index) {
+    Object.assign(context.login_sources[index], {
+        address: `2001:db8:${index}::`, scope: 0, failures: 1,
+        last_failure: index === 42 ? 100 : 150
+    });
+}
+context.currentAddress = '2001:db8:ffff::1';
+assert.equal(context.httpd_login_status(elapsed), 0);
+assert.equal(context.login_sources[42].address, '2001:db8:42::', 'lookup alone does not evict');
+assert.equal(context.httpd_login_failed(3), 3);
+assert.equal(context.login_sources[42].address, networkAddress('2001:db8:ffff::1'), 'oldest active source is evicted');
+context.login_sources[100].address = '';
+context.currentAddress = '2001:db8:fffe::1';
+assert.equal(context.httpd_login_failed(3), 3);
+assert.equal(context.login_sources[100].address, networkAddress('2001:db8:fffe::1'), 'empty slots are preferred over eviction');
+assert.equal(context.login_sources[42].address, networkAddress('2001:db8:ffff::1'));
 assert.match(source, /IN6_IS_ADDR_V4MAPPED\(addr\)/);
 assert.match(source, /memset\(&ipv6\.s6_addr\[8\], 0, 8\)/);
 assert.match(source, /htonl\(ntohl\(ipv4\.s_addr\) & 0xffffff00U\)/);
@@ -367,21 +395,24 @@ assert.match(fs.readFileSync(path.join(root, 'release/src/router/dropbear/src/sv
     /shared_login_attempt_admit\(LOGIN_BUDGET_SSH, &retry_after\)/);
 
 const sharedBudgetCapacity = Number(sharedBudgetSource.match(/#define LOGIN_BUDGET_CAPACITY (\d+)/)[1]);
+const webBudgetCapacity = Number(sharedBudgetSource.match(/#define LOGIN_BUDGET_WEB_CAPACITY (\d+)/)[1]);
+assert(webBudgetCapacity > Number(header.match(/#define DEFAULT_LOGIN_MAX_NUM\s+(\d+)/)[1]));
 const sharedBudgetRefill = Number(sharedBudgetSource.match(/#define LOGIN_BUDGET_REFILL_SECONDS (\d+)/)[1]);
 const scopedBudgets = new Map();
 function admitScopedBudget(scope, now) {
+    const capacity = scope === 'SSH' ? sharedBudgetCapacity : webBudgetCapacity;
     let budget = scopedBudgets.get(scope);
     if (!budget) {
-        budget = { tokens: sharedBudgetCapacity, lastRefill: now };
+        budget = { tokens: capacity, lastRefill: now };
         scopedBudgets.set(scope, budget);
     }
     if (now < budget.lastRefill) {
-        budget.tokens = sharedBudgetCapacity;
+        budget.tokens = capacity;
         budget.lastRefill = now;
-    } else if (budget.tokens < sharedBudgetCapacity) {
+    } else if (budget.tokens < capacity) {
         const periods = Math.floor((now - budget.lastRefill) / sharedBudgetRefill);
         if (periods) {
-            budget.tokens = Math.min(sharedBudgetCapacity, budget.tokens + periods);
+            budget.tokens = Math.min(capacity, budget.tokens + periods);
             budget.lastRefill += periods * sharedBudgetRefill;
         }
     }
@@ -389,11 +420,28 @@ function admitScopedBudget(scope, now) {
     budget.tokens--;
     return true;
 }
-for (let attempt = 0; attempt < sharedBudgetCapacity; ++attempt)
+for (let attempt = 0; attempt < webBudgetCapacity; ++attempt)
     assert(admitScopedBudget('LAN', 100));
 assert.equal(admitScopedBudget('LAN', 100), false, 'the exhausted LAN failure bucket throttles');
 assert(admitScopedBudget('WAN', 100), 'WAN failures have an independent bucket');
 assert(admitScopedBudget('SSH', 100), 'SSH retains a separate bucket');
+let gatedPasswordChecks = 0;
+function gatedLogin(scope, now, passwordCorrect) {
+    ++gatedPasswordChecks;
+    if (!passwordCorrect && !admitScopedBudget(scope, now)) return { status: 429, passwordChecked: true };
+    return { status: passwordCorrect ? 200 : 401, passwordChecked: true };
+}
+for (let attempt = 0; attempt < webBudgetCapacity; ++attempt)
+    assert.equal(gatedLogin('EXHAUSTED', 100, false).status, 401);
+assert.deepEqual(gatedLogin('EXHAUSTED', 100, false), { status: 429, passwordChecked: true });
+assert.deepEqual(gatedLogin('EXHAUSTED', 100, true), { status: 200, passwordChecked: true });
+assert.equal(gatedPasswordChecks, webBudgetCapacity + 2);
+assert.equal(gatedLogin('EXHAUSTED', 130, false).status, 401);
+for (let time = 160; time <= 460; time += 30) {
+    assert.equal(gatedLogin('EXHAUSTED', time, false).status, 401);
+    assert.equal(gatedLogin('EXHAUSTED', time, true).status, 200,
+        'correct credentials remain usable while failures consume every refill');
+}
 
 const networkFailures = new Map();
 const hostFailures = new Map();
@@ -409,9 +457,10 @@ function failLogin(network, host) {
         (networkFailures.get(network) || 0) + 1));
     hostFailures.set(host, Math.min(captchaLimit + 3, (hostFailures.get(host) || 0) + 1));
 }
+assert(admitScopedBudget('SOURCE-MODEL', 100));
 failLogin('192.168.10.0', '192.168.10.9');
 assert.equal(networkFailures.get('192.168.10.0'), 1,
-    'a request rejected by the shared budget is still counted against its source');
+    'an admitted wrong-password request is counted against its source');
 function canTryLockedNetwork(network, host, now) {
     return (networkFailures.get(network) || 0) < budgetCapacity ||
         (successfulHosts.has(host) && now - successfulHosts.get(host) < 300);
@@ -438,4 +487,4 @@ assert.notEqual(ipv4Network('192.168.10.1'), ipv4Network('192.168.11.1'),
 assert.doesNotMatch(login, /Retry-After|retry_after\\"/,
     'web login throttling exposes no exact refill time');
 
-console.log('httpd login lockout and slowloris ban: subnet-scoped failures, reserved success path, isolated LAN/WAN/SSH budgets, no Retry-After (source contracts/model; not compiled C)');
+console.log('httpd login lockout and slowloris ban: failure-only scoped budget, source eviction, subnet failures, isolated LAN/WAN/SSH budgets (source contracts/model; not compiled C)');

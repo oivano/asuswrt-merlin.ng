@@ -716,6 +716,7 @@ login_source_get(int create)
 	unsigned long now = (unsigned long)uptime();
 	int scope = cur_login_ip_type;
 	struct login_source *slot = NULL;
+	struct login_source *oldest = NULL;
 	int index;
 
 	if (!login_peer_address(1, address, sizeof(address)))
@@ -728,12 +729,15 @@ login_source_get(int create)
 			memset(entry, 0, sizeof(*entry));
 		if (entry->scope == scope && !strcmp(entry->address, address))
 			return entry;
-		if (!slot || !entry->address[0] ||
-		    (slot->address[0] && entry->last_failure < slot->last_failure))
+		if (!slot && !entry->address[0])
 			slot = entry;
+		if (entry->address[0] && (!oldest || entry->last_failure < oldest->last_failure))
+			oldest = entry;
 	}
 	if (!create)
 		return NULL;
+	if (!slot)
+		slot = oldest;
 	memset(slot, 0, sizeof(*slot));
 	strlcpy(slot->address, address, sizeof(slot->address));
 	slot->scope = scope;

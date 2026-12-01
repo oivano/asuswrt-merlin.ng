@@ -16,6 +16,7 @@
 #define LOGIN_BUDGET_FILE_SSH "/tmp/httpd/login-budget-ssh"
 #define LOGIN_BUDGET_MAGIC 0x484c4231
 #define LOGIN_BUDGET_CAPACITY 5
+#define LOGIN_BUDGET_WEB_CAPACITY 64
 #define LOGIN_BUDGET_REFILL_SECONDS 30
 
 struct login_budget_state {
@@ -60,6 +61,7 @@ shared_login_attempt_admit(enum login_budget_scope scope, unsigned int *retry_af
 	const char *budget_file;
 	unsigned long now = (unsigned long)uptime();
 	unsigned long elapsed, refill;
+	unsigned int capacity = scope == LOGIN_BUDGET_SSH ? LOGIN_BUDGET_CAPACITY : LOGIN_BUDGET_WEB_CAPACITY;
 	ssize_t count;
 	int lock = -1, fd = -1, admitted = 0;
 
@@ -95,12 +97,12 @@ shared_login_attempt_admit(enum login_budget_scope scope, unsigned int *retry_af
 	memset(&state, 0, sizeof(state));
 	if (st.st_size == 0) {
 		state.magic = LOGIN_BUDGET_MAGIC;
-		state.tokens = LOGIN_BUDGET_CAPACITY;
+		state.tokens = capacity;
 		state.last_refill = now;
 	} else {
 		count = read(fd, &state, sizeof(state));
 		if (count != sizeof(state) || state.magic != LOGIN_BUDGET_MAGIC ||
-		    state.tokens > LOGIN_BUDGET_CAPACITY) {
+		    state.tokens > capacity) {
 			state.magic = LOGIN_BUDGET_MAGIC;
 			state.tokens = 0;
 			state.last_refill = now;
@@ -108,14 +110,14 @@ shared_login_attempt_admit(enum login_budget_scope scope, unsigned int *retry_af
 	}
 
 	if (now < state.last_refill) {
-		state.tokens = LOGIN_BUDGET_CAPACITY;
+		state.tokens = capacity;
 		state.last_refill = now;
-	} else if (state.tokens < LOGIN_BUDGET_CAPACITY) {
+	} else if (state.tokens < capacity) {
 		elapsed = now - state.last_refill;
 		refill = elapsed / LOGIN_BUDGET_REFILL_SECONDS;
 		if (refill) {
-			if (refill >= LOGIN_BUDGET_CAPACITY - state.tokens)
-				state.tokens = LOGIN_BUDGET_CAPACITY;
+			if (refill >= capacity - state.tokens)
+				state.tokens = capacity;
 			else
 				state.tokens += refill;
 			state.last_refill += refill * LOGIN_BUDGET_REFILL_SECONDS;
