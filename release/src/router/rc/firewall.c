@@ -3699,6 +3699,26 @@ static void write_guest_hairpin_drop_rule(FILE *fp, const char *lan_if, const ch
 		lan_if, lan_if, guest_mark, guest_mark);
 }
 
+#ifdef RTCONFIG_SSH
+static void write_ssh_wan_limits(FILE *fp, const char *lan_if, int ipv6)
+{
+	int port = nvram_get_int("sshd_port") ? : 22;
+	int mask = ipv6 ? 64 : 32;
+
+	if (!fp || nvram_get_int("sshd_enable") != 1)
+		return;
+
+	fprintf(fp, ":SSH_REMOTE_LIMIT - [0:0]\n");
+	fprintf(fp, "-A INPUT -p tcp --dport %d -m state --state NEW -j SSH_REMOTE_LIMIT\n", port);
+	if (lan_if && *lan_if)
+		fprintf(fp, "-A SSH_REMOTE_LIMIT -i %s -j RETURN\n", lan_if);
+	fprintf(fp, "-A SSH_REMOTE_LIMIT -i lo -j RETURN\n");
+	fprintf(fp, "-A SSH_REMOTE_LIMIT -m connlimit --connlimit-above 3 --connlimit-mask %d -j DROP\n", mask);
+	fprintf(fp, "-A SSH_REMOTE_LIMIT -m hashlimit --hashlimit-above 6/min --hashlimit-burst 5 --hashlimit-mode srcip --hashlimit-srcmask %d --hashlimit-name ssh_wan%d -j DROP\n",
+		mask, ipv6 ? 6 : 4);
+}
+#endif
+
 #ifdef RTCONFIG_IPV6
 static void write_ipv6_wan_hairpin_drop_rules(FILE *fp, int wan_max_unit, const char *logdrop)
 {
@@ -4160,6 +4180,14 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", logdrop);
 		write_drop_icmp_info_types(fp);
 		write_conntrack_source_limits(fp);
+
+#ifdef RTCONFIG_SSH
+		write_ssh_wan_limits(fp, lan_if, 0);
+#ifdef RTCONFIG_IPV6
+		if (ipv6_enabled() && nvram_match("ipv6_fw_enable", "1"))
+			write_ssh_wan_limits(fp_ipv6, lan_if, 1);
+#endif
+#endif
 
 #ifdef RTCONFIG_TAGGED_BASED_VLAN
 		/* Deny none brX to access brX subnet */
@@ -5706,6 +5734,14 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", logdrop);
 		write_drop_icmp_info_types(fp);
 		write_conntrack_source_limits(fp);
+
+#ifdef RTCONFIG_SSH
+		write_ssh_wan_limits(fp, lan_if, 0);
+#ifdef RTCONFIG_IPV6
+		if (ipv6_enabled() && nvram_match("ipv6_fw_enable", "1"))
+			write_ssh_wan_limits(fp_ipv6, lan_if, 1);
+#endif
+#endif
 
 #ifdef RTCONFIG_TAGGED_BASED_VLAN
 		/* Deny none brX to access brX subnet */

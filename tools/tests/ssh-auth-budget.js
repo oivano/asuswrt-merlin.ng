@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const listener = read('release/src/router/dropbear/src/svr-main.c');
 const localOptions = read('release/src/router/dropbear/localoptions.h');
+const session = read('release/src/router/dropbear/src/common-session.c');
 const ssh = read('release/src/router/rc/ssh.c');
 const ui = read('release/src/router/www/Advanced_System_Content.asp');
 const auth = read('release/src/router/dropbear/src/svr-authpasswd.c');
@@ -63,14 +64,18 @@ for (let source = 0; source < 64; source++) {
     for (let attempt = 0; attempt < 5; attempt++) assert.equal(full(`2001:db8::${source}`, 100), 1);
     assert.equal(full(`2001:db8::${source}`, 100), 0);
 }
-assert.equal(full('198.51.100.1', 101), 0);
-assert.equal(full('198.51.100.2', 399), 0);
+assert.equal(full('198.51.100.1', 101), 1);
+assert.equal(full('198.51.100.2', 399), 1);
+assert.equal(full('2001:db8::1', 101), 0);
 assert.equal(full('198.51.100.1', 400), 1);
 assert.equal(makeLimiter()(null, 0), 0);
 assert.equal(makeLimiter()('x'.repeat(128), 0), 0);
 
 assert.match(localOptions, /#define MAX_UNAUTH_PER_IP 3/);
 assert.match(localOptions, /#define MAX_UNAUTH_CLIENTS 30/);
+assert.match(localOptions, /#define AUTH_TIMEOUT 30/);
+assert.match(session, /elapsed\(now, ses\.connect_time\) >= AUTH_TIMEOUT/);
+assert.match(session, /update_timeout\(AUTH_TIMEOUT, now, ses\.connect_time, &timeout\)/);
 const unauthGuard = listener.match(/if \((num_unauthed_total >= MAX_UNAUTH_CLIENTS\s+\|\| num_unauthed_for_addr >= MAX_UNAUTH_PER_IP)\)/)[1];
 const unauthRejected = (total, perSource) => vm.runInNewContext(unauthGuard, {
     num_unauthed_total: total, MAX_UNAUTH_CLIENTS: 30,
@@ -81,7 +86,7 @@ assert.equal(unauthRejected(29, 0), false);
 assert.equal(unauthRejected(30, 0), true);
 assert.equal(unauthRejected(9, 3), true);
 
-const admission = listener.indexOf('if (!ssh_source_allowed(remote_host, monotonic_now()))');
+const admission = listener.indexOf('if (!ssh_source_allowed(source_key, monotonic_now()))');
 assert.ok(admission > listener.indexOf('childsock = accept('));
 assert.ok(admission < listener.indexOf('fork_ret = fork();'));
 assert.match(listener, /#if NON_INETD_MODE\s+#define SSH_SOURCE_SLOTS/);
@@ -93,8 +98,8 @@ assert.doesNotMatch(ssh, /"-i"/);
 assert.match(sharedBudget, /#define LOGIN_BUDGET_CAPACITY 5/);
 assert.match(sharedBudget, /#define LOGIN_BUDGET_REFILL_SECONDS 30/);
 assert.match(sharedBudget, /file_lock\("httpd-login-budget"\)/);
-assert.match(httpd, /httpd_login_attempt_admit\(unsigned int \*retry_after\)\s*\{\s*return shared_login_attempt_admit\(retry_after\);/);
-const passwordAdmission = auth.indexOf('shared_login_attempt_admit(&retry_after)');
+assert.match(httpd, /httpd_login_attempt_admit\(unsigned int \*retry_after\)\s*\{[\s\S]*?scope = LOGIN_BUDGET_LAN;[\s\S]*?scope = LOGIN_BUDGET_WAN;[\s\S]*?scope = LOGIN_BUDGET_UNKNOWN;[\s\S]*?return shared_login_attempt_admit\(scope, retry_after\);\s*\}/);
+const passwordAdmission = auth.indexOf('shared_login_attempt_admit(LOGIN_BUDGET_SSH, &retry_after)');
 const passwordVerification = auth.indexOf('testcrypt = crypt(password, passwdcrypt)');
 assert(passwordAdmission >= 0 && passwordAdmission < passwordVerification);
 assert.match(auth.slice(auth.indexOf('password = buf_getstring'), passwordAdmission), /if \(valid_user\)/);
@@ -113,10 +118,12 @@ const handler = ui.slice(ui.indexOf('function check_sshd_enable('), ui.indexOf('
 for (const mode of ['0', '1', '2']) {
     const controls = [{ checked: true, disabled: false }, { checked: false }];
     const elements = {};
-    const context = vm.createContext({ document: {
-        form: { sshd_pass: controls },
-        getElementById: id => elements[id] || (elements[id] = { style: {} }),
-    } });
+    const context = vm.createContext({
+        document: {
+            form: { sshd_pass: controls },
+            getElementById: id => elements[id] || (elements[id] = { style: {} }),
+        }
+    });
     vm.runInContext(handler, context);
     context.check_sshd_enable(mode);
     assert.equal(controls[0].disabled, mode === '1');
@@ -129,10 +136,14 @@ const keyGuard = ui.match(/if\((document\.form\.sshd_enable\.value != "0"[^\n]+)
 for (const mode of ['0', '1', '2']) {
     for (const passwords of [true, false]) {
         for (const keys of ['', ' \t\n', 'ssh-ed25519 fixture']) {
-            const rejects = vm.runInNewContext(keyGuard, { document: { form: {
-                sshd_enable: { value: mode }, sshd_pass: [{ checked: passwords }, { checked: !passwords }],
-                sshd_authkeys: { value: keys },
-            } } });
+            const rejects = vm.runInNewContext(keyGuard, {
+                document: {
+                    form: {
+                        sshd_enable: { value: mode }, sshd_pass: [{ checked: passwords }, { checked: !passwords }],
+                        sshd_authkeys: { value: keys },
+                    }
+                }
+            });
             assert.equal(rejects, mode !== '0' && (mode === '1' || !passwords) && keys.trim() === '');
         }
     }

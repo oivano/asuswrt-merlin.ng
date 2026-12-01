@@ -141,6 +141,25 @@ static struct ssh_source_budget {
 	unsigned int connections;
 } ssh_source_budgets[SSH_SOURCE_SLOTS];
 
+static int ssh_source_key(const struct sockaddr_storage *addr, char *key, size_t keylen) {
+	if (addr->ss_family == AF_INET) {
+		const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)addr;
+		return inet_ntop(AF_INET, &ipv4->sin_addr, key, keylen) != NULL;
+	}
+#ifdef AF_INET6
+	if (addr->ss_family == AF_INET6) {
+		const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6 *)addr;
+		struct in6_addr prefix = ipv6->sin6_addr;
+		if (IN6_IS_ADDR_V4MAPPED(&prefix)) {
+			return inet_ntop(AF_INET, &prefix.s6_addr[12], key, keylen) != NULL;
+		}
+		memset(&prefix.s6_addr[8], 0, 8);
+		return inet_ntop(AF_INET6, &prefix, key, keylen) != NULL;
+	}
+#endif
+	return 0;
+}
+
 static int ssh_source_allowed(const char *host, time_t now) {
 	struct ssh_source_budget *budget = NULL;
 	struct ssh_source_budget *oldest = NULL;
@@ -168,8 +187,11 @@ static int ssh_source_allowed(const char *host, time_t now) {
 	if (!budget) {
 		budget = oldest;
 	}
-	if (!budget || (budget->connections && strcmp(budget->host, host) == 0 &&
-			now < budget->blocked_until)) {
+	if (!budget) {
+		return 1;
+	}
+	if (budget->connections && strcmp(budget->host, host) == 0 &&
+			now < budget->blocked_until) {
 		return 0;
 	}
 	if (!budget->connections || strcmp(budget->host, host) != 0 ||
@@ -321,6 +343,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 			size_t num_unauthed_for_addr = 0;
 			size_t num_unauthed_total = 0;
 			char *remote_host = NULL, *remote_port = NULL;
+			char source_key[INET6_ADDRSTRLEN];
 			pid_t fork_ret = 0;
 			size_t conn_idx = 0;
 			struct sockaddr_storage remoteaddr;
@@ -340,13 +363,16 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 			/* Limit the number of unauthenticated connections per IP */
 			getaddrstring(&remoteaddr, &remote_host, NULL, 0);
+			if (!ssh_source_key(&remoteaddr, source_key, sizeof(source_key))) {
+				goto out;
+			}
 
 			num_unauthed_for_addr = 0;
 			num_unauthed_total = 0;
 			for (j = 0; j < MAX_UNAUTH_CLIENTS; j++) {
 				if (childpipes[j] >= 0) {
 					num_unauthed_total++;
-					if (strcmp(remote_host, preauth_addrs[j]) == 0) {
+					if (strcmp(source_key, preauth_addrs[j]) == 0) {
 						num_unauthed_for_addr++;
 					}
 				} else {
@@ -360,7 +386,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 				goto out;
 			}
 
-			if (!ssh_source_allowed(remote_host, monotonic_now())) {
+			if (!ssh_source_allowed(source_key, monotonic_now())) {
 				goto out;
 			}
 
@@ -388,8 +414,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 				/* parent */
 				childpipes[conn_idx] = childpipe[0];
 				m_close(childpipe[1]);
-				preauth_addrs[conn_idx] = remote_host;
-				remote_host = NULL;
+				preauth_addrs[conn_idx] = m_strdup(source_key);
 
 			} else {
 
