@@ -967,6 +967,18 @@ static status_t process_request(private_task_manager_t *this,
 	task_t *task = NULL;
 	bool send_response = FALSE, dpd = FALSE;
 
+	if (message->get_exchange_type(message) == INFORMATIONAL_V1 &&
+		!message->has_verified_hash(message))
+	{
+		status_t status;
+
+		DBG1(DBG_IKE, "ignoring unprotected INFORMATIONAL exchange");
+		task = (task_t*)informational_create(this->ike_sa, NULL);
+		status = task->process(task, message);
+		task->destroy(task);
+		return status == SUCCESS ? SUCCESS : DESTROY_ME;
+	}
+
 	if (message->get_exchange_type(message) == INFORMATIONAL_V1 ||
 		message->get_exchange_type(message) == QUICK_MODE ||
 		this->passive_tasks->get_count(this->passive_tasks) == 0)
@@ -1254,23 +1266,38 @@ static status_t parse_message(private_task_manager_t *this, message_t *msg)
 		{
 			case NOT_SUPPORTED:
 				DBG1(DBG_IKE, "unsupported exchange type");
-				send_notify(this, msg, INVALID_EXCHANGE_TYPE);
+				if (msg->get_exchange_type(msg) != INFORMATIONAL_V1)
+				{
+					send_notify(this, msg, INVALID_EXCHANGE_TYPE);
+				}
 				break;
 			case PARSE_ERROR:
 				DBG1(DBG_IKE, "message parsing failed");
-				send_notify(this, msg, PAYLOAD_MALFORMED);
+				if (msg->get_exchange_type(msg) != INFORMATIONAL_V1)
+				{
+					send_notify(this, msg, PAYLOAD_MALFORMED);
+				}
 				break;
 			case VERIFY_ERROR:
 				DBG1(DBG_IKE, "message verification failed");
-				send_notify(this, msg, PAYLOAD_MALFORMED);
+				if (msg->get_exchange_type(msg) != INFORMATIONAL_V1)
+				{
+					send_notify(this, msg, PAYLOAD_MALFORMED);
+				}
 				break;
 			case FAILED:
 				DBG1(DBG_IKE, "integrity check failed");
-				send_notify(this, msg, INVALID_HASH_INFORMATION);
+				if (msg->get_exchange_type(msg) != INFORMATIONAL_V1)
+				{
+					send_notify(this, msg, INVALID_HASH_INFORMATION);
+				}
 				break;
 			case INVALID_STATE:
 				DBG1(DBG_IKE, "found encrypted message, but no keys available");
-				send_notify(this, msg, PAYLOAD_MALFORMED);
+				if (msg->get_exchange_type(msg) != INFORMATIONAL_V1)
+				{
+					send_notify(this, msg, PAYLOAD_MALFORMED);
+				}
 			default:
 				break;
 		}
@@ -1336,12 +1363,40 @@ METHOD(task_manager_t, process_message, status_t,
 	uint32_t hash, mid, i;
 	host_t *me, *other;
 	status_t status;
+	bool informational_parsed = FALSE;
 
 	/* TODO-IKEv1: update hosts more selectively */
 	me = msg->get_destination(msg);
 	other = msg->get_source(msg);
 	mid = msg->get_message_id(msg);
 	hash = chunk_hash(msg->get_packet_data(msg));
+	if (msg->get_exchange_type(msg) == INFORMATIONAL_V1)
+	{
+		msg->set_request(msg, !((mid && mid == this->initiating.mid) ||
+			(this->initiating.mid == 0 &&
+			 msg->get_exchange_type(msg) == this->initiating.type &&
+			 this->active_tasks->get_count(this->active_tasks))));
+		charon->bus->message(charon->bus, msg, TRUE, FALSE);
+		status = parse_message(this, msg);
+		if (status == NEED_MORE)
+		{
+			return SUCCESS;
+		}
+		if (status != SUCCESS)
+		{
+			return status;
+		}
+		informational_parsed = TRUE;
+		if (!msg->has_verified_hash(msg))
+		{
+			if (process_request(this, msg) != SUCCESS)
+			{
+				flush(this);
+				return DESTROY_ME;
+			}
+			return SUCCESS;
+		}
+	}
 	for (i = 0; i < MAX_OLD_HASHES; i++)
 	{
 		if (this->initiating.old_hashes[i] == hash)
@@ -1368,15 +1423,18 @@ METHOD(task_manager_t, process_message, status_t,
 		 this->active_tasks->get_count(this->active_tasks)))
 	{
 		msg->set_request(msg, FALSE);
-		charon->bus->message(charon->bus, msg, TRUE, FALSE);
-		status = parse_message(this, msg);
-		if (status == NEED_MORE)
+		if (!informational_parsed)
 		{
-			return SUCCESS;
-		}
-		if (status != SUCCESS)
-		{
-			return status;
+			charon->bus->message(charon->bus, msg, TRUE, FALSE);
+			status = parse_message(this, msg);
+			if (status == NEED_MORE)
+			{
+				return SUCCESS;
+			}
+			if (status != SUCCESS)
+			{
+				return status;
+			}
 		}
 		this->ike_sa->set_statistic(this->ike_sa, STAT_INBOUND,
 									time_monotonic(NULL));
@@ -1483,15 +1541,18 @@ METHOD(task_manager_t, process_message, status_t,
 			ike_cfg->destroy(ike_cfg);
 			schedule_half_open_timeout(this);
 		}
-		charon->bus->message(charon->bus, msg, TRUE, FALSE);
-		status = parse_message(this, msg);
-		if (status == NEED_MORE)
+		if (!informational_parsed)
 		{
-			return SUCCESS;
-		}
-		if (status != SUCCESS)
-		{
-			return status;
+			charon->bus->message(charon->bus, msg, TRUE, FALSE);
+			status = parse_message(this, msg);
+			if (status == NEED_MORE)
+			{
+				return SUCCESS;
+			}
+			if (status != SUCCESS)
+			{
+				return status;
+			}
 		}
 		/* if this IKE_SA is virgin, we check for a config */
 		if (this->ike_sa->get_ike_cfg(this->ike_sa) == NULL)
@@ -1580,6 +1641,12 @@ METHOD(task_manager_t, queue_ike, void,
 {
 	peer_cfg_t *peer_cfg;
 
+	peer_cfg = this->ike_sa->get_peer_cfg(this->ike_sa);
+	if (!peer_cfg)
+	{
+		DBG1(DBG_IKE, "unable to queue IKE tasks without peer configuration");
+		return;
+	}
 	if (!has_queued(this, TASK_ISAKMP_VENDOR))
 	{
 		queue_task(this, (task_t*)isakmp_vendor_create(this->ike_sa, TRUE));
@@ -1588,7 +1655,6 @@ METHOD(task_manager_t, queue_ike, void,
 	{
 		queue_task(this, (task_t*)isakmp_cert_pre_create(this->ike_sa, TRUE));
 	}
-	peer_cfg = this->ike_sa->get_peer_cfg(this->ike_sa);
 	if (peer_cfg->has_option(peer_cfg, OPT_IKEV1_AGGRESSIVE))
 	{
 		if (!has_queued(this, TASK_AGGRESSIVE_MODE))

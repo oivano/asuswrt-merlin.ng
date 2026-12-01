@@ -1013,6 +1013,8 @@ struct private_message_t {
 	 */
 	bool is_encrypted;
 
+	bool hash_verified;
+
 	/**
 	 * Higher version supported?
 	 */
@@ -1215,6 +1217,12 @@ METHOD(message_t, get_first_payload_type, payload_type_t,
 	private_message_t *this)
 {
 	return this->first_payload;
+}
+
+METHOD(message_t, has_verified_hash, bool,
+	private_message_t *this)
+{
+	return this->hash_verified;
 }
 
 METHOD(message_t, set_request, void,
@@ -2828,6 +2836,8 @@ METHOD(message_t, parse_body, status_t,
 {
 	status_t status = SUCCESS;
 
+	this->hash_verified = FALSE;
+
 	DBG2(DBG_ENC, "parsing body of message, first payload is %N",
 		 payload_type_names, this->first_payload);
 
@@ -2904,6 +2914,7 @@ METHOD(message_t, parse_body, status_t,
 				return FAILED;
 			}
 			chunk_free(&hash);
+			this->hash_verified = TRUE;
 		}
 		if (this->is_encrypted && this->exchange_type != INFORMATIONAL_V1)
 		{	/* message verified, confirm IV */
@@ -3212,6 +3223,7 @@ message_t *message_create_from_packet(packet_t *packet)
 			.set_exchange_type = _set_exchange_type,
 			.get_exchange_type = _get_exchange_type,
 			.get_first_payload_type = _get_first_payload_type,
+			.has_verified_hash = _has_verified_hash,
 			.set_request = _set_request,
 			.get_request = _get_request,
 			.set_version_flag = _set_version_flag,

@@ -141,6 +141,11 @@ struct message_t {
 	payload_type_t (*get_first_payload_type) (message_t *this);
 
 	/**
+	 * Whether an incoming IKEv1 message passed phase 2 HASH verification.
+	 */
+	bool (*has_verified_hash)(message_t *this);
+
+	/**
 	 * Sets the request flag.
 	 *
 	 * @param request		TRUE if message is a request, FALSE if it is a reply
