@@ -20,6 +20,7 @@ const classification = source.indexOf('fromapp = check_user_agent(useragent);');
 const expiration = source.indexOf('browser_session_expire();', classification);
 const authentication = source.indexOf('auth_result = auth_check(');
 assert(expiration > classification && expiration < authentication);
+assert(source.indexOf('login_state = http_login_check();', classification) > expiration);
 const takeover = body(source, 'http_login_timeout');
 const originCheck = body(source, 'httpd_check_request_origin');
 const authenticatedSession = body(source, 'browser_session_authenticated');
@@ -73,6 +74,8 @@ function translated(name, parameters) {
         .replace(/\b(\d+)UL\b/g, '$1')
         .replace(/sizeof\([^)]*\)/g, '0')
         .replace(/->/g, '.')
+        .replace(/&session\.peer/g, 'session.peer')
+        .replace(/&login_uip/g, 'login_uip')
         .replace(/!\*token/g, '!token[0]')
         .replace(/value \+= strlen\(name\) \+ 1;/, 'value = value.slice(strlen(name) + 1);')
         .replace(/strlcpy\(slot.token, token, 0\);/, 'slot.token = token;')
@@ -85,6 +88,8 @@ function fixture() {
     const context = vm.createContext({
         now: 100, minutes: 30, do_ssl: false, head: null, curr: null, referer_host: 'router.asus.com',
         login_uip_tmp: { family: 2, address: '192.0.2.1' },
+        login_uip: { family: 0, address: '' }, login_ip: 0, login_timestamp: 0, change_passwd: 0,
+        nvram: {},
         BROWSER_SESSION_LIMIT: limit, BROWSER_SESSION_MAX_AGE: maximum,
         browser_sessions: Array.from({ length: limit }, () => ({ token: '', created: 0, active: 0 })),
         uptime: () => context.now,
@@ -98,7 +103,12 @@ function fixture() {
             while (length < value.length && characters.includes(value[length])) ++length;
             return length;
         },
-        memset: session => Object.assign(session, { token: '', created: 0, active: 0 }),
+        uaddr_is_unspecified: peer => !peer.family,
+        uaddr_is_equal: (left, right) => left.family === right.family && left.address === right.address,
+        nvram_set: (key, value) => { context.nvram[key] = value; },
+        memset: value => value === context.login_uip
+            ? Object.assign(value, { family: 0, address: '' })
+            : Object.assign(value, { token: '', created: 0, active: 0 }),
         free: entry => { assert(!freed.has(entry)); freed.add(entry); }
     });
     vm.runInContext([
@@ -145,6 +155,55 @@ assert(test.freed.has(stale));
 assert.equal(test.context.head, null);
 assert.equal(test.context.curr, null);
 assert(test.context.browser_sessions.every(session => !session.token));
+
+test = fixture();
+test.context.login_uip = { family: 2, address: '192.0.2.1' };
+test.context.login_ip = 123;
+test.context.login_timestamp = 100;
+test.context.change_passwd = 1;
+test.mint('owner');
+test.context.now += 1800;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.family, 0, 'expired owner releases the login lock');
+assert.equal(test.context.login_ip, 0);
+assert.equal(test.context.login_timestamp, 0);
+assert.equal(test.context.change_passwd, 0);
+assert.deepEqual(test.context.nvram, { login_ip: '', login_ip_str: '', login_timestamp: '' });
+
+test = fixture();
+test.context.login_uip = { family: 2, address: '192.0.2.1' };
+test.mint('owner-old');
+test.context.now += 100;
+test.mint('owner-active');
+test.context.now += 1700;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.address, '192.0.2.1', 'another authenticated owner session retains the lock');
+test.context.now += 100;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.family, 0, 'last owner session releases the lock');
+
+test = fixture();
+test.context.login_uip = { family: 2, address: '192.0.2.2' };
+test.mint('other');
+test.context.now += 1800;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.address, '192.0.2.2', 'unrelated expiration cannot release the owner');
+
+test = fixture();
+test.context.login_uip = { family: 2, address: '192.0.2.1' };
+test.mint('anonymous-owner', 0, false);
+test.context.now += 1800;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.address, '192.0.2.1', 'anonymous expiration cannot release the owner');
+
+test = fixture();
+test.context.minutes = 0;
+test.context.login_uip_tmp = { family: 10, address: '2001:db8::1' };
+test.context.login_uip = { family: 10, address: '2001:db8::1' };
+test.mint('ipv6owner');
+test.context.now += maximum;
+test.context.browser_session_expire();
+assert.equal(test.context.login_uip.family, 0, 'absolute expiration releases an IPv6 owner');
 
 test = fixture();
 test.mint('active');

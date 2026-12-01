@@ -1510,7 +1510,7 @@ browser_session_expire(void)
 	unsigned long now = uptime();
 	int minutes = nvram_get_int("http_autologout");
 	unsigned long idle;
-	int index;
+	int index, owner_expired = 0;
 
 	if (minutes > 999)
 		minutes = 999;
@@ -1522,9 +1522,29 @@ browser_session_expire(void)
 			continue;
 		if (now < session->created || now < session->active ||
 		    (idle && now - session->active >= idle) ||
-		    (!idle && now - session->created >= BROWSER_SESSION_MAX_AGE))
+		    (!idle && now - session->created >= BROWSER_SESSION_MAX_AGE)) {
+			if (session->authenticated && !uaddr_is_unspecified(&login_uip) &&
+			    uaddr_is_equal(&session->peer, &login_uip))
+				owner_expired = 1;
 			browser_session_remove(session);
+		}
 	}
+	if (!owner_expired)
+		return;
+	for (index = 0; index < BROWSER_SESSION_LIMIT; ++index) {
+		struct browser_session *session = &browser_sessions[index];
+		if (session->token[0] && session->authenticated &&
+		    uaddr_is_equal(&session->peer, &login_uip))
+			return;
+	}
+	login_ip = 0;
+	memset(&login_uip, 0, sizeof(login_uip));
+	login_timestamp = 0;
+	nvram_set("login_ip", "");
+	nvram_set("login_ip_str", "");
+	nvram_set("login_timestamp", "");
+	if (change_passwd == 1)
+		change_passwd = 0;
 }
 
 void
