@@ -1051,8 +1051,8 @@ void rc_strongswan_conf_set()
 		"	user = %s\n"
 		"	threads = %d\n"
 		"	send_vendor_id = yes\n"
-		"	ikesa_limit = 128\n"
-		"	init_limit_half_open = 32\n"
+		"	ikesa_limit = 1024\n"
+		"	init_limit_half_open = 1000\n"
 		"	ikesa_table_size = 256\n"
 		"	interfaces_ignore = %s\n"
 		"	starter { load_warning = no }\n"
@@ -1631,6 +1631,9 @@ void rc_ipsec_psk_xauth_rw_init()
 {
 	FILE *fp;
 
+	if (!nvram_get_int("ipsec_server_ikev1_enable"))
+		return;
+
 	fp = ipsec_config_open("/etc/ipsec.conf", 1);
 	if (fp == NULL)
 		return;
@@ -2102,6 +2105,9 @@ void rc_ipsec_topology_set()
 
 	for(prof_count = PROF_CLI; prof_count < PROF_ALL; prof_count++){
 	    for(i = 0; i < MAX_PROF_NUM; i++){
+			if(PROF_SVR == prof_count && i == 0 &&
+			   !nvram_get_int("ipsec_server_ikev1_enable"))
+				continue;
 			if(IPSEC_CONN_EN_DOWN != prof[prof_count][i].ipsec_conn_en){
 			if(PROF_SVR == prof_count)
 	        	sprintf(&buf[0], "ipsec_profile_%d", i+1);

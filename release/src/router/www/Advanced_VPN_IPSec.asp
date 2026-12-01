@@ -110,6 +110,7 @@
 var ipsec_profile_1 = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_1"); %>');
 var ipsec_client_list_json = "";
 var ipsec_server_enable = '<% nvram_get("ipsec_server_enable"); %>';
+var ipsec_server_ikev1_enable = '<% nvram_get("ipsec_server_ikev1_enable"); %>';
 var ipsec_connect_status_array = new Array();
 var ddns_enable_x = '<% nvram_get("ddns_enable_x"); %>';
 var ddns_hostname_x = '<% nvram_get("ddns_hostname_x"); %>';
@@ -357,6 +358,10 @@ function ipsecShowAndHide(server_enable) {
 		$(".ipsec_setting_content").show();
 	else
 		$(".ipsec_setting_content").hide();
+}
+function ipsecSetIkev1Enable(enable) {
+	ipsec_server_ikev1_enable = enable ? "1" : "0";
+	document.form.ipsec_server_ikev1_enable.value = ipsec_server_ikev1_enable;
 }
 function switchSettingsMode(mode){
 	if(mode == "1") {
@@ -899,6 +904,7 @@ function export_cert(_mode) {
 <input type="hidden" name="action_wait" value="5">
 <input type="hidden" name="preferred_lang" id="preferred_lang" value="<% nvram_get("preferred_lang"); %>">
 <input type="hidden" name="ipsec_server_enable" value="<% nvram_get("ipsec_server_enable"); %>">
+<input type="hidden" name="ipsec_server_ikev1_enable" value="<% nvram_get("ipsec_server_ikev1_enable"); %>">
 <input type="hidden" name="ipsec_profile_1" id="ipsec_profile_1" value="">
 <input type="hidden" name="ipsec_profile_2" id="ipsec_profile_2" value="">
 <input type="hidden" name="ipsec_client_list_1" id="ipsec_client_list_1" value="">
@@ -962,6 +968,19 @@ function export_cert(_mode) {
 												}
 												);
 											</script>
+											</td>
+										</tr>
+										<tr class="ipsec_setting_content">
+											<th id="ipsec_server_ikev1_enable_label">IKEv1 compatibility</th>
+											<td>
+												<button type="button" class="css_switch" id="radio_ipsec_ikev1" role="switch" aria-labelledby="ipsec_server_ikev1_enable_label" aria-checked="false"></button>
+												<span class="hint-color">IKEv1 has weaker denial-of-service resistance. Enable only for clients that require it.</span>
+												<script type="text/javascript">
+												init_css_switch("radio_ipsec_ikev1", ipsec_server_ikev1_enable == "1",
+													function() { ipsecSetIkev1Enable(true); },
+													function() { ipsecSetIkev1Enable(false); }
+												);
+												</script>
 											</td>
 										</tr>
 										<tr class="ipsec_setting_content">
