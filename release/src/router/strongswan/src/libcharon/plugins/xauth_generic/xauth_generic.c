@@ -186,7 +186,7 @@ METHOD(xauth_method_t, process_server, status_t,
 		source = ike_sa->get_other_host(ike_sa);
 	}
 	if (!charon->ike_sa_manager->auth_attempt_allowed(
-			charon->ike_sa_manager, source))
+			charon->ike_sa_manager, source, this->peer))
 	{
 		DBG1(DBG_IKE, "rejecting XAuth attempt due to authentication throttle");
 		return FAILED;
@@ -208,12 +208,12 @@ METHOD(xauth_method_t, process_server, status_t,
 	if (status == SUCCESS)
 	{
 		charon->ike_sa_manager->auth_attempt_succeeded(
-			charon->ike_sa_manager, source);
+			charon->ike_sa_manager, source, this->peer);
 	}
 	else
 	{
 		charon->ike_sa_manager->auth_attempt_failed(
-			charon->ike_sa_manager, source);
+			charon->ike_sa_manager, source, this->peer);
 	}
 	if (status != SUCCESS)
 	{

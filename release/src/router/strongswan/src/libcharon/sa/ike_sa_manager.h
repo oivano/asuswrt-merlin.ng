@@ -182,26 +182,34 @@ struct ike_sa_manager_t {
 
 	/**
 	 * Check whether another password authentication attempt is allowed for
-	 * the given source address.
+	 * the given source address and username.
 	 *
 	 * @param source		remote peer address
+	 * @param user			remote username
 	 * @return				TRUE if the attempt is allowed
 	 */
-	bool (*auth_attempt_allowed)(ike_sa_manager_t *this, host_t *source);
+	bool (*auth_attempt_allowed)(ike_sa_manager_t *this, host_t *source,
+							 identification_t *user);
 
 	/**
-	 * Record a failed password authentication attempt for a source address.
+	 * Record a failed password authentication attempt for a source address
+	 * and username.
 	 *
 	 * @param source		remote peer address
+	 * @param user			remote username
 	 */
-	void (*auth_attempt_failed)(ike_sa_manager_t *this, host_t *source);
+	void (*auth_attempt_failed)(ike_sa_manager_t *this, host_t *source,
+							identification_t *user);
 
 	/**
-	 * Clear failed password authentication attempts for a source address.
+	 * Clear failed password authentication attempts for a source address and
+	 * username.
 	 *
 	 * @param source		remote peer address
+	 * @param user			remote username
 	 */
-	void (*auth_attempt_succeeded)(ike_sa_manager_t *this, host_t *source);
+	void (*auth_attempt_succeeded)(ike_sa_manager_t *this, host_t *source,
+								identification_t *user);
 
 	/**
 	 * Check out an IKE_SA by a unique ID.

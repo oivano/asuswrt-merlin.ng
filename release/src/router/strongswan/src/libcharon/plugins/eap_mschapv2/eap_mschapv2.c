@@ -1136,7 +1136,7 @@ static status_t process_server_response(private_eap_mschapv2_t *this,
 		source = ike_sa->get_other_host(ike_sa);
 	}
 	if (!charon->ike_sa_manager->auth_attempt_allowed(
-			charon->ike_sa_manager, source))
+			charon->ike_sa_manager, source, userid))
 	{
 		DBG1(DBG_IKE, "rejecting EAP-MSCHAPv2 attempt due to authentication throttle");
 		userid->destroy(userid);
@@ -1151,7 +1151,7 @@ static status_t process_server_response(private_eap_mschapv2_t *this,
 		GenerateStuff(this, this->challenge, peer_challenge, username,
 					  chunk_from_thing(dummy_nt_hash));
 		charon->ike_sa_manager->auth_attempt_failed(
-			charon->ike_sa_manager, source);
+			charon->ike_sa_manager, source, userid);
 		userid->destroy(userid);
 		return FAILED;
 	}
@@ -1161,7 +1161,7 @@ static status_t process_server_response(private_eap_mschapv2_t *this,
 	{
 		DBG1(DBG_IKE, "EAP-MS-CHAPv2 verification failed");
 		charon->ike_sa_manager->auth_attempt_failed(
-			charon->ike_sa_manager, source);
+			charon->ike_sa_manager, source, userid);
 		userid->destroy(userid);
 		chunk_clear(&nt_hash);
 		return FAILED;
@@ -1176,7 +1176,7 @@ static status_t process_server_response(private_eap_mschapv2_t *this,
 		uint16_t len = HEADER_LEN + AUTH_RESPONSE_LEN + sizeof(SUCCESS_MESSAGE);
 
 		charon->ike_sa_manager->auth_attempt_succeeded(
-			charon->ike_sa_manager, source);
+			charon->ike_sa_manager, source, userid);
 
 		eap = alloca(len);
 		eap->code = EAP_REQUEST;
@@ -1199,7 +1199,7 @@ static status_t process_server_response(private_eap_mschapv2_t *this,
 		return NEED_MORE;
 	}
 	charon->ike_sa_manager->auth_attempt_failed(
-		charon->ike_sa_manager, source);
+		charon->ike_sa_manager, source, userid);
 	userid->destroy(userid);
 	return FAILED;
 }
