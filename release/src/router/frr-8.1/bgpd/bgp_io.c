@@ -475,9 +475,14 @@ static uint16_t bgp_read(struct peer *peer, int *code_p)
 		SET_FLAG(status, BGP_IO_TRANS_ERR);
 	} else if (nbytes < 0) {
 		/* Fatal error; tear down session */
-		flog_err(EC_BGP_UPDATE_RCV,
-			 "%s [Error] bgp_read_packet error: %s", peer->host,
-			 safe_strerror(errno));
+		time_t now = time(NULL);
+
+		if (!peer->last_error_log || now - peer->last_error_log >= 30) {
+			flog_err(EC_BGP_UPDATE_RCV,
+				 "%s [Error] bgp_read_packet error: %s", peer->host,
+				 safe_strerror(errno));
+			peer->last_error_log = now;
+		}
 
 		/* Handle the error in the main pthread. */
 		if (code_p)

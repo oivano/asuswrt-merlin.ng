@@ -539,25 +539,30 @@ void bgp_notify_print(struct peer *peer, struct bgp_notify *bgp_notify,
 				bgp_notify->length);
 		}
 
-		if (msg_str) {
-			zlog_info(
-				"%%NOTIFICATION: %s neighbor %s %d/%d (%s%s) \"%s\"",
-				strcmp(direct, "received") == 0
-					? "received from"
-					: "sent to",
-				peer->host, bgp_notify->code,
-				bgp_notify->subcode, code_str, subcode_str,
-				msg_str);
-		} else {
-			msg_str = bgp_notify->data ? bgp_notify->data : "";
-			zlog_info(
-				"%%NOTIFICATION: %s neighbor %s %d/%d (%s%s) %d bytes %s",
-				strcmp(direct, "received") == 0
-					? "received from"
-					: "sent to",
-				peer->host, bgp_notify->code,
-				bgp_notify->subcode, code_str, subcode_str,
-				bgp_notify->length, msg_str);
+		time_t now = time(NULL);
+
+		if (!peer->last_notify_log || now - peer->last_notify_log >= 30) {
+			if (msg_str) {
+				zlog_info(
+					"%%NOTIFICATION: %s neighbor %s %d/%d (%s%s) \"%s\"",
+					strcmp(direct, "received") == 0
+						? "received from"
+						: "sent to",
+					peer->host, bgp_notify->code,
+					bgp_notify->subcode, code_str, subcode_str,
+					msg_str);
+			} else {
+				msg_str = bgp_notify->data ? bgp_notify->data : "";
+				zlog_info(
+					"%%NOTIFICATION: %s neighbor %s %d/%d (%s%s) %d bytes %s",
+					strcmp(direct, "received") == 0
+						? "received from"
+						: "sent to",
+					peer->host, bgp_notify->code,
+					bgp_notify->subcode, code_str, subcode_str,
+					bgp_notify->length, msg_str);
+			}
+			peer->last_notify_log = now;
 		}
 	}
 }
