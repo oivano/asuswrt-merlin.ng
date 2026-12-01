@@ -3,6 +3,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
 const misc = fs.readFileSync(path.join(root, 'release/src/router/shared/misc.c'), 'utf8');
@@ -10,6 +11,7 @@ const web = fs.readFileSync(path.join(root, 'release/src/router/httpd/web.c'), '
 const gencert = fs.readFileSync(path.join(root, 'release/src/router/httpd/gencert.sh'), 'utf8');
 const shared = fs.readFileSync(path.join(root, 'release/src/router/shared/shared.h'), 'utf8');
 const usb = fs.readFileSync(path.join(root, 'release/src/router/rc/usb.c'), 'utf8');
+const ddnsPage = fs.readFileSync(path.join(root, 'release/src/router/www/Advanced_ASUSDDNS_Content.asp'), 'utf8');
 const functionBody = (source, signature, ending) => {
     const start = source.indexOf(signature);
     assert.notEqual(start, -1, signature);
@@ -47,6 +49,36 @@ assert.match(exportKey, /ret = _eval\(argv, NULL, 0, NULL\)/);
 assert.match(exportKey, /if \(!ret\)\s*do_file\(cert_spool\.path, stream\)/);
 assert.match(exportKey, /httpd_spool_clear\(&cert_spool\)/);
 assert.doesNotMatch(exportKey, /\/tmp\/cert_key\.tar/);
+
+const certInfo = functionBody(web, 'ej_httpd_cert_info(int eid, webs_t wp, int argc, char **argv)', '\n}\n#endif');
+for (const name of ['CAissueTo', 'CAissueBy', 'CAexpire'])
+    assert(certInfo.includes(`\\"${name}\\"`), `backend returns ${name}`);
+
+const certDetails = functionBody(ddnsPage, 'function show_cert_details(){', '\n}\n\nfunction check_filename');
+const elements = {};
+const context = {
+    document: { getElementById: id => elements[id] ||= {} },
+    httpd_cert_info: {},
+    orig_le_enable: '0', le_state: '1', le_auxstate_t: '0', le_sbstate_t: '0',
+    setTimeout: () => { },
+};
+vm.createContext(context);
+vm.runInContext(`${certDetails}\n}`, context);
+for (const rootName of ['TEST-RTR Root Certificate', '<img src=x onerror=alert(1)>']) {
+    context.httpd_cert_info = {
+        CAissueTo: rootName, CAissueBy: rootName, CAexpire: '2046/11/28',
+        issueTo: 'Server Certificate', issueBy: rootName, expire: '2046/11/28',
+    };
+    context.show_cert_details();
+    assert.equal(elements.CAissueTo.textContent, rootName);
+    assert.equal(elements.CAissueBy.textContent, rootName);
+    assert.equal(elements.CAexpireOn.textContent, '2046/11/28');
+    assert.equal(elements.CAissueTo.innerHTML, undefined);
+}
+context.httpd_cert_info = { CAissueTo: '', CAissueBy: '', CAexpire: '', issueTo: '', issueBy: '', expire: '' };
+context.show_cert_details();
+for (const name of ['CAissueTo', 'CAissueBy', 'CAexpireOn'])
+    assert.equal(elements[name].textContent, '', `${name} clears when no root is available`);
 
 assert.match(gencert, /^umask 077$/m);
 assert.match(gencert, /exec 9>>\/var\/run\/gencert\.lock/);
