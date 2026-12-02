@@ -2057,6 +2057,13 @@ _save_conf() {
   if [ "$_sdvalue" ] && [ "$_b64encode" ]; then
     _sdvalue="${B64CONF_START}$(printf "%s" "${_sdvalue}" | _base64)${B64CONF_END}"
   fi
+  case "$_sdvalue" in
+    *"'"* | *\\* | *"
+"*)
+      _err "Unsafe value, can not save $_sdkey"
+      return 1
+      ;;
+  esac
   if [ "$_s_c_f" ]; then
     _setopt "$_s_c_f" "$_sdkey" "=" "'$_sdvalue'"
   else
@@ -3459,6 +3466,10 @@ _regAccount() {
   if [ -z "$_accUri" ]; then
     _err "Can not find account id url."
     _err "$responseHeaders"
+    return 1
+  fi
+  if ! _is_safe_https_url "$_accUri"; then
+    _err "Invalid account url: $_accUri"
     return 1
   fi
   _savecaconf "ACCOUNT_URL" "$_accUri"
