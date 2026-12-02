@@ -22276,13 +22276,22 @@ do_cleanlog_cgi(char *url, FILE *stream) {
 
 void update_wlan_log(int sig){
 	FILE *fp;
+	struct stat st;
+	int fd;
 
-	if((fp = fopen("/tmp/wlanlog.txt", "w")) != NULL) {
-		ej_wl_status_2g(0, fp, 0, NULL);
-		fclose(fp);
-		sig = 1;
-		nvram_set("fb_wlanlog_done", "1");
+	unlink("/tmp/wlanlog.txt");
+	fd = open("/tmp/wlanlog.txt", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		return;
+	if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    st.st_nlink != 1 || (fp = fdopen(fd, "w")) == NULL) {
+		close(fd);
+		return;
 	}
+	ej_wl_status_2g(0, fp, 0, NULL);
+	fclose(fp);
+	sig = 1;
+	nvram_set("fb_wlanlog_done", "1");
 }
 
 static void
