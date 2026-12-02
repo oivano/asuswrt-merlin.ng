@@ -373,10 +373,11 @@ fd_read_body (const char *downloaded_filename, int fd, FILE *out, wgint toread, 
               else if (out2 != NULL)
                 fwrite (line, 1, strlen (line), out2);
 
-              remaining_chunk_size = strtol (line, &endl, 16);
+              errno = 0;
+              remaining_chunk_size = str_to_wgint (line, &endl, 16);
               xfree (line);
 
-              if (remaining_chunk_size < 0)
+              if (remaining_chunk_size < 0 || errno == ERANGE)
                 {
                   ret = -1;
                   break;
@@ -874,7 +875,7 @@ retrieve_url (struct url * orig_parsed, const char *origurl, char **file,
 {
   uerr_t result;
   char *url;
-  bool location_changed;
+  bool location_changed = false;
   bool iri_fallbacked = 0;
   int dummy;
   char *mynewloc, *proxy;
@@ -971,7 +972,7 @@ retrieve_url (struct url * orig_parsed, const char *origurl, char **file,
 	}
 #endif
       result = http_loop (u, orig_parsed, &mynewloc, &local_file, refurl, dt,
-                          proxy_url, iri);
+                          proxy_url, iri, location_changed);
     }
   else if (u->scheme == SCHEME_FTP
 #ifdef HAVE_SSL
@@ -1011,8 +1012,7 @@ retrieve_url (struct url * orig_parsed, const char *origurl, char **file,
       proxy_url = NULL;
     }
 
-  location_changed = (result == NEWLOCATION || result == NEWLOCATION_KEEP_POST);
-  if (location_changed)
+  if (result == NEWLOCATION || result == NEWLOCATION_KEEP_POST)
     {
       char *construced_newloc;
       struct url *newloc_parsed;
@@ -1080,10 +1080,18 @@ retrieve_url (struct url * orig_parsed, const char *origurl, char **file,
 
       xfree (url);
       url = mynewloc;
+
+      /* Scope sensitive user-provided headers to the initial origin.  An
+         origin consists of scheme, host, and port (RFC 6454).  Compute this
+         before freeing an intermediate URL.  */
+      location_changed = (orig_parsed->scheme != newloc_parsed->scheme
+                          || strcasecmp (orig_parsed->host,
+                                         newloc_parsed->host) != 0
+                          || orig_parsed->port != newloc_parsed->port);
+
       if (orig_parsed != u)
-        {
-          url_free (u);
-        }
+        url_free (u);
+
       u = newloc_parsed;
 
       /* If we're being redirected from POST, and we received a
