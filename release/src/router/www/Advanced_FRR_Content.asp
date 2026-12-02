@@ -161,11 +161,11 @@
 		function frr_peer_toggle(enabled) {
 			var isEnabled = enabled != '0';
 			var stateClass = isEnabled ? 'check' : 'cancel';
-			var iconClass = isEnabled ? 'icon_check' : 'icon_cancel';
+			var iconSrc = isEnabled ? '/images/New_ui/enable.svg' : '/images/New_ui/disable.svg';
 			var label = isEnabled ? 'Disable peer' : 'Enable peer';
 			return '<div class="frr-peer-toggle ' + stateClass + '" role="button" tabindex="0"'
 				+ ' aria-pressed="' + (isEnabled ? 'true' : 'false') + '" title="' + label + '"'
-				+ ' onclick="toggle_frr_peer(this);"><div class="' + iconClass + '"></div></div>';
+				+ ' onclick="toggle_frr_peer(this);"><img src="' + iconSrc + '" style="width:25px;height:25px;" alt="" /></div>';
 		}
 
 		function frr_set_peer_enabled(row, enabled) {
@@ -176,7 +176,7 @@
 			toggle.className = 'frr-peer-toggle ' + (enabled ? 'check' : 'cancel');
 			toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
 			toggle.title = enabled ? 'Disable peer' : 'Enable peer';
-			toggle.getElementsByTagName('div')[0].className = enabled ? 'icon_check' : 'icon_cancel';
+			toggle.getElementsByTagName('img')[0].src = enabled ? '/images/New_ui/enable.svg' : '/images/New_ui/disable.svg';
 			row.cells[4].innerHTML = bgp_status_badge(enabled ? 'Configured' : 'Shutdown');
 			row.cells[5].textContent = 'N/A';
 		}
@@ -692,17 +692,14 @@
 		.FormTable_table td .frr-peer-status-connecting { background: #6ED0FF; }
 		.FormTable_table td .frr-peer-status-down { background: #FF9A9A; }
 		.frr-peer-toggle {
-			width: 22px;
-			height: 22px;
+			width: 25px;
+			height: 25px;
 			margin: 0 auto;
-			border-radius: 50%;
 			cursor: pointer;
 			transition: .35s;
 		}
-		.frr-peer-toggle.check { border: 2px solid #093; background: #093; }
-		.frr-peer-toggle.cancel { border: 2px solid #898989; background: #898989; }
 		.frr-peer-toggle:active { transform: scale(1.5); opacity: .5; transition: 0; }
-		.frr-peer-toggle > div { width: 16px; height: 16px; margin: 3px auto; }
+		.frr-peer-toggle > img { display: block; width: 25px; height: 25px; }
 		.frr-peer-disabled td { color: #A0A0A0; }
 		.frr-peer-all {
 			width: 40px;
