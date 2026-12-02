@@ -1232,6 +1232,11 @@ int gpst_mainloop(struct openconnect_info *vpninfo, int *timeout, int readable)
 		int receive_mtu = MAX(16384, vpninfo->ip_info.mtu);
 		int len, payload_len;
 
+		if (vpninfo->cstp_pkt &&
+		    vpninfo->cstp_pkt->alloc_len < sizeof(struct pkt) + receive_mtu) {
+			free_pkt(vpninfo, vpninfo->cstp_pkt);
+			vpninfo->cstp_pkt = NULL;
+		}
 		if (!vpninfo->cstp_pkt) {
 			vpninfo->cstp_pkt = alloc_pkt(vpninfo, receive_mtu);
 			if (!vpninfo->cstp_pkt) {

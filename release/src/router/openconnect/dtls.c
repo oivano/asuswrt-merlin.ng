@@ -277,6 +277,11 @@ int dtls_mainloop(struct openconnect_info *vpninfo, int *timeout, int readable)
 			work_done = 1;
 			break;
 		}
+		if (vpninfo->dtls_pkt &&
+		    vpninfo->dtls_pkt->alloc_len < sizeof(struct pkt) + len) {
+			free_pkt(vpninfo, vpninfo->dtls_pkt);
+			vpninfo->dtls_pkt = NULL;
+		}
 		if (!vpninfo->dtls_pkt) {
 			vpninfo->dtls_pkt = alloc_pkt(vpninfo, len);
 			if (!vpninfo->dtls_pkt) {
