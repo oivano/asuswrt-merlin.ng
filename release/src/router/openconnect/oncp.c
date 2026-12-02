@@ -926,6 +926,7 @@ int oncp_mainloop(struct openconnect_info *vpninfo, int *timeout, int readable)
 			}
 			vpninfo->cstp_pkt->len = 0;
 		}
+		receive_mtu = MIN(receive_mtu, vpninfo->cstp_pkt->alloc_len - (int)sizeof(struct pkt));
 
 		/*
 		 * This protocol is horrid. There are encapsulations within

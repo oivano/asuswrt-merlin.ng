@@ -712,6 +712,12 @@ int install_vpn_opts(struct openconnect_info *vpninfo, struct oc_vpn_option *opt
 	}
 
  after_ip_checks:
+	if (ip_info->mtu < 0 || ip_info->mtu > 65535) {
+		vpn_progress(vpninfo, PRG_ERR,
+			     _("Server sent invalid MTU %d\n"), ip_info->mtu);
+		return -EINVAL;
+	}
+
 	/* Preserve gateway_addr and MTU if they were set */
 	ip_info->gateway_addr = vpninfo->ip_info.gateway_addr;
 	if (!ip_info->mtu)
