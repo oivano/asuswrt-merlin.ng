@@ -56,11 +56,17 @@ assert.match(loginBudget, /write\(fd, &state, sizeof\(state\)\)/);
 assert.match(header, /#define LOGINRETRY\s+12/);
 assert.match(source, /shared_login_attempt_admit\(scope, retry_after\)/);
 assert.match(source, /cur_login_ip_type == 0[\s\S]*LOGIN_BUDGET_LAN[\s\S]*cur_login_ip_type == 1[\s\S]*LOGIN_BUDGET_WAN/);
-assert.match(login, /if \(!auth_pass\)\s*\{\s*login_error_status = httpd_login_failed\(ACCOUNTFAIL\);\s*if \(!httpd_login_attempt_admit\(&retry_after\)\)/);
+assert.match(login, /if \(!auth_pass\)\s*\{\s*login_error_status = httpd_login_failed\(ACCOUNTFAIL\);\s*if \(cur_login_ip_type == 0 && !httpd_login_attempt_admit\(&retry_after\)\)\s*\{\s*throttled:/);
 assert.doesNotMatch(login, /Retry-After|retry_after\\"/);
-assert(login.indexOf('httpd_login_attempt_admit') > login.lastIndexOf('compare_passwd_in_shadow'));
-assert(login.indexOf('httpd_login_attempt_admit') < login.lastIndexOf('httpd_login_response_headers(wp, fromapp_flag, now, 200)'));
-const throttledLogin = login.slice(login.indexOf('if (!httpd_login_attempt_admit'),
+const remoteAdmission = login.indexOf('if (cur_login_ip_type != 0 && !httpd_login_attempt_admit(&retry_after))\n\t\tgoto throttled;');
+assert(remoteAdmission > login.indexOf('httpd_login_status(&dt)'), 'locked sources are refused before spending remote budget');
+assert(remoteAdmission < login.indexOf('httpd_login_captcha_match'), 'remote admission precedes CAPTCHA evaluation');
+assert(remoteAdmission < login.indexOf('compare_passwd_in_shadow'), 'remote admission precedes every password comparison');
+assert(remoteAdmission < login.indexOf('app_auth'), 'remote admission precedes every password comparison');
+assert(login.indexOf('cur_login_ip_type == 0 && !httpd_login_attempt_admit') > login.lastIndexOf('compare_passwd_in_shadow'));
+assert(login.indexOf('cur_login_ip_type == 0 && !httpd_login_attempt_admit') < login.lastIndexOf('httpd_login_response_headers(wp, fromapp_flag, now, 200)'));
+assert.equal(login.match(/httpd_login_attempt_admit/g).length, 2, 'each login request is charged at most once');
+const throttledLogin = login.slice(login.indexOf('if (cur_login_ip_type == 0 && !httpd_login_attempt_admit'),
     login.lastIndexOf('httpd_login_response_headers(wp, fromapp_flag, now, 200)'));
 assert.doesNotMatch(throttledLogin, /compare_passwd_in_shadow|app_auth|httpd_login_failed/);
 assert.match(throttledLogin, /httpd_login_response_headers\(wp, fromapp_flag, now, 429\)/);
@@ -120,7 +126,7 @@ function translated(name, parameters) {
         .replace(/\*elapsed/g, 'elapsed.value');
     if (name === 'login_source_get' || name === 'login_client_get') {
         body = body.slice(body.indexOf('\n\tfor (index'));
-        body = `{ let address = ${name === 'login_source_get' ? 'networkAddress(currentAddress)' : 'currentAddress'}, now = uptime(), scope = currentScope, slot = null, oldest = null, index;` + body;
+        body = `{ let address = ${name === 'login_source_get' ? 'networkAddress(currentAddress, currentScope)' : 'currentAddress'}, now = uptime(), scope = currentScope, slot = null, oldest = null, index;` + body;
         body = body.replace(/&login_sources/g, 'login_sources')
             .replace(/&login_clients/g, 'login_clients')
             .replace(/\bNULL\b/g, 'null')
@@ -130,13 +136,13 @@ function translated(name, parameters) {
 }
 const empty = () => ({ address: '', scope: -1, failures: 0, error_status: 0, last_failure: 0, blocked_at: 0 });
 const emptyClient = () => ({ address: '', scope: -1, failures: 0, last_failure: 0, last_success: 0 });
-function networkAddress(address) {
+function networkAddress(address, scope = 0) {
     if (address.includes('.')) return address.split('.').slice(0, 3).join('.') + '.0';
     const [head, tail = ''] = address.split('::');
     const left = head ? head.split(':') : [];
     const right = tail ? tail.split(':') : [];
     const groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
-    return groups.slice(0, 4).join(':') + '::';
+    return groups.slice(0, scope === 0 ? 4 : 3).join(':') + '::';
 }
 const notifications = [];
 const context = vm.createContext({
@@ -223,7 +229,7 @@ assert.equal(context.httpd_login_status(elapsed), 0, 'a new source is not locked
 assert.equal(context.httpd_login_failed(3), 3, 'a new source evicts an old record and records its failure');
 assert.equal(context.httpd_login_attempts(), 1);
 context.currentAddress = '2001:db8:ffff::1';
-assert.equal(context.httpd_login_status(elapsed), 0, 'oldest active records can be evicted under table pressure');
+assert.equal(context.httpd_login_status(elapsed), 0, 'LAN records keep oldest-entry eviction under table pressure');
 assert.equal(context.login_sources.length, limit);
 context.now = 200;
 for (let index = 0; index < limit; ++index) {
@@ -243,7 +249,44 @@ assert.equal(context.httpd_login_failed(3), 3);
 assert.equal(context.login_sources[100].address, networkAddress('2001:db8:fffe::1'), 'empty slots are preferred over eviction');
 assert.equal(context.login_sources[42].address, networkAddress('2001:db8:ffff::1'));
 assert.match(source, /IN6_IS_ADDR_V4MAPPED\(addr\)/);
-assert.match(source, /memset\(&ipv6\.s6_addr\[8\], 0, 8\)/);
+assert.match(source, /int prefix = cur_login_ip_type == 0 \? 8 : 6;/);
+assert.match(source, /memset\(&ipv6\.s6_addr\[prefix\], 0, sizeof\(ipv6\.s6_addr\) - prefix\)/);
+assert.match(source.slice(source.indexOf('int check_current_ip_is_lan_or_wan()\n{')),
+    /^[^}]*case AF_INET6:[^\n]*\n[^\n]*\n\t\treturn \(http_ifname && strcmp\(http_ifname, nvram_safe_get\("lan_ifname"\)\)\) \? 1 : 0;/);
+for (let index = 0; index < limit; ++index)
+    Object.assign(context.login_sources[index], {
+        address: `2001:db8:${index}::`, scope: 0, failures: 5, error_status: 7, last_failure: 200, blocked_at: 200
+    });
+context.now = 200;
+context.currentScope = 1;
+context.currentAddress = '198.51.100.77';
+assert.equal(context.httpd_login_failed(3), 7, 'a full table of locked sources records no new remote source');
+assert(context.login_sources.every((entry, index) => entry.address === `2001:db8:${index}::` && entry.failures === 5),
+    'locked sources are never discarded for a new remote source');
+context.login_sources[9].failures = 1;
+context.login_sources[9].last_failure = 150;
+assert.equal(context.httpd_login_failed(3), 3);
+assert.equal(context.login_sources[9].address, '198.51.100.0', 'remote sources evict only unlocked records');
+context.currentScope = 0;
+for (const entry of context.login_sources) Object.assign(entry, empty());
+context.currentScope = 1;
+let captchaFreeGuesses = 0;
+for (let index = 0; index <= limit + 64; ++index) {
+    context.currentAddress = `2001:db8:77:${index.toString(16)}::1`;
+    if (context.httpd_login_status(elapsed) === 7) continue;
+    if (context.httpd_login_attempts() < captchaLimit) {
+        ++captchaFreeGuesses;
+        context.httpd_login_failed(3);
+    }
+}
+assert.equal(captchaFreeGuesses, captchaLimit, 'rotating WAN /64s within one /48 yields no extra CAPTCHA-free guesses');
+context.currentAddress = '2001:db8:78::1';
+assert.equal(context.httpd_login_attempts(), 0, 'distinct WAN /48s remain independent');
+context.currentScope = 0;
+context.currentAddress = '2001:db8:77:1::1';
+assert.equal(context.httpd_login_attempts(), 0, 'LAN IPv6 sources keep /64 aggregation and separate state');
+for (const entry of context.login_sources) Object.assign(entry, empty());
+context.now = 100;
 assert.match(source, /htonl\(ntohl\(ipv4\.s_addr\) & 0xffffff00U\)/);
 assert.match(source, /login_peer_address\(1, address, sizeof\(address\)\)/);
 assert.match(source, /login_peer_address\(0, address, sizeof\(address\)\)/);
@@ -427,20 +470,29 @@ assert(admitScopedBudget('WAN', 100), 'WAN failures have an independent bucket')
 assert(admitScopedBudget('SSH', 100), 'SSH retains a separate bucket');
 let gatedPasswordChecks = 0;
 function gatedLogin(scope, now, passwordCorrect) {
+    if (scope !== 'LAN-GATED' && !admitScopedBudget(scope, now)) return { status: 429, passwordChecked: false };
     ++gatedPasswordChecks;
-    if (!passwordCorrect && !admitScopedBudget(scope, now)) return { status: 429, passwordChecked: true };
+    if (scope === 'LAN-GATED' && !passwordCorrect && !admitScopedBudget(scope, now))
+        return { status: 429, passwordChecked: true };
     return { status: passwordCorrect ? 200 : 401, passwordChecked: true };
 }
 for (let attempt = 0; attempt < webBudgetCapacity; ++attempt)
-    assert.equal(gatedLogin('EXHAUSTED', 100, false).status, 401);
-assert.deepEqual(gatedLogin('EXHAUSTED', 100, false), { status: 429, passwordChecked: true });
-assert.deepEqual(gatedLogin('EXHAUSTED', 100, true), { status: 200, passwordChecked: true });
-assert.equal(gatedPasswordChecks, webBudgetCapacity + 2);
-assert.equal(gatedLogin('EXHAUSTED', 130, false).status, 401);
+    assert.equal(gatedLogin('WAN-GATED', 100, false).status, 401);
+assert.deepEqual(gatedLogin('WAN-GATED', 100, false), { status: 429, passwordChecked: false });
+assert.deepEqual(gatedLogin('WAN-GATED', 100, true), { status: 429, passwordChecked: false },
+    'an exhausted WAN budget refuses a correct password without revealing it');
+assert.equal(gatedPasswordChecks, webBudgetCapacity);
+assert.deepEqual(gatedLogin('LAN-GATED', 100, true), { status: 200, passwordChecked: true },
+    'the LAN admin path is not consumed by WAN failures');
+for (let attempt = 0; attempt < webBudgetCapacity; ++attempt)
+    assert.equal(gatedLogin('LAN-GATED', 100, false).status, 401);
+assert.deepEqual(gatedLogin('LAN-GATED', 100, false), { status: 429, passwordChecked: true });
+assert.deepEqual(gatedLogin('LAN-GATED', 100, true), { status: 200, passwordChecked: true });
+assert.equal(gatedLogin('WAN-GATED', 130, true).status, 200, 'WAN login resumes after refill');
 for (let time = 160; time <= 460; time += 30) {
-    assert.equal(gatedLogin('EXHAUSTED', time, false).status, 401);
-    assert.equal(gatedLogin('EXHAUSTED', time, true).status, 200,
-        'correct credentials remain usable while failures consume every refill');
+    assert.equal(gatedLogin('LAN-GATED', time, false).status, 401);
+    assert.equal(gatedLogin('LAN-GATED', time, true).status, 200,
+        'LAN credentials remain usable while LAN failures consume every refill');
 }
 
 const networkFailures = new Map();
@@ -487,4 +539,4 @@ assert.notEqual(ipv4Network('192.168.10.1'), ipv4Network('192.168.11.1'),
 assert.doesNotMatch(login, /Retry-After|retry_after\\"/,
     'web login throttling exposes no exact refill time');
 
-console.log('httpd login lockout and slowloris ban: failure-only scoped budget, source eviction, subnet failures, isolated LAN/WAN/SSH budgets (source contracts/model; not compiled C)');
+console.log('httpd login lockout and slowloris ban: remote budget before password check, LAN failure-only budget, WAN IPv6 /48 sources, locked-source retention, subnet failures, isolated LAN/WAN/SSH budgets (source contracts/model; not compiled C)');

@@ -21145,6 +21145,9 @@ login_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 		return LOGINLOCK;
 	}
 
+	if (cur_login_ip_type != 0 && !httpd_login_attempt_admit(&retry_after))
+		goto throttled;
+
 #ifdef RTCONFIG_CAPTCHA
 	if(!nvram_match("captcha_enable", "0")){
 		if( httpd_login_attempts() < CAPTCHA_MAX_LOGIN_NUM ||
@@ -21196,7 +21199,8 @@ login_cgi(webs_t wp, char_t *urlPrefix, char_t *webDir, int arg,
 
 	if (!auth_pass) {
 		login_error_status = httpd_login_failed(ACCOUNTFAIL);
-		if (!httpd_login_attempt_admit(&retry_after)) {
+		if (cur_login_ip_type == 0 && !httpd_login_attempt_admit(&retry_after)) {
+throttled:
 			httpd_login_response_headers(wp, fromapp_flag, now, 429);
 			websWrite(wp, "Connection: close\r\n\r\n");
 			if (fromapp_flag != 0)
