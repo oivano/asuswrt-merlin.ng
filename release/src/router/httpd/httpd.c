@@ -698,9 +698,10 @@ login_peer_address(int subnet, char *address, size_t size)
 				ipv4.s_addr = htonl(ntohl(ipv4.s_addr) & 0xffffff00U);
 			peer = &ipv4;
 		} else {
+			int prefix = cur_login_ip_type == 0 ? 8 : 6;
 			ipv6 = *addr;
 			if (subnet)
-				memset(&ipv6.s6_addr[8], 0, 8);
+				memset(&ipv6.s6_addr[prefix], 0, sizeof(ipv6.s6_addr) - prefix);
 			peer = &ipv6;
 		}
 	} else
@@ -731,13 +732,16 @@ login_source_get(int create)
 			return entry;
 		if (!slot && !entry->address[0])
 			slot = entry;
-		if (entry->address[0] && (!oldest || entry->last_failure < oldest->last_failure))
+		if (entry->address[0] && (scope == 0 || entry->failures < DEFAULT_LOGIN_MAX_NUM) &&
+		    (!oldest || entry->last_failure < oldest->last_failure))
 			oldest = entry;
 	}
 	if (!create)
 		return NULL;
 	if (!slot)
 		slot = oldest;
+	if (!slot)
+		return NULL;
 	memset(slot, 0, sizeof(*slot));
 	strlcpy(slot->address, address, sizeof(slot->address));
 	slot->scope = scope;
@@ -4200,8 +4204,8 @@ int check_current_ip_is_lan_or_wan()
 		return ((lan.s_addr & mask.s_addr) == (login_uip_tmp.in.s_addr & mask.s_addr))?0:1;
 #ifdef RTCONFIG_IPV6
 	case AF_INET6:
-		/* IPv6 addresses are dynamic, must be bind to bind to interface */
-		return 0;
+		/* IPv6 addresses are dynamic, classify by the bound interface */
+		return (http_ifname && strcmp(http_ifname, nvram_safe_get("lan_ifname"))) ? 1 : 0;
 #endif
 	}
 
