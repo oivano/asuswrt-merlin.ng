@@ -2846,6 +2846,7 @@ int pulse_mainloop(struct openconnect_info *vpninfo, int *timeout, int readable)
 			}
 			pkt->len = 0;
 		}
+		receive_mtu = MIN(receive_mtu, pkt->alloc_len - (int)sizeof(struct pkt));
 
 		/* Until we pass it up the stack, we use cstp_pkt->len to show
 		 * the amount of data received *including* the header. */

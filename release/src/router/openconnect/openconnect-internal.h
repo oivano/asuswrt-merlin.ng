@@ -119,6 +119,7 @@
 #include <sys/types.h>
 
 #include <stdint.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -905,6 +906,9 @@ static inline void init_pkt_queue(struct pkt_q *q)
 
 static inline struct pkt *alloc_pkt(struct openconnect_info *vpninfo, int len)
 {
+	if (len < 0 || len > INT_MAX - (int)sizeof(struct pkt))
+		return NULL;
+
 	int alloc_len = sizeof(struct pkt) + len;
 
 	if (vpninfo->free_queue.head &&
