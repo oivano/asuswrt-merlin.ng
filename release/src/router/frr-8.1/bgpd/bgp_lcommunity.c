@@ -210,13 +210,11 @@ static void set_lcommunity_string(struct lcommunity *lcom, bool make_json)
 	}
 
 	/* 1 space + lcom->size lcom strings + null terminator */
-	size_t str_buf_sz = BUFSIZ;
+	size_t str_buf_sz = (LCOMMUNITY_STRLEN * lcom->size) + 1;
 	str_buf = XCALLOC(MTYPE_LCOMMUNITY_STR, str_buf_sz);
+	len = 0;
 
 	for (i = 0; i < lcom->size; i++) {
-		if (i > 0)
-			strlcat(str_buf, " ", str_buf_sz);
-
 		pnt = lcom->val + (i * LCOMMUNITY_SIZE);
 		pnt = ptr_get_be32(pnt, &global);
 		pnt = ptr_get_be32(pnt, &local1);
@@ -229,6 +227,16 @@ static void set_lcommunity_string(struct lcommunity *lcom, bool make_json)
 			 local2);
 
 		const char *com2alias = bgp_community2alias(lcsb);
+		size_t needed = (size_t)len + strlen(com2alias) + 2;
+
+		if (needed > str_buf_sz) {
+			str_buf_sz = MAX(needed, str_buf_sz * 2);
+			str_buf = XREALLOC(MTYPE_LCOMMUNITY_STR, str_buf,
+					   str_buf_sz);
+		}
+
+		if (i > 0)
+			strlcat(str_buf, " ", str_buf_sz);
 
 		len = strlcat(str_buf, com2alias, str_buf_sz);
 		assert((unsigned int)len < str_buf_sz);
