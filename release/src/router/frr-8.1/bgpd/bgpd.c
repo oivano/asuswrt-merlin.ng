@@ -890,6 +890,10 @@ int peer_af_delete(struct peer *peer, afi_t afi, safi_t safi)
 	if (!af)
 		return -1;
 
+	if (peer->t_refresh_stalepath
+	    && THREAD_ARG(peer->t_refresh_stalepath) == af)
+		BGP_TIMER_OFF(peer->t_refresh_stalepath);
+
 	bgp = peer->bgp;
 	bgp_soft_reconfig_table_task_cancel(bgp, bgp->rib[afi][safi], peer);
 
