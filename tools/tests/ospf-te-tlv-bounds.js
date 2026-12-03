@@ -25,6 +25,7 @@ const updateLink = functionBody('static void ospf_te_update_link(');
 const routerLsa = functionBody('static int ospf_te_parse_router_lsa(');
 const teLsa = functionBody('static int ospf_te_parse_te(');
 const riLsa = functionBody('static int ospf_te_parse_ri(');
+const extLinkValid = functionBody('static bool ospf_te_ext_link_valid(');
 const extLinkLsa = functionBody('static int ospf_te_parse_ext_link(');
 
 assert.match(tlvValidator,
@@ -46,8 +47,11 @@ assert.match(riLsa,
     /for \(tlvh = TLV_HDR_TOP\(lsah\); remaining > 0;\)[\s\S]*?sizeof\(node->algo\)[\s\S]*?remaining = lsa->size - OSPF_LSA_HEADER_SIZE;/,
     'RI TLVs are fully validated and SR algorithms fit node->algo');
 assert.match(extLinkLsa,
-    /for \(remaining = sub_remaining; remaining > 0;\)[\s\S]*?EXT_SUBTLV_LAN_ADJ_SID_SIZE[\s\S]*?if \(!edge \|\| !edge->attributes\)/,
-    'extended-link sub-TLVs are prevalidated before edge mutation');
+    /if \(!ospf_te_ext_link_valid\(lsa\)\)\s*return -1;[\s\S]*?edge = get_edge\([\s\S]*?if \(!edge \|\| !edge->attributes\)/,
+    'extended-link LSA is prevalidated before edge mutation and missing edges are rejected');
+assert.match(extLinkValid,
+    /while \(remaining\)[\s\S]*?ospf_te_tlv_valid\(tlvh, remaining\)[\s\S]*?ospf_te_sid_valid/,
+    'extended-link sub-TLV bounds and SID lengths are checked before parsing');
 
 function tlvFits(remaining, valueLength) {
     const paddedLength = Math.ceil(valueLength / 4) * 4;
