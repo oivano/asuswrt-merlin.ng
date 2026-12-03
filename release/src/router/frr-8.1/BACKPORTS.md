@@ -91,6 +91,7 @@ Other inspected stable/8.1 changes were not security/stability candidates under 
 
 - Named CVEs: 22 total; 2 newly ported, 14 already fixed, 6 not applicable.
 - Additional upstream fixes ported: 4 without CVE IDs (Tunnel Encapsulation UAF, FQDN capability read, Grace-LSA TLV walk, malformed ORF length). Together with the two CVE-associated ports, six upstream fixes were committed separately.
+- Additional later-history candidate table (15 entries): 4 ported, 6 already fixed, 5 not applicable. Stable-only post-tag candidates separately listed below (9 entries): 4 already present in the vendored snapshot and 5 not applicable to the peer/packet-reachable scope.
 - New local fixes: SRv6 transposition NULL guard and BFDD control socket permissions. The VTY login policy finding remains unimplemented pending approval.
 - Targeted test suite: `node tools/tests/bgp-*.js`, `node tools/tests/ospf-*.js`, and `node tools/tests/frr-*.js` all pass (24 tests including the new BFDD regression). `bgp-extended-message-reset.js` and `ospf-te-tlv-bounds.js` assertions were updated to match existing implementation; no production code was changed to satisfy stale tests.
 - `bgp-missing-aspath.js` was not present in this checkout and could not be run. Tests are source/model checks, not compiled-daemon packet tests.
