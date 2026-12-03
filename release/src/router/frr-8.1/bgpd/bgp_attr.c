@@ -2214,12 +2214,9 @@ int bgp_mp_reach_parse(struct bgp_attr_parser_args *args,
 	}
 
 	if (!nlri_len) {
-		zlog_info("%s: %s sent a zero-length NLRI. Hence, treating as a EOR marker",
+		zlog_info("%s: %s sent a zero-length MP_REACH_NLRI",
 			  __func__, peer->host);
-
-		mp_update->afi = afi;
-		mp_update->safi = safi;
-		return BGP_ATTR_PARSE_EOR;
+		return bgp_attr_malformed(args, BGP_NOTIFY_UPDATE_MAL_ATTR, 0);
 	}
 
 	mp_update->afi = afi;
@@ -3485,10 +3482,6 @@ bgp_attr_parse_ret_t bgp_attr_parse(struct peer *peer, struct attr *attr,
 			bgp_notify_send(peer, BGP_NOTIFY_UPDATE_ERR,
 					BGP_NOTIFY_UPDATE_MAL_ATTR);
 			ret = BGP_ATTR_PARSE_ERROR;
-			goto done;
-		}
-
-		if (ret == BGP_ATTR_PARSE_EOR) {
 			goto done;
 		}
 
