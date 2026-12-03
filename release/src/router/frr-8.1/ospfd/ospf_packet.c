@@ -4042,6 +4042,7 @@ static struct ospf_packet *ospf_ls_upd_packet_new(struct list *update,
 			  &lsa->data->id, ntohs(lsa->data->length),
 			  (long int)size);
 		list_delete_node(update, ln);
+		ospf_lsa_unlock(&lsa);
 		return NULL;
 	}
 
@@ -4069,6 +4070,7 @@ static void ospf_ls_upd_queue_send(struct ospf_interface *oi,
 {
 	struct ospf_packet *op;
 	uint16_t length = OSPF_HEADER_SIZE;
+	unsigned int count;
 
 	if (IS_DEBUG_OSPF_EVENT)
 		zlog_debug("listcount = %d, [%s]dst %pI4", listcount(update),
@@ -4078,7 +4080,17 @@ static void ospf_ls_upd_queue_send(struct ospf_interface *oi,
 	if (listcount(update) == 0)
 		return;
 
-	op = ospf_ls_upd_packet_new(update, oi);
+	do {
+		count = listcount(update);
+		op = ospf_ls_upd_packet_new(update, oi);
+		if (op)
+			break;
+		if (listcount(update) >= count)
+			return;
+	} while (listcount(update));
+
+	if (!op)
+		return;
 
 	/* Prepare OSPF common header. */
 	ospf_make_header(OSPF_MSG_LS_UPD, oi, op->s);
