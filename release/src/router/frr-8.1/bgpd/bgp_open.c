@@ -698,6 +698,14 @@ static int bgp_capability_hostname(struct peer *peer,
 
 	SET_FLAG(peer->cap, PEER_CAP_HOSTNAME_RCV);
 
+	if (stream_get_getp(s) >= end || STREAM_READABLE(s) < 1) {
+		flog_warn(
+			EC_BGP_CAPABILITY_INVALID_DATA,
+			"%s: Received malformed hostname capability from peer %s",
+			__func__, peer->host);
+		return -1;
+	}
+
 	len = stream_getc(s);
 	if (stream_get_getp(s) + len > end) {
 		flog_warn(
