@@ -1062,7 +1062,7 @@ static void ospf_hello(struct ip *iph, struct ospf_header *ospfh,
 	if (ospf_nbr_bidirectional(&oi->ospf->router_id, hello->neighbors,
 				   size - OSPF_HELLO_MIN_SIZE)) {
 		OSPF_NSM_EVENT_SCHEDULE(nbr, NSM_TwoWayReceived);
-		nbr->options |= hello->options;
+		nbr->options |= hello->options & ~OSPF_OPTION_O;
 	} else {
 		/* If the router is DR_OTHER, RESTARTER will not wait
 		 * until it receives the hello from it if it receives
@@ -1169,7 +1169,8 @@ static void ospf_db_desc_proc(struct stream *s, struct ospf_interface *oi,
 		}
 
 		if (IS_OPAQUE_LSA(lsah->type)
-		    && !CHECK_FLAG(nbr->options, OSPF_OPTION_O)) {
+		    && (!CHECK_FLAG(oi->ospf->config, OSPF_OPAQUE_CAPABLE)
+			|| !CHECK_FLAG(nbr->options, OSPF_OPTION_O))) {
 			flog_warn(EC_OSPF_PACKET,
 				  "LSA[Type%d:%pI4]: Opaque capability mismatch?",
 				  lsah->type, &lsah->id);
@@ -1651,6 +1652,17 @@ static void ospf_ls_req(struct ip *iph, struct ospf_header *ospfh,
 			return;
 		}
 
+		if (IS_OPAQUE_LSA(ls_type)
+		    && (!CHECK_FLAG(oi->ospf->config, OSPF_OPAQUE_CAPABLE)
+			|| !CHECK_FLAG(nbr->options, OSPF_OPTION_O))) {
+			flog_warn(EC_OSPF_PACKET,
+				  "LSA[Type%d:%pI4]: Opaque capability mismatch?",
+				  ls_type, &ls_id);
+			OSPF_NSM_EVENT_SCHEDULE(nbr, NSM_BadLSReq);
+			list_delete(&ls_upd);
+			return;
+		}
+
 		/* Search proper LSA in LSDB. */
 		find = ospf_lsa_lookup(oi->ospf, oi->area, ls_type, ls_id,
 				       adv_router);
@@ -1758,7 +1770,8 @@ static struct list *ospf_ls_upd_list_lsa(struct ospf_neighbor *nbr,
 		if (ntohs(lsah->ls_age) > OSPF_LSA_MAXAGE)
 			lsah->ls_age = htons(OSPF_LSA_MAXAGE);
 
-		if (CHECK_FLAG(nbr->options, OSPF_OPTION_O)) {
+		if (CHECK_FLAG(oi->ospf->config, OSPF_OPAQUE_CAPABLE)
+		    && CHECK_FLAG(nbr->options, OSPF_OPTION_O)) {
 #ifdef STRICT_OBIT_USAGE_CHECK
 			if ((IS_OPAQUE_LSA(lsah->type)
 			     && !CHECK_FLAG(lsah->options, OSPF_OPTION_O))
