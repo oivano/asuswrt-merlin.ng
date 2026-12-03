@@ -108,6 +108,8 @@ NTSTATUS spnego_server_step(struct spnego_context *sp_ctx,
 	NTSTATUS status;
 	bool ret;
 
+	ZERO_STRUCT(sp_in);
+
 	len_in = spnego_read_data(mem_ctx, *spnego_in, &sp_in);
 	if (len_in == -1) {
 		DEBUG(1, (__location__ ": invalid SPNEGO blob.\n"));
@@ -159,10 +161,11 @@ NTSTATUS spnego_server_step(struct spnego_context *sp_ctx,
 
 	case SPNEGO_CONV_AUTH_DONE:
 		/* we are already done, can't step further */
-		/* fall thorugh and return error */
+		/* fall through and return error */
 	default:
 		/* wrong case */
-		return NT_STATUS_INVALID_PARAMETER;
+		status = NT_STATUS_INVALID_PARAMETER;
+		goto done;
 	}
 
 	if (NT_STATUS_IS_OK(status) && signature.length != 0) {
@@ -199,8 +202,8 @@ done:
 		sp_ctx->state = SPNEGO_CONV_AUTH_DONE;
 	}
 
-	data_blob_free(&token_in);
 	data_blob_free(&token_out);
+	spnego_free_data(&sp_in);
 	return status;
 }
 
