@@ -295,7 +295,7 @@ static int bgp_nlri_get_labels(struct peer *peer, uint8_t *pnt, uint8_t plen,
 	uint8_t llen = 0;
 	uint8_t label_depth = 0;
 
-	for (; data < lim; data += BGP_LABEL_BYTES) {
+	for (; lim - data >= BGP_LABEL_BYTES; data += BGP_LABEL_BYTES) {
 		memcpy(label, data, BGP_LABEL_BYTES);
 		llen += BGP_LABEL_BYTES;
 
@@ -312,11 +312,16 @@ static int bgp_nlri_get_labels(struct peer *peer, uint8_t *pnt, uint8_t plen,
 		zlog_info("%s rcvd UPDATE with label stack %d deep", peer->host,
 			  label_depth);
 
-	if (!(bgp_is_withdraw_label(label) || label_bos(label)))
+	if (!label_depth)
+		return 0;
+
+	if (!(bgp_is_withdraw_label(label) || label_bos(label))) {
 		flog_warn(
 			EC_BGP_INVALID_LABEL_STACK,
 			"%s rcvd UPDATE with invalid label stack - no bottom of stack",
 			peer->host);
+		return 0;
+	}
 
 	return llen;
 }
@@ -378,10 +383,9 @@ int bgp_nlri_parse_label(struct peer *peer, struct attr *attr,
 
 		/* Fill in the labels */
 		llen = bgp_nlri_get_labels(peer, pnt, psize, &label);
-		p.prefixlen = prefixlen - BSIZE(llen);
 
 		/* There needs to be at least one label */
-		if (prefixlen < 24) {
+		if (!llen || llen > psize || prefixlen < BSIZE(llen)) {
 			flog_err(EC_BGP_UPDATE_RCV,
 				 "%s [Error] Update packet error (wrong label length %d)",
 				 peer->host, prefixlen);
@@ -389,6 +393,8 @@ int bgp_nlri_parse_label(struct peer *peer, struct attr *attr,
 					BGP_NOTIFY_UPDATE_INVAL_NETWORK);
 			return BGP_NLRI_PARSE_ERROR_LABEL_LENGTH;
 		}
+
+		p.prefixlen = prefixlen - BSIZE(llen);
 
 		if ((afi == AFI_IP && p.prefixlen > IPV4_MAX_BITLEN)
 		    || (afi == AFI_IP6 && p.prefixlen > IPV6_MAX_BITLEN))
