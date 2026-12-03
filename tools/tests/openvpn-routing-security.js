@@ -45,6 +45,28 @@ assert.match(clientUp, /_ovpn_valid_route_metric\(metric_env\)/);
 assert.match(clientUp, /_eval\(argv, NULL, 0, NULL\)/);
 assert.match(clientUp, /sprintf\(buffer, "route_network_%d", i\)/);
 assert.match(clientUp, /argc = 0;[\s\S]*?argv\[argc\+\+\] = "\/usr\/sbin\/ip"/);
+assert.match(clientUp, /local_count = _ovpn_protect_local_routes\(table, local_nets, local_masks\);\s*\/\/ Apply pushed routes/);
+assert.match(clientUp, /_ovpn_route_is_local\(network_address, netmask_address,[\s\S]*?continue;[\s\S]*?argv\[argc\+\+\] = network_cidr;/);
+
+const protectLocal = section('static int _ovpn_protect_local_routes(', '\n\nstatic int _ovpn_route_is_local(');
+assert.match(protectLocal, /is_wan_connect\(unit\)[\s\S]*?eval\("\/usr\/sbin\/ip", "route", "add", gateway, "dev", wan_ifname, "table", \(char \*\)table\)/);
+assert.match(protectLocal, /!strcmp\(args\[i\], "proto"\) && !strcmp\(args\[i \+ 1\], "kernel"\)/);
+assert.match(protectLocal, /!kernel \|\| _ovpn_route_has_wan_dev\(args, argc\)/);
+const isLocal = section('static int _ovpn_route_is_local(', '\n}\n');
+assert.match(isLocal, /\(mask\.s_addr & masks\[i\]\) == masks\[i\] && \(net\.s_addr & masks\[i\]\) == nets\[i\]/);
+
+const toInt = (ip) => ip.split('.').reduce((a, o) => ((a << 8) | Number(o)) >>> 0, 0);
+const lenMask = (len) => (len ? (0xffffffff << (32 - len)) >>> 0 : 0);
+const localPrefixes = [['192.168.1.0', 24], ['192.168.101.0', 24], ['203.0.113.0', 24]]
+    .map(([ip, len]) => [(toInt(ip) & lenMask(len)) >>> 0, lenMask(len)]);
+const pushedIsLocal = (net, mask) => localPrefixes.some(([n, m]) =>
+    ((toInt(mask) & m) >>> 0) === m && ((toInt(net) & m) >>> 0) === n);
+assert.equal(pushedIsLocal('192.168.1.0', '255.255.255.128'), true);
+assert.equal(pushedIsLocal('192.168.1.128', '255.255.255.128'), true);
+assert.equal(pushedIsLocal('192.168.101.7', '255.255.255.255'), true);
+assert.equal(pushedIsLocal('192.168.0.0', '255.255.0.0'), false);
+assert.equal(pushedIsLocal('10.20.0.0', '255.255.0.0'), false);
+assert.equal(pushedIsLocal('0.0.0.0', '128.0.0.0'), false);
 assert.match(defaults, /\{ "dr_enable_x", "0", CKN_STR1, CKN_TYPE_DEFAULT/);
 
 const dhcpRouteRequestStart = udhcpc.indexOf('/* 0: disable, 1: MS routes, 2: RFC routes, 3: Both */');

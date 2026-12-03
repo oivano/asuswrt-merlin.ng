@@ -131,6 +131,81 @@ static void _ovpn_apply_route_listing(FILE *fp, int unit, const char *action,
 	}
 }
 
+#define OVPN_LOCAL_PREFIX_MAX 64
+
+static int _ovpn_protect_local_routes(const char *table, in_addr_t *nets, in_addr_t *masks)
+{
+	FILE *fp;
+	char line[512], gateway[INET_ADDRSTRLEN], *args[64], *saveptr, *token, *slash, *end;
+	char *wan_ifname;
+	int argc, i, kernel, unit, count = 0;
+	long len;
+	struct in_addr addr;
+
+	for (unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; unit++) {
+		snprintf(line, sizeof(line), "wan%d_gateway", unit);
+		wan_ifname = get_wan_ifname(unit);
+		if (is_wan_connect(unit) && wan_ifname && *wan_ifname &&
+		    _ovpn_env_ipv4(nvram_get(line), gateway, sizeof(gateway)) &&
+		    strcmp(gateway, "0.0.0.0"))
+			eval("/usr/sbin/ip", "route", "add", gateway, "dev", wan_ifname, "table", (char *)table);
+	}
+
+	fp = popen("/usr/sbin/ip route show table main", "r");
+	if (!fp)
+		return 0;
+	while (fgets(line, sizeof(line), fp) != NULL && count < OVPN_LOCAL_PREFIX_MAX) {
+		if (!strchr(line, '\n') && !feof(fp)) {
+			int ch;
+			while ((ch = fgetc(fp)) != '\n' && ch != EOF)
+				;
+			continue;
+		}
+		argc = 0;
+		token = strtok_r(line, " \t\r\n", &saveptr);
+		while (token && argc < (int)(sizeof(args) / sizeof(args[0]))) {
+			args[argc++] = token;
+			token = strtok_r(NULL, " \t\r\n", &saveptr);
+		}
+		kernel = 0;
+		for (i = 1; i + 1 < argc; i++) {
+			if (!strcmp(args[i], "proto") && !strcmp(args[i + 1], "kernel"))
+				kernel = 1;
+		}
+		if (!kernel || _ovpn_route_has_wan_dev(args, argc))
+			continue;
+		len = 32;
+		if ((slash = strchr(args[0], '/')) != NULL) {
+			*slash++ = '\0';
+			len = strtol(slash, &end, 10);
+			if (end == slash || *end || len < 0 || len > 32)
+				continue;
+		}
+		if (inet_pton(AF_INET, args[0], &addr) != 1)
+			continue;
+		masks[count] = len ? htonl(0xffffffffU << (32 - len)) : 0;
+		nets[count] = addr.s_addr & masks[count];
+		count++;
+	}
+	pclose(fp);
+	return count;
+}
+
+static int _ovpn_route_is_local(const char *network, const char *netmask,
+		const in_addr_t *nets, const in_addr_t *masks, int count)
+{
+	struct in_addr net, mask;
+	int i;
+
+	if (inet_pton(AF_INET, network, &net) != 1 || inet_pton(AF_INET, netmask, &mask) != 1)
+		return 1;
+	for (i = 0; i < count; i++) {
+		if ((mask.s_addr & masks[i]) == masks[i] && (net.s_addr & masks[i]) == nets[i])
+			return 1;
+	}
+	return 0;
+}
+
 
 int ovpn_skip_dnsmasq() {
 	int unit;
@@ -395,7 +470,8 @@ void ovpn_client_up_handler(int unit)
 	char dirname[64];
 	char prefix[32];
 	FILE *fp_resolv = NULL, *fp_conf = NULL, *fp_qos = NULL, *fp_route = NULL;;
-	int i, j, argc, verb, rgw, lock;
+	int i, j, argc, verb, rgw, lock, local_count;
+	in_addr_t local_nets[OVPN_LOCAL_PREFIX_MAX], local_masks[OVPN_LOCAL_PREFIX_MAX];
 	char *option, *option2;
 	char *network_env, *netmask_env, *gateway_env, *metric_env, *remotegw_env, *dev_env;
 	char *remote_env, *localgw;
@@ -435,6 +511,8 @@ void ovpn_client_up_handler(int unit)
 			pclose(fp_route);
 		}
 
+		local_count = _ovpn_protect_local_routes(table, local_nets, local_masks);
+
 		// Apply pushed routes
 		i = 0;
 		while (1) {
@@ -457,6 +535,12 @@ void ovpn_client_up_handler(int unit)
 			    (!metric_env || _ovpn_valid_route_metric(metric_env)) &&
 			    snprintf(network_cidr, sizeof(network_cidr), "%s/%s", network_address,
 			             netmask_address) < (int)sizeof(network_cidr)) {
+				if (_ovpn_route_is_local(network_address, netmask_address,
+				                         local_nets, local_masks, local_count)) {
+					logmessage("openvpn-routing", "Rejecting pushed route %s for client %d: overlaps a local subnet",
+					           network_cidr, unit);
+					continue;
+				}
 				argc = 0;
 				argv[argc++] = "/usr/sbin/ip";
 				argv[argc++] = "route";
