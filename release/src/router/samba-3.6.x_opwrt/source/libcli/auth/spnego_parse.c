@@ -46,14 +46,18 @@ static bool read_negTokenInit(struct asn1_data *asn1, TALLOC_CTX *mem_ctx,
 			asn1_start_tag(asn1, ASN1_CONTEXT(0));
 			asn1_start_tag(asn1, ASN1_SEQUENCE(0));
 
-			token->mechTypes = talloc(NULL, const char *);
+			token->mechTypes = talloc_array(mem_ctx, const char *, 2);
 			for (i = 0; !asn1->has_error &&
 				     0 < asn1_tag_remaining(asn1); i++) {
 				char *oid;
-				token->mechTypes = talloc_realloc(NULL,
+				if (i >= ASN1_MAX_OIDS - 1) {
+					asn1->has_error = true;
+					break;
+				}
+				token->mechTypes = talloc_realloc(mem_ctx,
 								  token->mechTypes,
 								  const char *, i+2);
-				asn1_read_OID(asn1, token->mechTypes, &oid);
+				asn1_read_OID(asn1, mem_ctx, &oid);
 				token->mechTypes[i] = oid;
 			}
 			token->mechTypes[i] = NULL;
@@ -355,6 +359,10 @@ bool spnego_free_data(struct spnego_data *spnego)
 	switch(spnego->type) {
 	case SPNEGO_NEG_TOKEN_INIT:
 		if (spnego->negTokenInit.mechTypes) {
+			int i;
+			for (i = 0; spnego->negTokenInit.mechTypes[i]; i++) {
+				talloc_free(discard_const(spnego->negTokenInit.mechTypes[i]));
+			}
 			talloc_free(spnego->negTokenInit.mechTypes);
 		}
 		data_blob_free(&spnego->negTokenInit.reqFlags);
