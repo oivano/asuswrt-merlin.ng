@@ -42,13 +42,13 @@ assert.doesNotMatch(bgpd.slice(configTransferStart, configTransferEnd),
 
 assert.match(open, /peer->max_packet_size\s*=\s*\(CHECK_FLAG\(peer->cap, PEER_CAP_EXTENDED_MESSAGE_RCV\)[\s\S]*?\? BGP_EXTENDED_MESSAGE_MAX_PACKET_SIZE\s*: BGP_STANDARD_MESSAGE_MAX_PACKET_SIZE;/,
     'only this OPEN exchange can negotiate the extended limit');
-assert.match(io, /if \(\(size < BGP_HEADER_SIZE\) \|\| \(size > peer->max_packet_size\)[\s\S]*?bgp_notify_send_with_data\(peer, BGP_NOTIFY_HEADER_ERR,[\s\S]*?BGP_NOTIFY_HEADER_BAD_MESLEN/,
+assert.match(io, /if \(\(size < BGP_HEADER_SIZE\) \|\| \(size > peer->max_packet_size\)[\s\S]*?bgp_notify_io_invalid\(peer, BGP_NOTIFY_HEADER_ERR,[\s\S]*?BGP_NOTIFY_HEADER_BAD_MESLEN/,
     'oversized message is rejected with a header-length notification');
 
-const notifyStart = packet.indexOf('void bgp_notify_send_with_data(');
+const notifyStart = packet.indexOf('static void bgp_notify_send_internal(');
 const notifyEnd = packet.indexOf('\n}', notifyStart);
 assert(notifyStart >= 0 && notifyEnd > notifyStart,
-    'bgp_notify_send_with_data function is present');
+    'bgp_notify_send_internal function is present');
 const notify = packet.slice(notifyStart, notifyEnd);
 assert.match(notify, /if \(packetsize <= sizeof\(peer->last_reset_cause\)\)\s*\{[\s\S]*?memcpy\(peer->last_reset_cause, peer->curr->data,\s*packetsize\);[\s\S]*?peer->last_reset_cause_size = packetsize;/,
     'debug packet copy is bounded by the destination buffer');
