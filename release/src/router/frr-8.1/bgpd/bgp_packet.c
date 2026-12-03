@@ -2097,9 +2097,13 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 			orf_type = stream_getc(s);
 			orf_len = stream_getw(s);
 
-			/* orf_len in bounds? */
-			if ((stream_pnt(s) + orf_len) > end)
-				break; /* XXX: Notify instead?? */
+			if ((stream_pnt(s) + orf_len) > end) {
+				zlog_info("%s ORF length is too long for the message",
+					  peer->host);
+				bgp_notify_send(peer, BGP_NOTIFY_CEASE,
+						BGP_NOTIFY_SUBCODE_UNSPECIFIC);
+				return BGP_Stop;
+			}
 			if (CHECK_FLAG(peer->af_cap[afi][safi],
 				       PEER_CAP_ORF_PREFIX_RM_ADV)
 			    && ((orf_type == ORF_TYPE_PREFIX
