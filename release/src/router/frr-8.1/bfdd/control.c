@@ -120,8 +120,9 @@ int control_init(const char *path)
 		return -1;
 	}
 
-	umval = umask(0);
+	umval = umask(0117);
 	if (bind(sd, (struct sockaddr *)&sun_, sizeof(sun_)) == -1) {
+		umask(umval);
 		zlog_err("%s: bind: %s", __func__, strerror(errno));
 		close(sd);
 		return -1;
