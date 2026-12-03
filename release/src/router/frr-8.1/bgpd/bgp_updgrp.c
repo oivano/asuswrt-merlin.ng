@@ -92,20 +92,6 @@ static void sync_init(struct update_subgroup *subgrp,
 	subgrp->hash =
 		hash_create(baa_hash_key, baa_hash_cmp, "BGP SubGroup Hash");
 
-	/* We use a larger buffer for subgrp->work in the event that:
-	 * - We RX a BGP_UPDATE where the attributes alone are just
-	 *   under 4096 or 65535 (if Extended Message capability negotiated).
-	 * - The user configures an outbound route-map that does many as-path
-	 *   prepends or adds many communities.  At most they can have
-	 * CMD_ARGC_MAX
-	 *   args in a route-map so there is a finite limit on how large they
-	 * can
-	 *   make the attributes.
-	 *
-	 * Having a buffer with BGP_MAX_PACKET_SIZE_OVERFLOW allows us to avoid
-	 * bounds
-	 * checking for every single attribute as we construct an UPDATE.
-	 */
 	subgrp->work = stream_new(peer->max_packet_size
 				  + BGP_MAX_PACKET_SIZE_OVERFLOW);
 	subgrp->scratch = stream_new(peer->max_packet_size);

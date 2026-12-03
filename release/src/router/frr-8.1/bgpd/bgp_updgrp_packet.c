@@ -62,6 +62,19 @@
  * PRIVATE FUNCTIONS
  ********************/
 
+static void subgroup_attr_oversize_log(struct update_subgroup *subgrp)
+{
+	time_t now = bgp_clock();
+
+	if (!subgrp->attr_oversize_log || now < subgrp->attr_oversize_log
+	    || now - subgrp->attr_oversize_log >= 60) {
+		flog_err(EC_BGP_UPDGRP_ATTR_LEN,
+			 "u%" PRIu64 ":s%" PRIu64 " attributes too long, cannot send UPDATE",
+			 subgrp->update_group->id, subgrp->id);
+		subgrp->attr_oversize_log = now ? now : 1;
+	}
+}
+
 /********************
  * PUBLIC FUNCTIONS
  ********************/
@@ -724,11 +737,16 @@ struct bpacket *subgroup_update_packet(struct update_subgroup *subgrp)
 			goto next;
 		}
 
-		space_remaining = STREAM_CONCAT_REMAIN(s, snlri, STREAM_SIZE(s))
-				  - BGP_MAX_PACKET_SIZE_OVERFLOW;
+		space_remaining = (int)peer->max_packet_size
+				  - (int)stream_get_endp(s)
+				  - (int)stream_get_endp(snlri);
 		space_needed =
 			BGP_NLRI_LENGTH + addpath_overhead
 			+ bgp_packet_mpattr_prefix_size(afi, safi, dest_p);
+		if (stream_empty(snlri)
+		    && !((afi == AFI_IP && safi == SAFI_UNICAST)
+			 && !peer_cap_enhe(peer, afi, safi)))
+			space_needed += 64;
 
 		/* When remaining space can't include NLRI and it's length.  */
 		if (space_remaining < space_needed)
@@ -769,27 +787,38 @@ struct bpacket *subgroup_update_packet(struct update_subgroup *subgrp)
 				NULL, peer, s, adv->baa->attr, &vecarr, NULL,
 				afi, safi, from, NULL, NULL, 0, 0, 0);
 
-			space_remaining =
-				STREAM_CONCAT_REMAIN(s, snlri, STREAM_SIZE(s))
-				- BGP_MAX_PACKET_SIZE_OVERFLOW;
+			space_remaining = (int)peer->max_packet_size
+					  - (int)stream_get_endp(s)
+					  - (int)stream_get_endp(snlri);
 			space_needed = BGP_NLRI_LENGTH + addpath_overhead
 				       + bgp_packet_mpattr_prefix_size(
 					       afi, safi, dest_p);
+			if (!((afi == AFI_IP && safi == SAFI_UNICAST)
+			      && !peer_cap_enhe(peer, afi, safi)))
+				space_needed += 64;
 
 			/* If the attributes alone do not leave any room for
 			 * NLRI then
 			 * return */
-			if (space_remaining < space_needed) {
-				flog_err(
-					EC_BGP_UPDGRP_ATTR_LEN,
-					"u%" PRIu64 ":s%" PRIu64" attributes too long, cannot send UPDATE",
-					subgrp->update_group->id, subgrp->id);
+			if (total_attr_len == BGP_PACKET_ATTR_ERROR
+			    || space_remaining < space_needed) {
+				subgroup_attr_oversize_log(subgrp);
+				while (adv) {
+					struct bgp_advertise *next = adv->baa->adv;
 
-				/* Flush the FIFO update queue */
-				while (adv)
-					adv = bgp_advertise_clean_subgroup(
-						subgrp, adj);
-				return NULL;
+					if (next == adv)
+						next = adv->next;
+					bgp_adj_out_unset_subgroup(adv->dest, subgrp, 1,
+								  adv->adj->addpath_tx_id);
+					adv = next;
+				}
+				if (bgp_adv_fifo_count(&subgrp->sync->withdraw))
+					return subgroup_withdraw_packet(subgrp);
+				stream_reset(s);
+				stream_reset(snlri);
+				bpacket_attr_vec_arr_reset(&vecarr);
+				adv = bgp_adv_fifo_first(&subgrp->sync->update);
+				continue;
 			}
 
 			if (BGP_DEBUG(update, UPDATE_OUT)
@@ -1128,7 +1157,7 @@ void subgroup_default_update_packet(struct update_subgroup *subgrp,
 			   tx_id_buf, attrstr);
 	}
 
-	s = stream_new(peer->max_packet_size);
+	s = stream_new(peer->max_packet_size + BGP_MAX_PACKET_SIZE_OVERFLOW);
 
 	/* Make BGP update packet. */
 	bgp_packet_set_marker(s, BGP_MSG_UPDATE);
@@ -1142,6 +1171,15 @@ void subgroup_default_update_packet(struct update_subgroup *subgrp,
 	total_attr_len = bgp_packet_attribute(
 		NULL, peer, s, attr, &vecarr, &p, afi, safi, from, NULL, NULL,
 		0, addpath_encode, BGP_ADDPATH_TX_ID_FOR_DEFAULT_ORIGINATE);
+	if (total_attr_len == BGP_PACKET_ATTR_ERROR
+	    || stream_get_endp(s) + 1 + (addpath_encode ? BGP_ADDPATH_ID_LEN : 0)
+		       > peer->max_packet_size) {
+		subgroup_attr_oversize_log(subgrp);
+		stream_free(s);
+		subgroup_default_withdraw_packet(subgrp);
+		UNSET_FLAG(subgrp->sflags, SUBGRP_STATUS_DEFAULT_ORIGINATE);
+		return;
+	}
 
 	/* Set Total Path Attribute Length. */
 	stream_putw_at(s, pos, total_attr_len);

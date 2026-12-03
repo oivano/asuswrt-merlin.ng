@@ -838,7 +838,10 @@ static struct stream *bmp_update(const struct prefix *p, struct prefix_rd *prd,
 	total_attr_len = bgp_packet_attribute(NULL, peer, s, attr,
 			&vecarr, NULL, afi, safi, peer, NULL, NULL, 0, 0, 0);
 
-	/* space check? */
+	if (total_attr_len == BGP_PACKET_ATTR_ERROR || STREAM_WRITEABLE(s) < 512) {
+		stream_free(s);
+		return NULL;
+	}
 
 	/* peer_cap_enhe & add-path removed */
 	if (afi == AFI_IP && safi == SAFI_UNICAST)
@@ -917,6 +920,8 @@ static void bmp_monitor(struct bmp *bmp, struct peer *peer, uint8_t flags,
 		msg = bmp_update(p, prd, peer, attr, afi, safi);
 	else
 		msg = bmp_withdraw(p, prd, afi, safi);
+	if (!msg)
+		return;
 
 	hdr = stream_new(BGP_MAX_PACKET_SIZE);
 	bmp_common_hdr(hdr, BMP_VERSION_3, BMP_TYPE_ROUTE_MONITORING);

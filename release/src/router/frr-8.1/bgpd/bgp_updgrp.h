@@ -203,6 +203,7 @@ struct update_subgroup {
 
 	/* send prefix count */
 	uint32_t scount;
+	time_t attr_oversize_log;
 
 	/* announcement attribute hash */
 	struct hash *hash;
