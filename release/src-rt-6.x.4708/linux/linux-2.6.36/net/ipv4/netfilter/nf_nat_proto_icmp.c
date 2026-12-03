@@ -8,6 +8,7 @@
 
 #include <linux/types.h>
 #include <linux/init.h>
+#include <linux/random.h>
 #include <linux/ip.h>
 #include <linux/icmp.h>
 
@@ -35,20 +36,29 @@ icmp_unique_tuple(struct nf_conntrack_tuple *tuple,
 {
 	static u_int16_t id;
 	unsigned int range_size;
-	unsigned int i;
+	unsigned int i, attempts;
 
 	range_size = ntohs(range->max.icmp.id) - ntohs(range->min.icmp.id) + 1;
 	/* If no range specified... */
 	if (!(range->flags & IP_NAT_RANGE_PROTO_SPECIFIED))
 		range_size = 0xFFFF;
 
-	for (i = 0; ; ++id) {
+	attempts = range_size;
+	if (attempts > 128)
+		attempts = 128;
+another_round:
+	for (i = 0; i < attempts; i++, id++) {
 		tuple->src.u.icmp.id = htons(ntohs(range->min.icmp.id) +
 					     (id % range_size));
-		if (++i == range_size || !nf_nat_used_tuple(tuple, ct))
+		if (!nf_nat_used_tuple(tuple, ct))
 			return;
 	}
-	return;
+
+	if (attempts >= range_size || attempts < 16)
+		return;
+	attempts /= 2;
+	id = random32();
+	goto another_round;
 }
 
 static bool

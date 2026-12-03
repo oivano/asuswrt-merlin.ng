@@ -25,6 +25,7 @@
 
 #include <linux/module.h>
 #include <linux/skbuff.h>
+#include <linux/random.h>
 #include <linux/ip.h>
 
 #include <net/netfilter/nf_nat.h>
@@ -45,7 +46,7 @@ gre_unique_tuple(struct nf_conntrack_tuple *tuple,
 {
 	static u_int16_t key;
 	__be16 *keyptr;
-	unsigned int min, i, range_size;
+	unsigned int min, i, range_size, attempts;
 
 	/* If there is no master conntrack we are not PPTP,
 	   do not change tuples */
@@ -68,10 +69,20 @@ gre_unique_tuple(struct nf_conntrack_tuple *tuple,
 
 	pr_debug("min = %u, range_size = %u\n", min, range_size);
 
-	for (i = 0; ; ++key) {
+	attempts = range_size;
+	if (attempts > 128)
+		attempts = 128;
+another_round:
+	for (i = 0; i < attempts; i++, key++) {
 		*keyptr = htons(min + key % range_size);
-		if (++i == range_size || !nf_nat_used_tuple(tuple, ct))
+		if (!nf_nat_used_tuple(tuple, ct))
 			return;
+	}
+
+	if (attempts < range_size && attempts >= 16) {
+		attempts /= 2;
+		key = random32();
+		goto another_round;
 	}
 
 	pr_debug("%p: no NAT mapping\n", ct);

@@ -40,7 +40,7 @@ void nf_nat_proto_unique_tuple(struct nf_conntrack_tuple *tuple,
 			       const struct nf_conn *ct,
 			       u_int16_t *rover)
 {
-	unsigned int range_size, min, i;
+	unsigned int range_size, min, i, attempts;
 	__be16 *portptr;
 	u_int16_t off;
 
@@ -81,15 +81,29 @@ void nf_nat_proto_unique_tuple(struct nf_conntrack_tuple *tuple,
 	else
 		off = *rover;
 
-	for (i = 0; ; ++off) {
+	attempts = range_size;
+	if (attempts > 128)
+		attempts = 128;
+
+	/* We are in softirq; searching the entire range risks soft lockup
+	 * when all tuples are already used.  If no free port is found from
+	 * the first offset, restart at a random one with a smaller window.
+	 */
+another_round:
+	for (i = 0; i < attempts; i++, off++) {
 		*portptr = htons(min + off % range_size);
-		if (++i != range_size && nf_nat_used_tuple(tuple, ct))
-			continue;
-		if (!(range->flags & IP_NAT_RANGE_PROTO_RANDOM))
-			*rover = off;
-		return;
+		if (!nf_nat_used_tuple(tuple, ct))
+			goto found;
 	}
-	return;
+
+	if (attempts >= range_size || attempts < 16)
+		return;
+	attempts /= 2;
+	off = random32();
+	goto another_round;
+found:
+	if (!(range->flags & IP_NAT_RANGE_PROTO_RANDOM))
+		*rover = off;
 }
 EXPORT_SYMBOL_GPL(nf_nat_proto_unique_tuple);
 
