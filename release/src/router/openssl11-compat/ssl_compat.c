@@ -160,6 +160,7 @@ static void *ssl_handle(void)
 	void *crypto_handle;
 
 	loaded = __sync_val_compare_and_swap(&ssl_handle_cache, NULL, NULL);
+	__sync_synchronize(); /* GCC 4.5 ARM CAS mismatch path may skip the barrier. */
 	if (loaded != NULL)
 		return loaded;
 
@@ -180,6 +181,7 @@ static void *ssl_handle(void)
 	crypto_handle = NULL;
 
 	previous = __sync_val_compare_and_swap(&ssl_handle_cache, NULL, loaded);
+	__sync_synchronize(); /* GCC 4.5 ARM CAS mismatch path may skip the barrier. */
 	if (previous != NULL) {
 		dlclose(loaded);
 		loaded = previous;
@@ -194,6 +196,7 @@ static void *ssl_sym(void **slot, const char *name)
 	const char *err;
 
 	sym = __sync_val_compare_and_swap(slot, NULL, NULL);
+	__sync_synchronize(); /* GCC 4.5 ARM CAS mismatch path may skip the barrier. */
 	if (sym != NULL)
 		return sym;
 
@@ -205,6 +208,7 @@ static void *ssl_sym(void **slot, const char *name)
 
 	{
 		void *previous = __sync_val_compare_and_swap(slot, NULL, sym);
+		__sync_synchronize(); /* GCC 4.5 ARM CAS mismatch path may skip the barrier. */
 		if (previous != NULL)
 			sym = previous;
 	}
