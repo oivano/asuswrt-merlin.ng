@@ -4073,7 +4073,8 @@ int bgp_update(struct peer *peer, const struct prefix *p, uint32_t addpath_id,
 				 * The part of SRv6 SID may be encoded as MPLS
 				 * Label for the efficient packing.
 				 */
-				if (attr->srv6_l3vpn->transposition_len != 0)
+				if (attr->srv6_l3vpn->transposition_len != 0
+				    && label != NULL)
 					transpose_sid(
 						&extra->sid[0].sid,
 						decode_label(label),
