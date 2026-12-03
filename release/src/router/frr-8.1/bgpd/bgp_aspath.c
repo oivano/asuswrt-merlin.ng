@@ -921,20 +921,17 @@ size_t aspath_put(struct stream *s, struct aspath *as, int use32bit)
 	if (!seg || seg->length == 0)
 		return 0;
 
-	/*
-	 * Hey, what do we do when we have > STREAM_WRITABLE(s) here?
-	 * At the moment, we would write out a partial aspath, and our
-	 * peer
-	 * will complain and drop the session :-/
-	 *
-	 * The general assumption here is that many things tested will
-	 * never happen.  And, in real live, up to now, they have not.
-	 */
-	while (seg && (ASSEGMENT_LEN(seg, use32bit) <= STREAM_WRITEABLE(s))) {
+	while (seg) {
 		struct assegment *next = seg->next;
 		int written = 0;
 		int asns_packed = 0;
 		size_t lenp;
+		size_t headers = seg->length ?
+			(seg->length - 1) / AS_SEGMENT_MAX + 1 : 1;
+
+		if (ASSEGMENT_DATA_SIZE(seg->length, use32bit)
+			    + headers * AS_HEADER_SIZE > STREAM_WRITEABLE(s))
+			break;
 
 		/* Overlength segments have to be split up */
 		while ((seg->length - written) > AS_SEGMENT_MAX) {
@@ -956,7 +953,11 @@ size_t aspath_put(struct stream *s, struct aspath *as, int use32bit)
 		 * Case of a segment which was overlength and split up
 		 * will be missed here, but that doesn't matter.
 		 */
-		while (next && ASSEGMENTS_PACKABLE(seg, next)) {
+		while (next && ASSEGMENTS_PACKABLE(seg, next)
+		       && seg->length - written + asns_packed + next->length
+				  <= AS_SEGMENT_MAX
+		       && ASSEGMENT_DATA_SIZE(next->length, use32bit)
+				  <= STREAM_WRITEABLE(s)) {
 			/* NB: We should never normally get here given
 			 * we
 			 * normalise aspath data when parse them.
@@ -976,7 +977,8 @@ size_t aspath_put(struct stream *s, struct aspath *as, int use32bit)
 
 			/* update the length of the segment header */
 			stream_putc_at(s, lenp,
-				       seg->length - written + next->length);
+				       seg->length - written + asns_packed
+					       + next->length);
 			asns_packed += next->length;
 
 			next = next->next;

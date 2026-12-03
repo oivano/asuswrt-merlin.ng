@@ -3861,7 +3861,9 @@ size_t bgp_packet_mpattr_prefix_size(afi_t afi, safi_t safi,
 				     const struct prefix *p)
 {
 	int size = PSIZE(p->prefixlen);
-	if (safi == SAFI_MPLS_VPN)
+	if (safi == SAFI_FLOWSPEC)
+		size = p->u.prefix_flowspec.prefixlen;
+	else if (safi == SAFI_MPLS_VPN)
 		size += 88;
 	else if (safi == SAFI_LABELED_UNICAST)
 		size += BGP_LABEL_BYTES;
@@ -3991,6 +3993,94 @@ static bool bgp_append_local_as(struct peer *peer, afi_t afi, safi_t safi)
 	return false;
 }
 
+static bool bgp_attr_reserve(size_t *remaining, size_t count, size_t width)
+{
+	if (count > *remaining / width)
+		return false;
+	*remaining -= count * width;
+	return true;
+}
+
+static bool bgp_packet_attribute_fits(struct stream *s, struct bgp *bgp,
+				      struct peer *peer,
+				      struct attr *attr, struct peer *from,
+				      afi_t afi, safi_t safi)
+{
+	struct assegment *seg;
+	struct bgp_attr_encap_subtlv *subtlv;
+	struct cluster_list *cluster = bgp_attr_get_cluster(attr);
+	struct transit *transit = bgp_attr_get_transit(attr);
+	size_t remaining = STREAM_WRITEABLE(s);
+	bool use32bit = CHECK_FLAG(peer->cap, PEER_CAP_AS4_RCV)
+			&& CHECK_FLAG(peer->cap, PEER_CAP_AS4_ADV);
+	bool may_send_as4 = !use32bit
+		&& (aspath_has_as4(attr->aspath) || peer->local_as > BGP_AS_MAX
+		    || peer->change_local_as > BGP_AS_MAX
+		    || bgp->confed_id > BGP_AS_MAX);
+
+	if (!bgp_attr_reserve(&remaining, 512, 1))
+		return false;
+	for (seg = attr->aspath->segments; seg; seg = seg->next) {
+		size_t headers = seg->length ? (seg->length - 1) / 255 + 1 : 1;
+
+		if (!bgp_attr_reserve(&remaining, seg->length,
+				      use32bit ? 4 : (may_send_as4 ? 6 : 2))
+		    || !bgp_attr_reserve(&remaining, headers,
+					 may_send_as4 ? 4 : 2))
+			return false;
+	}
+	if (CHECK_FLAG(peer->af_flags[afi][safi], PEER_FLAG_SEND_COMMUNITY)
+	    && (attr->flag & ATTR_FLAG_BIT(BGP_ATTR_COMMUNITIES))
+	    && (attr->community->size < 0 || attr->community->size > UINT16_MAX / 4
+		|| !bgp_attr_reserve(&remaining, attr->community->size, 4)))
+		return false;
+	if (CHECK_FLAG(peer->af_flags[afi][safi], PEER_FLAG_SEND_LARGE_COMMUNITY)
+	    && (attr->flag & ATTR_FLAG_BIT(BGP_ATTR_LARGE_COMMUNITIES))
+	    && (attr->lcommunity->size < 0
+		|| attr->lcommunity->size > UINT16_MAX / LCOMMUNITY_SIZE
+		|| !bgp_attr_reserve(&remaining, attr->lcommunity->size,
+				     LCOMMUNITY_SIZE)))
+		return false;
+	if (CHECK_FLAG(peer->af_flags[afi][safi], PEER_FLAG_SEND_EXT_COMMUNITY)
+	    && (attr->flag & ATTR_FLAG_BIT(BGP_ATTR_EXT_COMMUNITIES))) {
+		uint32_t count = 0, index;
+
+		for (index = 0; index < attr->ecommunity->size; index++)
+			if (peer->sort == BGP_PEER_IBGP
+			    || peer->sort == BGP_PEER_CONFED
+			    || !CHECK_FLAG(attr->ecommunity->val[index * 8],
+					   ECOMMUNITY_FLAG_NON_TRANSITIVE))
+				count++;
+		if (count > UINT16_MAX / 8
+		    || !bgp_attr_reserve(&remaining, count, 8))
+			return false;
+	}
+	if (peer->sort == BGP_PEER_IBGP && from
+	    && from->sort == BGP_PEER_IBGP && cluster
+	    && (cluster->length < 0
+		|| cluster->length > UINT16_MAX - 4
+		|| !bgp_attr_reserve(&remaining, cluster->length, 1)))
+		return false;
+	if (transit && (transit->length < 0
+			|| !bgp_attr_reserve(&remaining, transit->length, 1)))
+		return false;
+	if (((afi == AFI_IP || afi == AFI_IP6)
+	     && (safi == SAFI_ENCAP || safi == SAFI_MPLS_VPN))
+	    || (afi == AFI_L2VPN && safi == SAFI_EVPN)) {
+		for (subtlv = attr->encap_subtlvs; subtlv;
+		     subtlv = subtlv->next)
+			if (!bgp_attr_reserve(&remaining, subtlv->length + 4, 1))
+				return false;
+#ifdef ENABLE_BGP_VNC_ATTR
+		for (subtlv = bgp_attr_get_vnc_subtlvs(attr); subtlv;
+		     subtlv = subtlv->next)
+			if (!bgp_attr_reserve(&remaining, subtlv->length + 4, 1))
+				return false;
+#endif
+	}
+	return true;
+}
+
 /* Make attribute packet. */
 bgp_size_t bgp_packet_attribute(struct bgp *bgp, struct peer *peer,
 				struct stream *s, struct attr *attr,
@@ -4010,6 +4100,8 @@ bgp_size_t bgp_packet_attribute(struct bgp *bgp, struct peer *peer,
 
 	if (!bgp)
 		bgp = peer->bgp;
+	if (!bgp_packet_attribute_fits(s, bgp, peer, attr, from, afi, safi))
+		return BGP_PACKET_ATTR_ERROR;
 
 	/* Remember current pointer. */
 	cp = stream_get_endp(s);
@@ -4250,11 +4342,16 @@ bgp_size_t bgp_packet_attribute(struct bgp *bgp, struct peer *peer,
 			stream_put_in_addr(s, &from->remote_id);
 
 		/* Cluster list. */
-		stream_putc(s, BGP_ATTR_FLAG_OPTIONAL);
+		stream_putc(s, BGP_ATTR_FLAG_OPTIONAL
+				       | ((cluster && cluster->length + 4 > 255)
+						  ? BGP_ATTR_FLAG_EXTLEN : 0));
 		stream_putc(s, BGP_ATTR_CLUSTER_LIST);
 
 		if (cluster) {
-			stream_putc(s, cluster->length + 4);
+			if (cluster->length + 4 > 255)
+				stream_putw(s, cluster->length + 4);
+			else
+				stream_putc(s, cluster->length + 4);
 			/* If this peer configuration's parent BGP has
 			 * cluster_id. */
 			if (bgp->config & BGP_CONFIG_CLUSTER_ID)
@@ -4492,6 +4589,8 @@ bgp_size_t bgp_packet_attribute(struct bgp *bgp, struct peer *peer,
 		stream_put(s, transit->val, transit->length);
 
 	/* Return total size of attribute. */
+	if (stream_get_endp(s) - cp >= BGP_PACKET_ATTR_ERROR)
+		return BGP_PACKET_ATTR_ERROR;
 	return stream_get_endp(s) - cp;
 }
 
