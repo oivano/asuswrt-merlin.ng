@@ -1529,14 +1529,22 @@ static int bgp_keepalive_receive(struct peer *peer, bgp_size_t size)
 static int bgp_refresh_stalepath_timer_expire(struct thread *thread)
 {
 	struct peer_af *paf;
+	afi_t afi;
+	safi_t safi;
+	struct peer *peer;
 
 	paf = THREAD_ARG(thread);
+	if (!paf || !paf->peer)
+		return 0;
 
-	afi_t afi = paf->afi;
-	safi_t safi = paf->safi;
-	struct peer *peer = paf->peer;
+	afi = paf->afi;
+	safi = paf->safi;
+	peer = paf->peer;
 
 	peer->t_refresh_stalepath = NULL;
+	if (peer_af_find(peer, afi, safi) != paf
+	    || !peer->afc_nego[afi][safi])
+		return 0;
 
 	if (peer->nsf[afi][safi])
 		bgp_clear_stale_route(peer, afi, safi);
@@ -1979,6 +1987,8 @@ static int bgp_notify_receive(struct peer *peer, bgp_size_t size)
  */
 static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 {
+	static time_t last_unnegotiated_log;
+	static bool unnegotiated_logged;
 	iana_afi_t pkt_afi;
 	afi_t afi;
 	iana_safi_t pkt_safi;
@@ -2026,6 +2036,20 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 			"%s REFRESH_REQ for unrecognized afi/safi: %s/%s - ignored",
 			peer->host, iana_afi2str(pkt_afi),
 			iana_safi2str(pkt_safi));
+		return BGP_PACKET_NOOP;
+	}
+
+	paf = peer_af_find(peer, afi, safi);
+	if (!peer->afc_nego[afi][safi] || !paf) {
+		time_t now = monotime(NULL);
+
+		if (!unnegotiated_logged || now < last_unnegotiated_log
+		    || now - last_unnegotiated_log >= 60) {
+			zlog_info("%s REFRESH_REQ for unnegotiated afi/safi: %s/%s - ignored",
+				  peer->host, afi2str(afi), safi2str(safi));
+			last_unnegotiated_log = now;
+			unnegotiated_logged = true;
+		}
 		return BGP_PACKET_NOOP;
 	}
 
