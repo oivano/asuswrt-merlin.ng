@@ -297,6 +297,7 @@ static struct peer *peer_xfer_conn(struct peer *from_peer)
 		peer->afc_adv[afi][safi] = from_peer->afc_adv[afi][safi];
 		peer->afc_recv[afi][safi] = from_peer->afc_recv[afi][safi];
 		peer->orf_plist[afi][safi] = from_peer->orf_plist[afi][safi];
+		from_peer->orf_plist[afi][safi] = NULL;
 	}
 
 	if (bgp_getsockname(peer) < 0) {
@@ -1394,14 +1395,12 @@ int bgp_stop(struct peer *peer)
 		/* peer address family status flags*/
 		peer->af_sflags[afi][safi] = 0;
 
-		/* Received ORF prefix-filter */
-		peer->orf_plist[afi][safi] = NULL;
-
-		if ((peer->status == OpenConfirm) || (peer_established(peer))) {
+		if (peer->orf_plist[afi][safi]) {
 			/* ORF received prefix-filter pnt */
-			snprintf(orf_name, sizeof(orf_name), "%s.%d.%d",
-				 peer->host, afi, safi);
+			bgp_orf_prefix_name(orf_name, sizeof(orf_name), peer,
+					    afi, safi);
 			prefix_bgp_orf_remove_all(afi, orf_name);
+			peer->orf_plist[afi][safi] = NULL;
 		}
 	}
 

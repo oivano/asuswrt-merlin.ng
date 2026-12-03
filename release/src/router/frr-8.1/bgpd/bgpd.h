@@ -23,6 +23,8 @@
 
 #include "qobj.h"
 #include <pthread.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "hook.h"
 #include "frr_pthread.h"
@@ -1662,6 +1664,16 @@ struct peer {
 	QOBJ_FIELDS;
 };
 DECLARE_QOBJ_TYPE(peer);
+
+static inline void bgp_orf_prefix_name(char *name, size_t size,
+				       const struct peer *peer, afi_t afi,
+				       safi_t safi)
+{
+	const char *instance = peer->bgp->name ? peer->bgp->name : "";
+
+	snprintf(name, size, "%d:%zu:%s:%s:%d:%d", peer->bgp->inst_type,
+		 strlen(instance), instance, peer->host, afi, safi);
+}
 
 /* Inherit peer attribute from peer-group. */
 #define PEER_ATTR_INHERIT(peer, group, attr)                                   \
