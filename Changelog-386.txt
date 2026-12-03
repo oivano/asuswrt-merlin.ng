@@ -3,31 +3,31 @@ ion release asuswrt merlin changelog
 
 
 386.16_2-ion (XX-XXX-2026)
-  - UPDATED: OpenSSL 3.5 to 3.5.10.
-  - THANKS: RSDNTWK for the OpenSSL 1.1 compatibility shim backport
-            and additional symbols from RSDNTWK/shim-backport.
-  - UPDATED: OpenVPN to 2.7.10.
+  - UPDATED: OpenVPN to 2.7.10
+  - THANKS:  RSDNTWK for the OpenSSL 1.1 compatibility shim backport
+             and additional symbols from RSDNTWK/shim-backport
+  - ADDED:   OpenSSL 3.5.10
   - FIXED:   Firmware update checks for DSL-AC68U ion releases
-             by correcting the GitHub release-tag version parser.
+             by correcting the GitHub release-tag version parser
   - FIXED:   Improved the firmware update popup and standardized firmware
-             version displays across the WebUI, including DSL and sysinfo pages.
+             version displays across the WebUI, including DSL and sysinfo pages
   - FIXED:   Restored HTTPS certificate generation and display, and aligned
-             FRR status icons with the standard WebUI image set.
+             FRR status icons with the standard WebUI image set
   - FIXED:   Hardened WebUI and remote-login handling, including global login
              attempt limits, session-expiry lock release, protected connection
              logs, and safer remote authentication accounting. SSH now reserves
-             pre-authentication capacity for LAN clients and limits WAN exposure.
+             pre-authentication capacity for LAN clients and limits WAN exposure
   - FIXED:   Hardened IPsec and StrongSwan authentication, including RSA key
              bounds, IKEv1 redirect handling, source-based login throttling,
              and fail-open behavior when throttle capacity is exhausted.
   - FIXED:   Improved VPN profile and route validation for OpenVPN and
              OpenConnect, including safer imported settings, bounded MTU and
-             receive buffers, and protection for local subnets.
+             receive buffers, and protection for local subnets
   - FIXED:   Ported additional security fixes for legacy OpenSSL 1.1, including
              CVE-2026-107496 and related CVE backports.
   - FIXED:   Hardened dynamic routing against malformed data across BGP, OSPF,
              FRR, and BFD, including safer route encoding and bounds checks for
-             Prefix-SID, ORF, SRv6, LSA, segment-routing, and Grace messages.
+             Prefix-SID, ORF, SRv6, LSA, segment-routing, and Grace messages
   - FIXED:   Increased firewall reliability by failing closed on filter restore
              errors and tightening fallback, NAT, and TCP option validation.
   - FIXED:   Improved PPP and DHCP handling, rejecting unsolicited EAP and
@@ -35,8 +35,8 @@ ion release asuswrt merlin changelog
              from overflowing or misleading diagnostics.
   - FIXED:   Hardened kernel networking and storage handling, including socket
              protocol references, TCP conntrack parsing, futex PI ownership,
-             filename conversion, Samba SPNEGO memory, and stale file references.
-  - FIXED:   Disabled the IPv6 Telnet server and legacy Telnet state.
+             filename conversion, Samba SPNEGO memory, and stale file references
+  - FIXED:   Disabled the IPv6 Telnet server and legacy Telnet state
 
 
 386.16-ion (27-Nov-2026)
