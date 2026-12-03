@@ -30,6 +30,9 @@
 #include "runopts.h"
 #include "dbrandom.h"
 #include "crypto_desc.h"
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <bcmnvram.h>
 
 static size_t listensockets(int *sock, size_t sockcount, int *maxfd);
 static void sigchld_handler(int dummy);
@@ -132,6 +135,8 @@ static void main_inetd() {
 #define SSH_SOURCE_CONNECTIONS 5
 #define SSH_SOURCE_WINDOW 60
 #define SSH_SOURCE_BLOCK 300
+#define SSH_TRUSTED_RESERVE 10
+#define SSH_PREFIX_UNAUTH 6
 
 static struct ssh_source_budget {
 	char host[128];
@@ -141,7 +146,8 @@ static struct ssh_source_budget {
 	unsigned int connections;
 } ssh_source_budgets[SSH_SOURCE_SLOTS];
 
-static int ssh_source_key(const struct sockaddr_storage *addr, char *key, size_t keylen) {
+static int ssh_source_key(const struct sockaddr_storage *addr, char *key, size_t keylen,
+		size_t prefix_bytes) {
 	if (addr->ss_family == AF_INET) {
 		const struct sockaddr_in *ipv4 = (const struct sockaddr_in *)addr;
 		return inet_ntop(AF_INET, &ipv4->sin_addr, key, keylen) != NULL;
@@ -153,11 +159,98 @@ static int ssh_source_key(const struct sockaddr_storage *addr, char *key, size_t
 		if (IN6_IS_ADDR_V4MAPPED(&prefix)) {
 			return inet_ntop(AF_INET, &prefix.s6_addr[12], key, keylen) != NULL;
 		}
-		memset(&prefix.s6_addr[8], 0, 8);
+		memset(&prefix.s6_addr[prefix_bytes], 0, 16 - prefix_bytes);
 		return inet_ntop(AF_INET6, &prefix, key, keylen) != NULL;
 	}
 #endif
 	return 0;
+}
+
+static int ssh_addr_in_net(const unsigned char *addr, const unsigned char *net,
+		const unsigned char *mask, size_t len) {
+	size_t i;
+	for (i = 0; i < len; i++) {
+		if ((addr[i] ^ net[i]) & mask[i]) {
+			return 0;
+		}
+	}
+	return 1;
+}
+
+static int ssh_source_trusted(const struct sockaddr_storage *addr) {
+	const unsigned char *peer = NULL;
+	int family = addr->ss_family;
+	int linklocal = 0;
+	unsigned int scope = 0;
+	const char *lan_ifname;
+	size_t lan_len, len = 4;
+	struct ifaddrs *ifs, *ifa;
+	int lan = 0, other = 0;
+
+	if (family == AF_INET) {
+		peer = (const unsigned char *)&((const struct sockaddr_in *)addr)->sin_addr;
+	}
+#ifdef AF_INET6
+	if (family == AF_INET6) {
+		const struct sockaddr_in6 *ipv6 = (const struct sockaddr_in6 *)addr;
+		if (IN6_IS_ADDR_V4MAPPED(&ipv6->sin6_addr)) {
+			family = AF_INET;
+			peer = &ipv6->sin6_addr.s6_addr[12];
+		} else {
+			if (IN6_IS_ADDR_LOOPBACK(&ipv6->sin6_addr)) {
+				return 1;
+			}
+			peer = ipv6->sin6_addr.s6_addr;
+			linklocal = IN6_IS_ADDR_LINKLOCAL(&ipv6->sin6_addr);
+			scope = ipv6->sin6_scope_id;
+		}
+	}
+#endif
+	if (!peer) {
+		return 0;
+	}
+	if (family == AF_INET && peer[0] == 127) {
+		return 1;
+	}
+
+	lan_ifname = nvram_safe_get("lan_ifname");
+	if (!*lan_ifname) {
+		return 0;
+	}
+	if (linklocal && (!scope || scope != if_nametoindex(lan_ifname))) {
+		return 0;
+	}
+	if (getifaddrs(&ifs) < 0) {
+		return 0;
+	}
+	lan_len = strlen(lan_ifname);
+	for (ifa = ifs; ifa; ifa = ifa->ifa_next) {
+		const unsigned char *net, *mask;
+		if (!ifa->ifa_addr || !ifa->ifa_netmask || ifa->ifa_addr->sa_family != family
+				|| !ifa->ifa_name) {
+			continue;
+		}
+		net = (const unsigned char *)&((struct sockaddr_in *)ifa->ifa_addr)->sin_addr;
+		mask = (const unsigned char *)&((struct sockaddr_in *)ifa->ifa_netmask)->sin_addr;
+#ifdef AF_INET6
+		if (family == AF_INET6) {
+			net = ((struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr.s6_addr;
+			mask = ((struct sockaddr_in6 *)ifa->ifa_netmask)->sin6_addr.s6_addr;
+			len = 16;
+		}
+#endif
+		if (!ssh_addr_in_net(peer, net, mask, len)) {
+			continue;
+		}
+		if (strncmp(ifa->ifa_name, lan_ifname, lan_len) == 0
+				&& (ifa->ifa_name[lan_len] == '\0' || ifa->ifa_name[lan_len] == ':')) {
+			lan = 1;
+		} else {
+			other = 1;
+		}
+	}
+	freeifaddrs(ifs);
+	return lan && (linklocal || !other);
 }
 
 static int ssh_source_allowed(const char *host, time_t now) {
@@ -222,6 +315,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 	int childpipes[MAX_UNAUTH_CLIENTS];
 	char * preauth_addrs[MAX_UNAUTH_CLIENTS];
+	char * preauth_prefixes[MAX_UNAUTH_CLIENTS];
 
 	int childsock;
 	int childpipe[2];
@@ -240,6 +334,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 		childpipes[i] = -1;
 	}
 	memset(preauth_addrs, 0x0, sizeof(preauth_addrs));
+	memset(preauth_prefixes, 0x0, sizeof(preauth_prefixes));
 
 	/* Set up the listening sockets */
 	listensockcount = listensockets(listensocks, MAX_LISTEN_ADDR, &maxsock);
@@ -335,6 +430,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 				m_close(childpipes[i]);
 				childpipes[i] = -1;
 				m_free(preauth_addrs[i]);
+				m_free(preauth_prefixes[i]);
 			}
 		}
 
@@ -342,8 +438,12 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 		for (i = 0; i < listensockcount; i++) {
 			size_t num_unauthed_for_addr = 0;
 			size_t num_unauthed_total = 0;
+			size_t num_unauthed_untrusted = 0;
+			size_t num_unauthed_for_prefix = 0;
+			int trusted = 0;
 			char *remote_host = NULL, *remote_port = NULL;
 			char source_key[INET6_ADDRSTRLEN];
+			char prefix_key[INET6_ADDRSTRLEN];
 			pid_t fork_ret = 0;
 			size_t conn_idx = 0;
 			struct sockaddr_storage remoteaddr;
@@ -363,7 +463,9 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 			/* Limit the number of unauthenticated connections per IP */
 			getaddrstring(&remoteaddr, &remote_host, NULL, 0);
-			if (!ssh_source_key(&remoteaddr, source_key, sizeof(source_key))) {
+			trusted = ssh_source_trusted(&remoteaddr);
+			if (!ssh_source_key(&remoteaddr, source_key, sizeof(source_key), trusted ? 16 : 8)
+					|| !ssh_source_key(&remoteaddr, prefix_key, sizeof(prefix_key), 6)) {
 				goto out;
 			}
 
@@ -375,6 +477,12 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 					if (strcmp(source_key, preauth_addrs[j]) == 0) {
 						num_unauthed_for_addr++;
 					}
+					if (preauth_prefixes[j]) {
+						num_unauthed_untrusted++;
+						if (strcmp(prefix_key, preauth_prefixes[j]) == 0) {
+							num_unauthed_for_prefix++;
+						}
+					}
 				} else {
 					/* a free slot */
 					conn_idx = j;
@@ -383,6 +491,11 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 			if (num_unauthed_total >= MAX_UNAUTH_CLIENTS
 					|| num_unauthed_for_addr >= MAX_UNAUTH_PER_IP) {
+				goto out;
+			}
+
+			if (!trusted && (num_unauthed_untrusted >= MAX_UNAUTH_CLIENTS - SSH_TRUSTED_RESERVE
+					|| num_unauthed_for_prefix >= SSH_PREFIX_UNAUTH)) {
 				goto out;
 			}
 
@@ -415,6 +528,9 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 				childpipes[conn_idx] = childpipe[0];
 				m_close(childpipe[1]);
 				preauth_addrs[conn_idx] = m_strdup(source_key);
+				if (!trusted) {
+					preauth_prefixes[conn_idx] = m_strdup(prefix_key);
+				}
 
 			} else {
 
