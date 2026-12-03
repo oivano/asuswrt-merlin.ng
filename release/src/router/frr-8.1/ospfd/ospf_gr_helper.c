@@ -267,7 +267,7 @@ static int ospf_extract_grace_lsa_fields(struct ospf_lsa *lsa,
 
 	length = lsa->size - OSPF_LSA_HEADER_SIZE;
 
-	for (tlvh = TLV_HDR_TOP(lsah); sum < length && tlvh;
+	for (tlvh = TLV_HDR_TOP(lsah); sum + TLV_HDR_SIZE <= length && tlvh;
 	     tlvh = TLV_HDR_NEXT(tlvh)) {
 
 		/* Check TLV len against overall LSA */
@@ -1043,7 +1043,7 @@ static void show_ospf_grace_lsa_info(struct vty *vty, struct ospf_lsa *lsa)
 	else
 		zlog_debug("  TLV info:");
 
-	for (tlvh = TLV_HDR_TOP(lsah); sum < length && tlvh;
+	for (tlvh = TLV_HDR_TOP(lsah); sum + TLV_HDR_SIZE <= length && tlvh;
 	     tlvh = TLV_HDR_NEXT(tlvh)) {
 		/* Check TLV len */
 		if (sum + TLV_SIZE(tlvh) > length) {
@@ -1132,6 +1132,7 @@ static void show_ospf_grace_lsa_info(struct vty *vty, struct ospf_lsa *lsa)
 					   &restartAddr->addr);
 			break;
 		default:
+			sum += TLV_SIZE(tlvh);
 			if (vty)
 				vty_out(vty, "   Unknown TLV type %d\n",
 					ntohs(tlvh->type));
