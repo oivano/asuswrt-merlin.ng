@@ -2080,8 +2080,14 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 			/* orf_len in bounds? */
 			if ((stream_pnt(s) + orf_len) > end)
 				break; /* XXX: Notify instead?? */
-			if (orf_type == ORF_TYPE_PREFIX
-			    || orf_type == ORF_TYPE_PREFIX_OLD) {
+			if (CHECK_FLAG(peer->af_cap[afi][safi],
+				       PEER_CAP_ORF_PREFIX_RM_ADV)
+			    && ((orf_type == ORF_TYPE_PREFIX
+				 && CHECK_FLAG(peer->af_cap[afi][safi],
+					       PEER_CAP_ORF_PREFIX_SM_RCV))
+				|| (orf_type == ORF_TYPE_PREFIX_OLD
+				    && CHECK_FLAG(peer->af_cap[afi][safi],
+						  PEER_CAP_ORF_PREFIX_SM_OLD_RCV)))) {
 				uint8_t *p_pnt = stream_pnt(s);
 				uint8_t *p_end = stream_pnt(s) + orf_len;
 				struct orf_prefix orfp;
@@ -2097,17 +2103,12 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 						peer->host, orf_type, orf_len);
 				}
 
-				/* we're going to read at least 1 byte of common
-				 * ORF header,
-				 * and 7 bytes of ORF Address-filter entry from
-				 * the stream
-				 */
-				if (orf_len < 7)
+				if (orf_len < 1)
 					break;
 
 				/* ORF prefix-list name */
-				snprintf(name, sizeof(name), "%s.%d.%d",
-					 peer->host, afi, safi);
+				bgp_orf_prefix_name(name, sizeof(name), peer, afi,
+						    safi);
 
 				while (p_pnt < p_end) {
 					/* If the ORF entry is malformed, want
@@ -2219,6 +2220,13 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 
 				peer->orf_plist[afi][safi] =
 					prefix_bgp_orf_lookup(afi, name);
+				paf = peer_af_find(peer, afi, safi);
+				if (paf && paf->subgroup) {
+					updgrp = PAF_UPDGRP(paf);
+					updgrp_peer = UPDGRP_PEER(updgrp);
+					updgrp_peer->orf_plist[afi][safi] =
+						peer->orf_plist[afi][safi];
+				}
 			}
 			stream_forward_getp(s, orf_len);
 		}
@@ -2239,13 +2247,6 @@ static int bgp_route_refresh_receive(struct peer *peer, bgp_size_t size)
 
 	paf = peer_af_find(peer, afi, safi);
 	if (paf && paf->subgroup) {
-		if (peer->orf_plist[afi][safi]) {
-			updgrp = PAF_UPDGRP(paf);
-			updgrp_peer = UPDGRP_PEER(updgrp);
-			updgrp_peer->orf_plist[afi][safi] =
-				peer->orf_plist[afi][safi];
-		}
-
 		/* Avoid supressing duplicate routes later
 		 * when processing in subgroup_announce_table().
 		 */
