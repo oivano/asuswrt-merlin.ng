@@ -274,6 +274,7 @@ struct file *fget(unsigned int fd)
 	struct file *file;
 	struct files_struct *files = current->files;
 
+loop:
 	rcu_read_lock();
 	file = fcheck_files(files, fd);
 	if (file) {
@@ -281,6 +282,11 @@ struct file *fget(unsigned int fd)
 			/* File object ref couldn't be taken */
 			rcu_read_unlock();
 			return NULL;
+		}
+		if (unlikely(file != fcheck_files(files, fd))) {
+			rcu_read_unlock();
+			fput(file);
+			goto loop;
 		}
 	}
 	rcu_read_unlock();
@@ -315,12 +321,18 @@ struct file *fget_light(unsigned int fd, int *fput_needed)
 	if (likely((atomic_read(&files->count) == 1))) {
 		file = fcheck_files(files, fd);
 	} else {
+loop:
 		rcu_read_lock();
 		file = fcheck_files(files, fd);
 		if (file) {
-			if (atomic_long_inc_not_zero(&file->f_count))
+			if (atomic_long_inc_not_zero(&file->f_count)) {
+				if (unlikely(file != fcheck_files(files, fd))) {
+					rcu_read_unlock();
+					fput(file);
+					goto loop;
+				}
 				*fput_needed = 1;
-			else
+			} else
 				/* Didn't get the reference, someone's freed */
 				file = NULL;
 		}
