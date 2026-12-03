@@ -2471,6 +2471,8 @@ bgp_attr_encap(struct bgp_attr_parser_args *args)
 		if (tlv_length != length) {
 			zlog_info("%s: tlv_length(%d) != length(%d)",
 				  __func__, tlv_length, length);
+			return bgp_attr_encap_malformed(
+				args, BGP_NOTIFY_UPDATE_OPT_ATTR_ERR);
 		}
 	}
 
