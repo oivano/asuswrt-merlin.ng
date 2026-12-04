@@ -103,6 +103,9 @@ function updateOptions(){
 		document.form.SystemCmd.value = document.form.cmdMethod.value + " " + document.form.destIP.value;
 	
 	if(validForm()){
+		var isMtr = document.form.cmdMethod.value == "mtr";
+		document.getElementById("textarea").value = isMtr ?
+			"MTR is running (" + document.form.pingCNT.value + " probes); results will appear when complete." : "";
 		document.form.submit();
 		document.getElementById("cmdBtn").disabled = true;
 		document.getElementById("cmdBtn").style.color = "#666";
@@ -144,8 +147,6 @@ function update_ntool_unit(){
 }
 
 
-var _responseLen;
-var noChange = 0;
 function checkCmdRet(){
 	$.ajax({
 		url: '/cmdRet_check.htm',
@@ -167,27 +168,15 @@ function checkCmdRet(){
 				return false;
 			}
 
-			if(_responseLen == response.length)
-				noChange++;
+			_cmdBtn.disabled = true;
+			_cmdBtn.style.color = "#666";
+			document.getElementById("loadingIcon").style.display = "";
+			if(response == "" && document.form.cmdMethod.value == "mtr")
+				retArea.value = "MTR is running (" + document.form.pingCNT.value + " probes); results will appear when complete.";
 			else
-				noChange = 0;
-
-			if(noChange > 10){
-				document.getElementById("loadingIcon").style.display = "none";
-				_cmdBtn.disabled = false;
-				_cmdBtn.style.color = "#FFF";
-				setTimeout("checkCmdRet();", 1000);
-			}
-			else{
-				_cmdBtn.disabled = true;
-				_cmdBtn.style.color = "#666";
-				document.getElementById("loadingIcon").style.display = "";
-				setTimeout("checkCmdRet();", 1000);
-			}
-
-			retArea.value = response;
+				retArea.value = response;
 			retArea.scrollTop = retArea.scrollHeight;
-			_responseLen = response.length;
+			setTimeout("checkCmdRet();", 1000);
 		}
 	});
 }
