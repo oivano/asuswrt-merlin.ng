@@ -1523,15 +1523,6 @@ define RouterOptions
 		sed -i "/RTCONFIG_INTERNETCTRL/d" $(1); \
 		echo "RTCONFIG_INTERNETCTRL=y" >>$(1); \
 	fi;
-	if [ "$(OPENSSL)" = "11" -o "$(OPENSSL11)" = "y" ]; then \
-		sed -i "/RTCONFIG_OPENSSL/d" $(1); \
-		echo "# RTCONFIG_OPENSSL10 is not set" >>$(1); \
-		echo "RTCONFIG_OPENSSL11=y" >>$(1); \
-	elif [ "$(OPENSSL)" = "10" -o "$(OPENSSL10)" = "y" ]; then \
-		sed -i "/RTCONFIG_OPENSSL/d" $(1); \
-		echo "RTCONFIG_OPENSSL10=y" >>$(1); \
-		echo "# RTCONFIG_OPENSSL11 is not set" >>$(1); \
-	fi;
 	if [ "$(YANDEXDNS)" = "y" ]; then \
 		sed -i "/RTCONFIG_YANDEXDNS/d" $(1); \
 		echo "RTCONFIG_YANDEXDNS=y" >>$(1); \
