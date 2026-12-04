@@ -1031,7 +1031,7 @@ void sys_script(char *name)
 	   {
 		char CMD[PATH_MAX + 512];
 		close(fd);
-		snprintf(CMD, sizeof(CMD), "%s > '%s' 2>&1 && echo 'XU6J03M6' >> '%s' &\n",
+		snprintf(CMD, sizeof(CMD), "(%s > '%s' 2>&1; echo 'XU6J03M6' >> '%s') &\n",
 			SystemCmd, SYSCMD_LOG_FILE, SYSCMD_LOG_FILE);
 		system(CMD);
 		strlcpy(SystemCmd, "", sizeof(SystemCmd)); // decrease loading time.
