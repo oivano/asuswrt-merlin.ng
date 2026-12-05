@@ -13,7 +13,7 @@ LDFLAGS	= $(NETWORK_DAEMON_HARDEN_LDFLAGS)
 endif
 
 CFLAGS	+= -I$(TOP)/openssl/include
-LIBS += -L$(TOP)/openssl -lssl -lcrypto $(if $(RTCONFIG_OPENSSL11),-lpthread,)
+LIBS += -L$(TOP)/openssl -lssl -lcrypto
 
 ifneq ($(RTCONFIG_BCMARM),y)
 LIBS += -lpthread

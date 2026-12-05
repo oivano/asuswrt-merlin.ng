@@ -284,7 +284,7 @@ config RTCONFIG_OPENVPN
 
 config RTCONFIG_OPENCONNECT
 	bool "openconnect VPN client compatible with several SSL/DTLS VPN implementations (ocserv, Cisco AnyConnect, Juniper, Palo Alto)"
-	depends on RTCONFIG_OPENSSL11 || RTCONFIG_OPENSSL35
+	depends on RTCONFIG_OPENSSL35
 	default n
 
 config RTCONFIG_IPSEC
@@ -2043,10 +2043,6 @@ config RTCONFIG_IONUPDATE
 	bool "Check for new firmware version - GitHub releases"
 	default n
 
-config RTCONFIG_OPENSSL11
-	bool "OpenSSL 1.1.x"
-	default n
-
 config RTCONFIG_DNSSEC
 	bool "dnsmasq: Enable DNSSEC support"
 	default n
@@ -2406,20 +2402,9 @@ config RTCONFIG_MSSID_PRELINK
 	bool "AMAS prelink on mssid"
 	default n
 
-choice
-	prompt "SSL library"
-	default RTCONFIG_OPENSSL10
-
-config RTCONFIG_OPENSSL10
-	bool "OpenSSL 1.0.x"
-
-config RTCONFIG_OPENSSL11
-	bool "OpenSSL 1.1.x"
-
 config RTCONFIG_OPENSSL35
-	bool "OpenSSL 3.5.x"
-
-endchoice
+	bool
+	default y
 
 config RTCONFIG_NO_PTHREAD_TIMEDWAIT
 	bool "not use pthread_cond_timedwait"
