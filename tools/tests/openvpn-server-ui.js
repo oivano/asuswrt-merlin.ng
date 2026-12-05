@@ -90,6 +90,9 @@ vm.runInNewContext(`${page.slice(renderStart, renderEnd)}\nallowed_openvpn_clien
 assert.match(output.innerHTML, /office &amp; test/);
 assert.match(page, /openvpn_clientlist_table"\)\.rows\[i\]\.cells\[j\]\.textContent/);
 assert.match(page, /openvpn_clientlist_table"\)\.rows\[k\]\.cells\[j\]\.textContent/);
+assert.match(page, /Controls which routes connected clients use; it does not change the server address in the exported profile\./);
+assert.match(page, /exported profile uses the configured DDNS hostname after a successful update; otherwise it uses the current WAN IP\./);
+assert.match(page, /href="\/Advanced_ASUSDDNS_Content\.asp"/);
 const web = fs.readFileSync(path.join(__dirname, '../../release/src/router/httpd/web.c'), 'utf8');
 assert.match(web, /!strcmp\(file, "openvpn_connected"\)[\s\S]*?dump_file_filter_mode\(wp, filename, NULL, 1\)/);
 const statusStart = page.search(/function openvpnd_connected_status\(\)\s*\{/);
