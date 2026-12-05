@@ -296,6 +296,26 @@ static const struct vpn_proto openconnect_protos[] = {
 		.udp_shutdown = dtls_shutdown,
 #endif
 	}, {
+		.name = "versasase",
+		.pretty_name = N_("Versa SASE Secure Access"),
+		.description = N_("Compatible with Versa SASE gateways using the AnyConnect/CSTP SSL and DTLS transport"),
+		.proto = PROTO_ANYCONNECT,
+		.flags = OC_PROTO_PROXY | OC_PROTO_CSD | OC_PROTO_AUTH_CERT | OC_PROTO_AUTH_OTP | OC_PROTO_AUTH_STOKEN | OC_PROTO_AUTH_MCA,
+		.vpn_close_session = cstp_bye,
+		.tcp_connect = cstp_connect,
+		.tcp_mainloop = cstp_mainloop,
+		.add_http_headers = cstp_common_headers,
+		.obtain_cookie = versasase_obtain_cookie,
+		.sso_detect_done = cstp_sso_detect_done,
+		.secure_cookie = "webvpn",
+		.udp_protocol = "DTLS",
+#ifdef HAVE_DTLS
+		.udp_setup = dtls_setup,
+		.udp_mainloop = dtls_mainloop,
+		.udp_close = dtls_close,
+		.udp_shutdown = dtls_shutdown,
+#endif
+	}, {
 		.name = "nc",
 		.pretty_name = N_("Juniper Network Connect"),
 		.description = N_("Compatible with Juniper Network Connect"),

@@ -19598,6 +19598,14 @@ start_write_smb_conf();
 #ifdef RTCONFIG_OPENCONNECT
 	else if (strcmp(script, "openconnect_dnsmasq_update") == 0) {
 		openconnect_refresh_dnsmasq();
+	} else if (strcmp(script, "openconnect_up_client1") == 0) {
+		openconnect_up_handler(1);
+	} else if (strcmp(script, "openconnect_down_client1") == 0) {
+		openconnect_down_handler(1);
+	} else if (strcmp(script, "openconnect_up_client2") == 0) {
+		openconnect_up_handler(2);
+	} else if (strcmp(script, "openconnect_down_client2") == 0) {
+		openconnect_down_handler(2);
 	} else if (strcmp(script, "start_openconnect_client1") == 0) {
 		start_openconnect_client(1);
 	} else if (strcmp(script, "stop_openconnect_client1") == 0) {

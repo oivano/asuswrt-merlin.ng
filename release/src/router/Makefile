@@ -6218,6 +6218,7 @@ openconnect-install:
 		install -D openconnect/openconnect $(INSTALLDIR)/openconnect/usr/sbin/openconnect ; \
 		$(STRIP) -s $(INSTALLDIR)/openconnect/usr/sbin/openconnect ; \
 		chmod 0500 $(INSTALLDIR)/openconnect/usr/sbin/openconnect ; \
+		install -D -m 0500 openconnect/vsacli $(INSTALLDIR)/openconnect/usr/sbin/vsacli ; \
 		install -D openconnect/os-tcp-mtu $(INSTALLDIR)/openconnect/usr/sbin/os-tcp-mtu ; \
 		$(STRIP) -s $(INSTALLDIR)/openconnect/usr/sbin/os-tcp-mtu ; \
 		chmod 0500 $(INSTALLDIR)/openconnect/usr/sbin/os-tcp-mtu ; \

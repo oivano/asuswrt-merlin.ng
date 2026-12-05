@@ -235,7 +235,7 @@ am__libopenconnect_la_SOURCES_DIST = version.c ssl.c http.c textbuf.c \
 	mainloop.c script.c ntlm.c digest.c mtucalc.c \
 	openconnect-internal.h oncp.c lzo.c auth-juniper.c esp.c \
 	esp-seqno.c gnutls-esp.c openssl-esp.c auth.c cstp.c hpke.c \
-	multicert.c dtls.c gnutls-dtls.c openssl-dtls.c oath.c gpst.c \
+	multicert.c versasase.c dtls.c gnutls-dtls.c openssl-dtls.c oath.c gpst.c \
 	win32-ipicmp.h auth-globalprotect.c pulse.c oidc.c ppp.c ppp.h \
 	nullppp.c f5.c fortinet.c jsondump.c array.c vhost.c yubikey.c \
 	stoken.c gssapi.c gnutls.c gnutls_tpm.c gnutls_tpm2.c \
@@ -261,7 +261,7 @@ am__objects_8 = libopenconnect_la-dtls.lo $(am__objects_6) \
 @OPENCONNECT_DTLS_TRUE@am__objects_9 = $(am__objects_8)
 am__objects_10 = libopenconnect_la-auth.lo libopenconnect_la-cstp.lo \
 	libopenconnect_la-hpke.lo libopenconnect_la-multicert.lo \
-	$(am__objects_9)
+	libopenconnect_la-versasase.lo $(am__objects_9)
 am__objects_11 = libopenconnect_la-oath.lo
 am__objects_12 = libopenconnect_la-gpst.lo \
 	libopenconnect_la-auth-globalprotect.lo
@@ -416,6 +416,7 @@ am__depfiles_remade = ./$(DEPDIR)/libopenconnect_la-array.Plo \
 	./$(DEPDIR)/libopenconnect_la-textbuf.Plo \
 	./$(DEPDIR)/libopenconnect_la-tun-win32.Plo \
 	./$(DEPDIR)/libopenconnect_la-tun.Plo \
+	./$(DEPDIR)/libopenconnect_la-versasase.Plo \
 	./$(DEPDIR)/libopenconnect_la-version.Plo \
 	./$(DEPDIR)/libopenconnect_la-vhost.Plo \
 	./$(DEPDIR)/libopenconnect_la-wintun.Plo \
@@ -808,7 +809,7 @@ library_srcs = ssl.c http.c textbuf.c http-auth.c auth-common.c \
 	$(am__append_8) $(am__append_9) $(am__append_12) \
 	$(am__append_13) $(am__append_14) $(am__append_19) \
 	$(am__append_20) $(am__append_21) $(am__append_22)
-lib_srcs_cisco = auth.c cstp.c hpke.c multicert.c $(am__append_17)
+lib_srcs_cisco = auth.c cstp.c hpke.c multicert.c versasase.c $(am__append_17)
 lib_srcs_juniper = oncp.c lzo.c auth-juniper.c $(am__append_18)
 lib_srcs_pulse = pulse.c
 lib_srcs_globalprotect = gpst.c win32-ipicmp.h auth-globalprotect.c
@@ -874,7 +875,7 @@ EXTRA_DIST = AUTHORS version.sh COPYING.LGPL openconnect.ico \
 	$(POTFILES) openconnect.nsi.in json/AUTHORS json/LICENSE \
 	json/json.c json/json.h libopenconnect5.symbols gensymbols.sed \
 	$(shell cd "$(top_srcdir)" && git ls-tree HEAD -r --name-only \
-	-- android/ java/ trojans/ bash/ 2>/dev/null) Makefile.dlldeps
+	-- android/ java/ trojans/ bash/ 2>/dev/null) Makefile.dlldeps vsacli
 DISTCLEANFILES = $(pkgconfig_DATA) version.c $(am__append_30) \
 	$(am__append_31)
 pkglibexec_SCRIPTS = trojans/csd-post.sh trojans/csd-wrapper.sh trojans/tncc-wrapper.py \
@@ -1276,6 +1277,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-textbuf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-tun-win32.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-tun.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-versasase.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-version.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-vhost.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libopenconnect_la-wintun.Plo@am__quote@ # am--include-marker
@@ -1505,6 +1507,13 @@ libopenconnect_la-multicert.lo: multicert.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='multicert.c' object='libopenconnect_la-multicert.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libopenconnect_la_CFLAGS) $(CFLAGS) -c -o libopenconnect_la-multicert.lo `test -f 'multicert.c' || echo '$(srcdir)/'`multicert.c
+
+libopenconnect_la-versasase.lo: versasase.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libopenconnect_la_CFLAGS) $(CFLAGS) -MT libopenconnect_la-versasase.lo -MD -MP -MF $(DEPDIR)/libopenconnect_la-versasase.Tpo -c -o libopenconnect_la-versasase.lo `test -f 'versasase.c' || echo '$(srcdir)/'`versasase.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libopenconnect_la-versasase.Tpo $(DEPDIR)/libopenconnect_la-versasase.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='versasase.c' object='libopenconnect_la-versasase.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libopenconnect_la_CFLAGS) $(CFLAGS) -c -o libopenconnect_la-versasase.lo `test -f 'versasase.c' || echo '$(srcdir)/'`versasase.c
 
 libopenconnect_la-dtls.lo: dtls.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libopenconnect_la_CFLAGS) $(CFLAGS) -MT libopenconnect_la-dtls.lo -MD -MP -MF $(DEPDIR)/libopenconnect_la-dtls.Tpo -c -o libopenconnect_la-dtls.lo `test -f 'dtls.c' || echo '$(srcdir)/'`dtls.c
@@ -2305,6 +2314,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/libopenconnect_la-textbuf.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-tun-win32.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-tun.Plo
+	-rm -f ./$(DEPDIR)/libopenconnect_la-versasase.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-version.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-vhost.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-wintun.Plo
@@ -2418,6 +2428,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/libopenconnect_la-textbuf.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-tun-win32.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-tun.Plo
+	-rm -f ./$(DEPDIR)/libopenconnect_la-versasase.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-version.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-vhost.Plo
 	-rm -f ./$(DEPDIR)/libopenconnect_la-wintun.Plo

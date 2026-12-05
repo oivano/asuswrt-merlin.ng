@@ -38,7 +38,8 @@ static const char *protocol_names[] = {
 	"pulse",         /* Pulse Secure */
 	"gp",            /* Palo Alto GlobalProtect */
 	"f5",            /* F5 Big-IP */
-	"fortinet"       /* Fortinet */
+	"fortinet",      /* Fortinet */
+	"versasase"      /* Versa SASE */
 };
 
 static int openconnect_valid_dns_domain(const char *domain)
@@ -331,6 +332,7 @@ int is_openconnect_running(int unit)
 	}
 	
 	unlink(pidfile);
+	update_openconnect_status(unit, OPENCONNECT_STATE_STOPPED, OPENCONNECT_ERRNO_NONE);
 	return 0;
 }
 
@@ -451,9 +453,9 @@ int start_openconnect_client(int unit)
 {
 	char varname[32], confdir[64], pidfile[64], authfile[128];
 	char certfile[128], keyfile[128], cafile[128];
-	char *server, *username, *password, *authgroup, *cert, *key, *ca;
+	char *server, *username, *password, *authgroup, *cert, *key, *ca, *servercert, *cookie;
 	char *protocol_str, *interface;
-	int protocol, port, disable_ipv6, background, reconnect_timeout;
+	int protocol, port, disable_ipv6, disable_dtls, background, reconnect_timeout;
 	char *argv[64];
 	int argc = 0;
 	pid_t pid;
@@ -492,10 +494,13 @@ int start_openconnect_client(int unit)
 	cert = nvram_pf_safe_get(varname, "cert");
 	key = nvram_pf_safe_get(varname, "key");
 	ca = nvram_pf_safe_get(varname, "ca");
+	servercert = nvram_pf_safe_get(varname, "servercert");
+	cookie = nvram_pf_safe_get(varname, "cookie");
 	protocol_str = nvram_pf_safe_get(varname, "protocol");
 	interface = nvram_pf_safe_get(varname, "interface");
 	port = nvram_pf_get_int(varname, "port");
 	disable_ipv6 = nvram_pf_get_int(varname, "disable_ipv6");
+	disable_dtls = nvram_pf_get_int(varname, "disable_dtls");
 	background = nvram_pf_get_int(varname, "background");
 	reconnect_timeout = nvram_pf_get_int(varname, "reconnect_timeout");
 	
@@ -550,8 +555,11 @@ int start_openconnect_client(int unit)
 		argv[argc++] = username;
 	}
 	
-	/* Password file (contains username and password) */
-	if (username && *username && password && *password) {
+	/* Reuse a persisted Versa session cookie before credential authentication. */
+	if (cookie && *cookie && protocol_str && !strcmp(protocol_str, "versasase")) {
+		argv[argc++] = "--cookie";
+		argv[argc++] = cookie;
+	} else if (username && *username && password && *password) {
 		snprintf(authfile, sizeof(authfile), "%s/auth.txt", confdir);
 		argv[argc++] = "--passwd-on-stdin";
 	}
@@ -570,6 +578,12 @@ int start_openconnect_client(int unit)
 		argv[argc++] = keyfile;
 	}
 	
+	/* Server certificate pin */
+	if (servercert && *servercert) {
+		argv[argc++] = "--servercert";
+		argv[argc++] = servercert;
+	}
+
 	/* CA certificate */
 	if (ca && *ca) {
 		snprintf(cafile, sizeof(cafile), "%s/ca.crt", confdir);
@@ -586,6 +600,10 @@ int start_openconnect_client(int unit)
 		argv[argc++] = "--background";
 	}
 	
+	/* Disable DTLS/ESP */
+	if (disable_dtls)
+		argv[argc++] = "--no-dtls";
+
 	/* Disable IPv6 */
 	if (disable_ipv6) {
 		argv[argc++] = "--disable-ipv6";

@@ -109,7 +109,8 @@
 			["pulse", "Pulse Secure"],
 			["gp", "Palo Alto GlobalProtect"],
 			["f5", "F5 Big-IP"],
-			["fortinet", "Fortinet"]
+			["fortinet", "Fortinet"],
+			["versasase", "Versa Secure Access"]
 		];
 
 		function setOpenConnectServiceSwitch(enabled) {
@@ -180,6 +181,11 @@
 			document.form.openconnect_client_disable_ipv6.value = document.form[prefix + "disable_ipv6"].value;
 			document.form.openconnect_client_reconnect_timeout.value = document.form[prefix + "reconnect_timeout"].value;
 			document.form.openconnect_client_background.value = document.form[prefix + "background"].value;
+			document.form.openconnect_client_servercert.value = document.form[prefix + "servercert"].value;
+			document.form.openconnect_client_disable_dtls.value = document.form[prefix + "disable_dtls"].value;
+			document.form.openconnect_client_redirect_gateway.value = document.form[prefix + "redirect_gateway"].value;
+			document.form.openconnect_client_accept_dns.value = document.form[prefix + "accept_dns"].value;
+			document.form.openconnect_client_accept_domain.value = document.form[prefix + "accept_domain"].value;
 
 			// Load certificates
 			document.getElementById("openconnect_client_ca_textarea").value = decodeURIComponent(document.form[prefix + "ca"].value).replace(/&#10/g, "\n").replace(/&#13/g, "\r");
@@ -197,8 +203,10 @@
 		function update_visibility() {
 			var protocol = document.form.openconnect_client_protocol.value;
 
-			// Some protocols may not need certain fields - customize visibility based on protocol
-			// For now, show all fields for all protocols
+			var authgroup_label = document.getElementById("openconnect_authgroup_label");
+			if (authgroup_label) {
+				authgroup_label.textContent = (protocol == "versasase") ? "Enterprise" : "Auth Group";
+			}
 		}
 
 		function switch_openconnect_unit(unit) {
@@ -304,6 +312,17 @@
 
 			document.form["openconnect_client" + unit + "_background"].disabled = false;
 			document.form["openconnect_client" + unit + "_background"].value = document.form.openconnect_client_background.value;
+
+			document.form["openconnect_client" + unit + "_servercert"].disabled = false;
+			document.form["openconnect_client" + unit + "_servercert"].value = document.form.openconnect_client_servercert.value;
+			document.form["openconnect_client" + unit + "_disable_dtls"].disabled = false;
+			document.form["openconnect_client" + unit + "_disable_dtls"].value = document.form.openconnect_client_disable_dtls.value;
+			document.form["openconnect_client" + unit + "_redirect_gateway"].disabled = false;
+			document.form["openconnect_client" + unit + "_redirect_gateway"].value = document.form.openconnect_client_redirect_gateway.value;
+			document.form["openconnect_client" + unit + "_accept_dns"].disabled = false;
+			document.form["openconnect_client" + unit + "_accept_domain"].disabled = false;
+			document.form["openconnect_client" + unit + "_accept_dns"].value = document.form.openconnect_client_accept_dns.value;
+			document.form["openconnect_client" + unit + "_accept_domain"].value = document.form.openconnect_client_accept_domain.value;
 
 			// Update certificates
 			document.form["openconnect_client" + unit + "_ca"].disabled = false;
@@ -465,6 +484,11 @@
 		<input type="hidden" name="openconnect_client1_ca" value="<% nvram_char_to_ascii("", "openconnect_client1_ca"); %>" disabled>
 		<input type="hidden" name="openconnect_client1_cert" value="<% nvram_char_to_ascii("", "openconnect_client1_cert"); %>" disabled>
 		<input type="hidden" name="openconnect_client1_key" value="<% nvram_char_to_ascii("", "openconnect_client1_key"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_servercert" value="<% nvram_get("openconnect_client1_servercert"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_disable_dtls" value="<% nvram_get("openconnect_client1_disable_dtls"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_redirect_gateway" value="<% nvram_get("openconnect_client1_redirect_gateway"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_accept_dns" value="<% nvram_get("openconnect_client1_accept_dns"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_accept_domain" value="<% nvram_get("openconnect_client1_accept_domain"); %>" disabled>
 
 		<input type="hidden" name="openconnect_client2_enable" value="<% nvram_get("openconnect_client2_enable"); %>"
 		disabled>
@@ -488,6 +512,11 @@
 		<input type="hidden" name="openconnect_client2_ca" value="<% nvram_char_to_ascii("", "openconnect_client2_ca"); %>" disabled>
 		<input type="hidden" name="openconnect_client2_cert" value="<% nvram_char_to_ascii("", "openconnect_client2_cert"); %>" disabled>
 		<input type="hidden" name="openconnect_client2_key" value="<% nvram_char_to_ascii("", "openconnect_client2_key"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_servercert" value="<% nvram_get("openconnect_client2_servercert"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_disable_dtls" value="<% nvram_get("openconnect_client2_disable_dtls"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_redirect_gateway" value="<% nvram_get("openconnect_client2_redirect_gateway"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_accept_dns" value="<% nvram_get("openconnect_client2_accept_dns"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_accept_domain" value="<% nvram_get("openconnect_client2_accept_domain"); %>" disabled>
 
 		<table class="content" align="center" cellpadding="0" cellspacing="0">
 			<tr>
@@ -616,7 +645,7 @@
 													</tr>
 
 													<tr>
-														<th><a class="hintstyle">Auth Group</a></th>
+														<th><a class="hintstyle" id="openconnect_authgroup_label">Auth Group</a></th>
 														<td>
 															<input type="text" maxlength="64" class="input_25_table"
 																name="openconnect_client_authgroup" value="">
@@ -676,7 +705,50 @@
 													</tr>
 
 													<tr>
-														<th><a class="hintstyle">Certificates/Keys</a></th>
+														<th><a class="hintstyle">Server Certificate Pin</a></th>
+<td>
+<input type="text" maxlength="1024" class="input_32_table" name="openconnect_client_servercert" value="">
+<div><span>Optional: pin-sha256:... or sha1:...</span></div>
+</td>
+</tr>
+<tr>
+<th><a class="hintstyle">Disable DTLS</a></th>
+<td>
+<select name="openconnect_client_disable_dtls" class="input_option">
+<option value="0">No</option>
+<option value="1">Yes</option>
+</select>
+</td>
+</tr>
+<tr>
+<th><a class="hintstyle">Redirect All Traffic</a></th>
+<td>
+<select name="openconnect_client_redirect_gateway" class="input_option">
+<option value="0">No</option>
+<option value="1">Yes</option>
+</select>
+</td>
+</tr>
+<tr>
+<th><a class="hintstyle">Accept DNS Servers</a></th>
+<td>
+<select name="openconnect_client_accept_dns" class="input_option">
+<option value="0">No</option>
+<option value="1">Yes</option>
+</select>
+</td>
+</tr>
+<tr>
+<th><a class="hintstyle">Accept DNS Domains</a></th>
+<td>
+<select name="openconnect_client_accept_domain" class="input_option">
+<option value="0">No</option>
+<option value="1">Yes</option>
+</select>
+</td>
+</tr>
+<tr>
+<th><a class="hintstyle">Certificates/Keys</a></th>
 														<td>
 															<input type="button" class="button_gen"
 																value="Edit Certificates" onclick="show_cert_panel();">

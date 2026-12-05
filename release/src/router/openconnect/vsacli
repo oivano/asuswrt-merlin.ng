@@ -1,0 +1,543 @@
+#!/bin/sh
+
+set -eu
+
+CONFIG_DIR=${VSACLI_CONFIG_DIR:-/jffs/configs/versa-sase-client}
+STATE_FILE=$CONFIG_DIR/profile.conf
+OC_PID_FILE=$CONFIG_DIR/openconnect.pid
+
+usage() {
+    cat <<'EOF'
+Versa Secure Access CLI (vsacli)
+
+Usage:
+  vsacli <command> [options]
+
+Commands:
+  vsacli register --fqdn GW --enterprise NAME --user USER [--password PASS]
+                     [--profile NAME] [--protocol versasase]
+                     [--servercert PIN] [--cacert FILE] [--cert FILE] [--key FILE]
+                     [--no-dtls]
+  vsacli connect [--enterprise NAME] [--profile NAME|--group NAME]
+                    [--user USER] [--password PASS]
+  vsacli disconnect [--enterprise NAME] [--profile NAME]
+  vsacli status [--enterprise NAME] [--profile NAME] [--json|--table]
+  vsacli list [--json|--table]
+  vsacli delete --enterprise NAME
+
+Profiles are root-owned and stored under /jffs/configs/versa-sase-client.
+If --password is omitted, the command prompts from the controlling terminal.
+EOF
+}
+
+fail() {
+    echo "vsacli: $*" >&2
+    exit 1
+}
+
+read_password() {
+    if [ -t 0 ]; then
+        printf 'Password: ' >&2
+        stty -echo
+        IFS= read -r VSACLI_PASSWORD
+        stty echo
+        printf '\n' >&2
+    else
+        IFS= read -r VSACLI_PASSWORD
+    fi
+    [ -n "$VSACLI_PASSWORD" ] || fail "password must not be empty"
+}
+
+configure() {
+    gateway=
+    username=
+    password=
+    cacert=
+    servercert=
+    disable_dtls=0
+    protocol=versasase
+
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --gateway) gateway=${2:-}; shift 2 ;;
+            --username) username=${2:-}; shift 2 ;;
+            --password) password=${2:-}; shift 2 ;;
+            --cacert) cacert=${2:-}; shift 2 ;;
+            --servercert) servercert=${2:-}; shift 2 ;;
+            --no-dtls) disable_dtls=1; shift ;;
+            --protocol) protocol=${2:-}; shift 2 ;;
+            *) fail "unknown configure option: $1" ;;
+        esac
+    done
+
+    [ -n "$gateway" ] || fail "--gateway is required"
+    [ "$protocol" = versasase ] || fail "unsupported protocol: $protocol"
+    [ -n "$username" ] || fail "--username is required"
+    case $gateway in *[!0-9A-Za-z.-]*|'') fail "invalid gateway" ;; esac
+    case $username in *[!A-Za-z0-9._@+-]*|'') fail "invalid username" ;; esac
+
+    if [ -z "$password" ]; then
+        read_password
+        password=$VSACLI_PASSWORD
+    fi
+
+    if [ -n "$cacert" ]; then
+        [ -f "$cacert" ] || fail "CA certificate not found: $cacert"
+    fi
+
+    umask 077
+    mkdir -p "$CONFIG_DIR"
+
+    cat > "$STATE_FILE" <<EOF
+GATEWAY=$gateway
+USERNAME=$username
+CACERT=$cacert
+SERVERCERT=$servercert
+DISABLE_DTLS=$disable_dtls
+TRANSPORT=ssl-dtls
+PROTOCOL=versasase
+EOF
+    chmod 0600 "$STATE_FILE"
+
+    printf '%s' "$password" > "$PASSWORD_FILE"
+    chmod 0600 "$PASSWORD_FILE"
+
+    echo "Configured Versa SASE for $gateway as $username"
+}
+
+require_profile() {
+    [ -f "$STATE_FILE" ] || fail "profile not configured; run: vsacli register ..."
+    profile_transport
+}
+
+profile_transport() {
+    if [ -f "$STATE_FILE" ]; then
+        . "$STATE_FILE"
+    else
+        TRANSPORT=ssl-dtls
+    fi
+}
+
+connect() {
+    require_profile
+    profile_transport
+    if [ "$TRANSPORT" = ssl-dtls ]; then
+        command -v openconnect >/dev/null 2>&1 || fail "openconnect is not installed"
+        [ -f "$PASSWORD_FILE" ] || fail "could not read saved credential"
+        password=$(cat "$PASSWORD_FILE")
+        [ -n "$password" ] || fail "could not read saved credential"
+        servercert_option=
+        if [ -n "${SERVERCERT:-}" ]; then
+            servercert_option="--servercert=$SERVERCERT"
+        fi
+        printf '%s\n' "$password" | openconnect --background --pid-file="$OC_PID_FILE" \
+            --passwd-on-stdin --protocol="$PROTOCOL" --user="$USERNAME" \
+            ${servercert_option:+$servercert_option} \
+            --script=/etc/vpnc/vpnc-script "$GATEWAY"
+        return
+    fi
+}
+
+disconnect() {
+    require_profile
+    profile_transport
+    if [ -f "$OC_PID_FILE" ]; then
+        pid=$(cat "$OC_PID_FILE")
+        case $pid in ''|*[!0-9]*) fail "invalid OpenConnect PID" ;; esac
+        kill "$pid" 2>/dev/null || true
+        rm -f "$OC_PID_FILE"
+    else
+        echo "No OpenConnect PID file found"
+    fi
+}
+
+status() {
+    require_profile
+    profile_transport
+    if [ -f "$OC_PID_FILE" ]; then
+        pid=$(cat "$OC_PID_FILE")
+        case $pid in ''|*[!0-9]*) echo "OpenConnect: invalid PID"; return 1 ;; esac
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "OpenConnect: running (pid $pid, protocol versasase)"
+            return 0
+        fi
+    fi
+    echo "OpenConnect: disconnected"
+    return 1
+}
+
+remove_profile() {
+    enterprise=
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --enterprise) enterprise=${2:-}; shift 2 ;;
+            *) fail "unknown remove option: $1" ;;
+        esac
+    done
+
+    if [ -n "$enterprise" ]; then
+        nvram set openconnect_client1_enable="0"
+        /sbin/rc stop_openconnect_client1
+        nvram set openconnect_client1_server=""
+        nvram set openconnect_client1_username=""
+        nvram set openconnect_client1_password=""
+        nvram set openconnect_client1_cert=""
+        nvram set openconnect_client1_key=""
+        nvram set openconnect_client1_ca=""
+        nvram set openconnect_client1_servercert=""
+        nvram set openconnect_client1_cookie=""
+        nvram set openconnect_client1_cookie=""
+        nvram set openconnect_client1_disable_dtls="0"
+        nvram set openconnect_client1_protocol="versasase"
+        nvram commit
+        enterprise_dir=$CONFIG_DIR/enterprises/$enterprise
+        [ -d "$enterprise_dir" ] || fail "enterprise not found: $enterprise"
+        rm -rf "$enterprise_dir"
+        if [ -f "$CONFIG_DIR/selected-enterprise" ] &&
+           [ "$(cat "$CONFIG_DIR/selected-enterprise")" = "$enterprise" ]; then
+            rm -f "$CONFIG_DIR/selected-enterprise"
+        fi
+        echo "Deleted enterprise $enterprise"
+        return
+    fi
+
+    rm -rf "$CONFIG_DIR"
+    echo "Removed Versa SASE profile"
+}
+
+register() {
+    fqdn=
+    enterprise=
+    username=
+    password=
+    profile=default
+    cacert=
+    cert=
+    key=
+    servercert=
+    disable_dtls=0
+    protocol=versasase
+
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --fqdn) fqdn=${2:-}; shift 2 ;;
+            --gateway) fqdn=${2:-}; shift 2 ;;
+            --enterprise) enterprise=${2:-}; shift 2 ;;
+            --user|--username) username=${2:-}; shift 2 ;;
+            --password) password=${2:-}; shift 2 ;;
+            --profile) profile=${2:-}; shift 2 ;;
+            --cacert) cacert=${2:-}; shift 2 ;;
+            --cert) cert=${2:-}; shift 2 ;;
+            --key) key=${2:-}; shift 2 ;;
+            --servercert) servercert=${2:-}; shift 2 ;;
+            --no-dtls) disable_dtls=1; shift ;;
+            --protocol) protocol=${2:-}; shift 2 ;;
+            *) fail "unknown register option: $1" ;;
+        esac
+    done
+
+    [ "$protocol" = versasase ] || fail "unsupported protocol: $protocol"
+    [ -n "$fqdn" ] || fail "--fqdn is required"
+    [ -n "$enterprise" ] || enterprise=$fqdn
+    [ -n "$username" ] || fail "--user is required"
+    if [ -z "$password" ]; then
+        read_password
+        password=$VSACLI_PASSWORD
+    fi
+    case $enterprise in *[!A-Za-z0-9._-]*|'') fail "invalid enterprise name" ;; esac
+    case $profile in *[!A-Za-z0-9._-]*|'') fail "invalid profile name" ;; esac
+
+    enterprise_dir=$CONFIG_DIR/enterprises/$enterprise
+    mkdir -p "$enterprise_dir"
+    profile_dir=$enterprise_dir/profiles/$profile
+    mkdir -p "$profile_dir"
+
+    saved_config_dir=$CONFIG_DIR
+    CONFIG_DIR=$profile_dir
+    STATE_FILE=$CONFIG_DIR/profile.conf
+    OC_PID_FILE=$CONFIG_DIR/openconnect.pid
+    PASSWORD_FILE=$CONFIG_DIR/password
+
+    nvram set openconnect_client1_enable="0"
+    nvram set openconnect_client1_server="$fqdn"
+    nvram set openconnect_client1_port="443"
+    nvram set openconnect_client1_protocol="versasase"
+    nvram set openconnect_client1_username="$username"
+    nvram set openconnect_client1_password="$password"
+    nvram set openconnect_client1_authgroup=""
+    nvram set openconnect_client1_interface="tun11"
+    nvram set openconnect_client1_disable_ipv6="0"
+    nvram set openconnect_client1_reconnect_timeout="300"
+    nvram set openconnect_client1_background="1"
+    nvram set openconnect_client1_redirect_gateway="1"
+    nvram set openconnect_client1_accept_dns="1"
+    nvram set openconnect_client1_accept_domain="1"
+    nvram set openconnect_client1_servercert="${servercert:-}"
+    nvram set openconnect_client1_cookie=""
+    nvram set openconnect_client1_disable_dtls="${disable_dtls:-0}"
+
+    if [ -n "${cacert:-}" ]; then
+        nvram set openconnect_client1_ca="$(cat "$cacert")"
+    else
+        nvram set openconnect_client1_ca=""
+    fi
+    if [ -n "${cert:-}" ]; then
+        nvram set openconnect_client1_cert="$(cat "$cert")"
+    else
+        nvram set openconnect_client1_cert=""
+    fi
+    if [ -n "${key:-}" ]; then
+        nvram set openconnect_client1_key="$(cat "$key")"
+    else
+        nvram set openconnect_client1_key=""
+    fi
+    nvram commit
+
+    if [ "$disable_dtls" = 1 ]; then
+        configure --gateway "$fqdn" --username "$username" --password "$password" --protocol versasase --no-dtls \
+            ${cacert:+--cacert "$cacert"} ${servercert:+--servercert "$servercert"}
+    else
+        configure --gateway "$fqdn" --username "$username" --password "$password" --protocol versasase \
+            ${cacert:+--cacert "$cacert"} ${servercert:+--servercert "$servercert"}
+    fi
+
+    cat > "$enterprise_dir/profile.conf.tmp" <<EOF
+ENTERPRISE=$enterprise
+FQDN=$fqdn
+PROFILE=$profile
+EOF
+    mv "$enterprise_dir/profile.conf.tmp" "$enterprise_dir/profile.conf"
+    printf '%s\n' "$enterprise" > "$saved_config_dir/selected-enterprise"
+    chmod 0600 "$enterprise_dir/profile.conf"
+    CONFIG_DIR=$saved_config_dir
+}
+
+list_profiles() {
+    format=human
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --json) format=json ;; 
+            --table) format=table ;;
+            *) fail "unknown list option: $1" ;;
+        esac
+    done
+
+    enterprise_root=$CONFIG_DIR/enterprises
+    [ -d "$enterprise_root" ] || {
+        if [ "$format" = json ]; then echo '{"enterprises":[]}'; else echo 'No registered enterprises'; fi
+        return
+    }
+
+    if [ "$format" = json ]; then
+        printf '{"enterprises":['
+        comma=
+        for enterprise_dir in "$enterprise_root"/*; do
+            [ -d "$enterprise_dir" ] || continue
+            enterprise=$(basename "$enterprise_dir")
+            profile_count=$(find "$enterprise_dir/profiles" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+            server=$(nvram get openconnect_client1_server 2>/dev/null)
+            username=$(nvram get openconnect_client1_username 2>/dev/null)
+            protocol=$(nvram get openconnect_client1_protocol 2>/dev/null)
+            state=$(nvram get openconnect_client1_state 2>/dev/null)
+            printf '%s{"enterprise":"%s","profiles":%d,"gateway":"%s","username":"%s","protocol":"%s","state":%d}' \
+                "$comma" "$enterprise" "$profile_count" "${server:-}" "${username:-}" "${protocol:-versasase}" "${state:-0}"
+            comma=,
+        done
+        echo ']}'
+        return
+    fi
+
+    if [ "$format" = table ]; then
+        printf '%-24s %-8s\n' ENTERPRISE PROFILES
+        for enterprise_dir in "$enterprise_root"/*; do
+            [ -d "$enterprise_dir" ] || continue
+            enterprise=$(basename "$enterprise_dir")
+            profile_count=$(find "$enterprise_dir/profiles" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+            printf '%-24s %-8s\n' "$enterprise" "$profile_count"
+        done
+        return
+    fi
+
+    for enterprise_dir in "$enterprise_root"/*; do
+        [ -d "$enterprise_dir" ] || continue
+        enterprise=$(basename "$enterprise_dir")
+        echo "Enterprise: $enterprise"
+        for profile_dir in "$enterprise_dir/profiles"/*; do
+            [ -d "$profile_dir" ] || continue
+            profile=$(basename "$profile_dir")
+            if [ -f "$profile_dir/profile.conf" ]; then
+                . "$profile_dir/profile.conf"
+                echo "  Profile: $profile ($GATEWAY as $USERNAME, $TRANSPORT)"
+            fi
+        done
+    done
+}
+
+use_profile() {
+    enterprise=${1:-}
+    profile=${2:-default}
+
+    if [ -z "$enterprise" ] && [ -f "$CONFIG_DIR/selected-enterprise" ]; then
+        enterprise=$(cat "$CONFIG_DIR/selected-enterprise")
+    fi
+    [ -n "$enterprise" ] || enterprise=versa-sase
+
+    if [ -d "$CONFIG_DIR/enterprises/$enterprise/profiles/$profile" ]; then
+        profile_dir=$CONFIG_DIR/enterprises/$enterprise/profiles/$profile
+    elif [ -f "$STATE_FILE" ]; then
+        profile_dir=$CONFIG_DIR
+    else
+        fail "profile not found: $enterprise/$profile"
+    fi
+
+    STATE_FILE=$profile_dir/profile.conf
+    OC_PID_FILE=$profile_dir/openconnect.pid
+    PASSWORD_FILE=$profile_dir/password
+}
+
+disconnect_named() {
+    enterprise=
+    profile=default
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --enterprise) enterprise=${2:-}; shift 2 ;;
+            --profile) profile=${2:-}; shift 2 ;;
+            *) fail "unknown disconnect option: $1" ;;
+        esac
+    done
+    nvram set openconnect_client1_enable="0"
+    nvram commit
+    /sbin/rc stop_openconnect_client1
+}
+
+connect_named() {
+    enterprise=
+    profile=default
+    group=
+    username=
+    password=
+
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --enterprise) enterprise=${2:-}; shift 2 ;;
+            --profile) profile=${2:-}; shift 2 ;;
+            --group) group=${2:-}; profile=${2:-}; shift 2 ;;
+            --user) username=${2:-}; shift 2 ;;
+            --password) password=${2:-}; shift 2 ;;
+            *) fail "unknown connect option: $1" ;;
+        esac
+    done
+
+    if [ -n "$username" ] || [ -n "$password" ]; then
+        fail "named credential overrides require an updated registration"
+    fi
+    server=$(nvram get openconnect_client1_server 2>/dev/null)
+    protocol=$(nvram get openconnect_client1_protocol 2>/dev/null)
+    [ -n "$server" ] || fail "profile not registered; run: vsacli register ..."
+    nvram set openconnect_client1_enable="1"
+    nvram commit
+    /sbin/rc start_openconnect_client1
+    echo "Started SSL/DTLS Versa SASE client 1"
+}
+
+reconcile_status() {
+    pidfile=/var/run/openconnect_1.pid
+    if [ -f "$pidfile" ]; then
+        pid=$(cat "$pidfile")
+        case $pid in ''|*[!0-9]*) pid=0 ;; esac
+        if [ "$pid" -gt 0 ] 2>/dev/null && ! kill -0 "$pid" 2>/dev/null; then
+            nvram set openconnect_client1_state="0"
+            nvram set openconnect_client1_errno="0"
+            nvram set openconnect_client1_addr=""
+            nvram set openconnect_client1_rip=""
+            nvram commit
+        fi
+    elif [ "$(nvram get openconnect_client1_state 2>/dev/null)" = 2 ]; then
+        nvram set openconnect_client1_state="0"
+        nvram set openconnect_client1_errno="0"
+        nvram set openconnect_client1_addr=""
+        nvram set openconnect_client1_rip=""
+        nvram commit
+    fi
+}
+
+status_json() {
+    reconcile_status
+    profile_dir=
+    if [ -n "${1:-}" ]; then
+        enterprise=$1
+        profile=${2:-default}
+        profile_dir=$CONFIG_DIR/enterprises/$enterprise/profiles/$profile
+    elif [ -f "$CONFIG_DIR/selected-enterprise" ]; then
+        enterprise=$(cat "$CONFIG_DIR/selected-enterprise")
+        profile_dir=$(find "$CONFIG_DIR/enterprises/$enterprise/profiles" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed -n '1p')
+    fi
+
+    state=$(nvram get openconnect_client1_state 2>/dev/null)
+    errno=$(nvram get openconnect_client1_errno 2>/dev/null)
+    server=$(nvram get openconnect_client1_server 2>/dev/null)
+    username=$(nvram get openconnect_client1_username 2>/dev/null)
+    protocol=$(nvram get openconnect_client1_protocol 2>/dev/null)
+    addr=$(nvram get openconnect_client1_addr 2>/dev/null)
+    rip=$(nvram get openconnect_client1_rip 2>/dev/null)
+    state=${state:-0}
+    errno=${errno:-0}
+    if [ "$state" = 2 ]; then connected=true; else connected=false; fi
+    printf '{"connected":%s,"transport":"ssl-dtls","enterprise":"%s","profile":"%s","gateway":"%s","username":"%s","protocol":"%s","state":%s,"errno":%s,"tunnel_ip":"%s","gateway_ip":"%s"}\n' \
+        "$connected" "${enterprise:-}" "${profile:-}" "${server:-}" "${username:-}" "${protocol:-versasase}" "$state" "$errno" "${addr:-}" "${rip:-}"
+}
+
+status_named() {
+    enterprise=
+    profile=
+    format=human
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --enterprise) enterprise=${2:-}; shift 2 ;;
+            --profile) profile=${2:-}; shift 2 ;;
+            --json) format=json ;;
+            --table) format=table ;;
+            *) fail "unknown status option: $1" ;;
+        esac
+    done
+
+    reconcile_status
+    if [ "$format" = json ]; then
+        state=$(nvram get openconnect_client1_state 2>/dev/null)
+        errno=$(nvram get openconnect_client1_errno 2>/dev/null)
+        server=$(nvram get openconnect_client1_server 2>/dev/null)
+        username=$(nvram get openconnect_client1_username 2>/dev/null)
+        protocol=$(nvram get openconnect_client1_protocol 2>/dev/null)
+        printf '{"state":%s,"errno":%s,"transport":"ssl-dtls","gateway":"%s","username":"%s","protocol":"%s"}\n' "${state:-0}" "${errno:-0}" "${server:-}" "${username:-}" "${protocol:-versasase}"
+        return
+    fi
+
+    state=$(nvram get openconnect_client1_state 2>/dev/null)
+    errno=$(nvram get openconnect_client1_errno 2>/dev/null)
+    server=$(nvram get openconnect_client1_server 2>/dev/null)
+    username=$(nvram get openconnect_client1_username 2>/dev/null)
+    protocol=$(nvram get openconnect_client1_protocol 2>/dev/null)
+    case ${state:-0} in
+        2) state_text=connected ;;
+        1) state_text=connecting ;;
+        0) state_text=stopped ;;
+        *) state_text=error ;;
+    esac
+    echo "SSL/DTLS: $state_text (state=${state:-0}, errno=${errno:-0})"
+    echo "Gateway: ${server:-not registered}"
+    echo "Username: ${username:-none}"
+    echo "Protocol: ${protocol:-versasase}"
+}
+
+[ $# -gt 0 ] || { usage; exit 1; }
+
+case $1 in
+    register) shift; register "$@" ;;
+    connect) shift; connect_named "$@" ;;
+    disconnect) shift; disconnect_named "$@" ;;
+    status) shift; status_named "$@" ;;
+    list) shift; list_profiles "$@" ;;
+    delete) shift; remove_profile "$@" ;;
+    help|-h|--help) usage ;;
+    *) fail "unknown command: $1" ;;
+ esac

@@ -44,7 +44,8 @@ typedef enum {
 	OPENCONNECT_PROTO_PULSE = 2,     /* Pulse Secure */
 	OPENCONNECT_PROTO_GP = 3,        /* GlobalProtect */
 	OPENCONNECT_PROTO_F5 = 4,        /* F5 Big-IP */
-	OPENCONNECT_PROTO_FORTINET = 5   /* Fortinet */
+	OPENCONNECT_PROTO_FORTINET = 5,   /* Fortinet */
+	OPENCONNECT_PROTO_VERSASASE = 6  /* Versa SASE */
 } openconnect_protocol_t;
 
 /* Function prototypes */

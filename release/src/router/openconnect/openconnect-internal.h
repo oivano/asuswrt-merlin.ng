@@ -1575,6 +1575,7 @@ void release_pcsc_ctx(struct openconnect_info *info);
 
 /* auth.c */
 int cstp_obtain_cookie(struct openconnect_info *vpninfo);
+int versasase_obtain_cookie(struct openconnect_info *vpninfo);
 int set_csd_user(struct openconnect_info *vpninfo);
 
 /* auth-common.c */
