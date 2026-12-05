@@ -153,38 +153,19 @@ else
 var openvpnd_connected_clients = [];
 var openvpn_clientlist_array = decodeURIComponent('<% nvram_char_to_ascii("", "vpn_server_ccd_val"); %>');
 var ciphersarray = [
-	["AES-128-CBC"],
-	["AES-192-CBC"],
-	["AES-256-CBC"],
-	["AES-128-GCM"],
-	["AES-192-GCM"],
 	["AES-256-GCM"],
-	["BF-CBC"],
-	["CAST5-CBC"],
-	["CAMELLIA-128-CBC"],
-	["CAMELLIA-192-CBC"],
-	["CAMELLIA-256-CBC"],
-	["DES-CBC"],
-	["DES-EDE-CBC"],
-	["DES-EDE3-CBC"],
-	["DESX-CBC"],
-	["IDEA-CBC"],
-	["RC2-40-CBC"],
-	["RC2-64-CBC"],
-	["RC2-CBC"],
-	["RC5-CBC"],
-	["SEED-CBC"]
+	["AES-192-GCM"],
+	["AES-128-GCM"],
+	["AES-256-CBC"],
+	["AES-192-CBC"],
+	["AES-128-CBC"]
 ];
 
 var hmacarray = [
-        ["MD 5", "MD5"],
-        ["SHA 1", "SHA1"],
         ["SHA 224", "SHA224"],
         ["SHA 256", "SHA256"],
         ["SHA 384", "SHA384"],
-        ["SHA 512", "SHA512"],
-        ["RIPEMD 160", "RIPEMD160"],
-        ["RSA MD4", "RSA-MD4"]
+	["SHA 512", "SHA512"]
 ];
 
 var wans_mode ='<% nvram_get("wans_mode"); %>';
@@ -232,15 +213,27 @@ function initial(){
 	allowed_openvpn_clientlist();
 	
 	//generate select option of cipher list
-	add_option(document.form.vpn_server_cipher, "Default","default",(currentcipher == "default"));
-	add_option(document.form.vpn_server_cipher, "None","none",(currentcipher == "none"));	
+	var current_cipher_supported = (currentcipher == "default");
+	for(var i = 0; i < ciphersarray.length; i += 1){
+		if(currentcipher == ciphersarray[i][0])
+			current_cipher_supported = true;
+	}
+	add_option(document.form.vpn_server_cipher, "Default (AES-128-CBC)","default",(currentcipher == "default"));
+	if(!current_cipher_supported)
+		add_option(document.form.vpn_server_cipher, (currentcipher == "none") ? "Saved legacy value: no encryption" : "Saved legacy cipher", currentcipher, true);
 	for(var i = 0; i < ciphersarray.length; i += 1){
 		add_option(document.form.vpn_server_cipher, ciphersarray[i][0], ciphersarray[i][0], (currentcipher == ciphersarray[i][0]));
 	}
 
 	//generate select option of auth digests list
-	add_option(document.form.vpn_server_digest, "Default","default",(currentdigest == "default"));
-	add_option(document.form.vpn_server_digest, "None","none",(currentdigest == "none"));
+	var current_digest_supported = (currentdigest == "default");
+	for(var i = 0; i < hmacarray.length; i += 1){
+		if(currentdigest == hmacarray[i][1])
+			current_digest_supported = true;
+	}
+	add_option(document.form.vpn_server_digest, "Default (SHA1)","default",(currentdigest == "default"));
+	if(!current_digest_supported)
+		add_option(document.form.vpn_server_digest, (currentdigest == "none") ? "Saved legacy value: no HMAC" : "Saved legacy digest", currentdigest, true);
 	for(var i = 0; i < hmacarray.length; i += 1){
 		add_option(document.form.vpn_server_digest, hmacarray[i][0], hmacarray[i][1], (currentdigest == hmacarray[i][1]));
 	}
@@ -248,6 +241,8 @@ function initial(){
 	// We don't use the global switch, so set it to current instance state instead
 	document.form.VPNServer_enable.value = vpn_server_enable;
 	setOpenVPNServerSwitch(vpn_server_enable == "1");
+	if(document.form.vpn_server_tls_keysize.value != "1")
+		vpnServerTlsKeysize(document.getElementById("vpn_server_tls_keysize_basic_1"));
 
 	updateCRTValue();
 	enable_server_igncrt(current_server_igncrt);
@@ -430,6 +425,30 @@ function openvpnd_connected_status() {
 			}
 		}
 
+		function validateDataCipherList(){
+			var input = document.form.vpn_server_ncp_ciphers.value.replace(/^\s+|\s+$/g, "");
+			if(input == "")
+				return true;
+
+			var allowed = "|AES-256-GCM|AES-192-GCM|AES-128-GCM|CHACHA20-POLY1305|AES-256-CBC|AES-192-CBC|AES-128-CBC|";
+			var requested = input.split(":");
+			var normalized = [];
+			var seen = {};
+			for(var i = 0; i < requested.length; i += 1){
+				var cipher = requested[i].replace(/^\s+|\s+$/g, "").toUpperCase();
+				if(cipher == "" || allowed.indexOf("|" + cipher + "|") < 0 || seen[cipher]){
+					alert("Use a colon-separated list of supported data ciphers without duplicates.");
+					document.form.vpn_server_ncp_ciphers.focus();
+					document.form.vpn_server_ncp_ciphers.select();
+					return false;
+				}
+				seen[cipher] = true;
+				normalized.push(cipher);
+			}
+			document.form.vpn_server_ncp_ciphers.value = normalized.join(":");
+			return true;
+		}
+
 		function applyRule(){
 	var validForm = function() {
 		if (!validator.numberRange(document.form.vpn_server_port, 1, 65535) ||
@@ -449,6 +468,8 @@ function openvpnd_connected_status() {
 		return true;
 	};
 	if(!validForm())
+		return false;
+	if(getRadioValue(document.form.vpn_server_crypt) == "tls" && !validateDataCipherList())
 		return false;
 
 	var confirmFlag = true;
@@ -1049,6 +1070,7 @@ function update_visibility(){
 	showhide("server_dhcp",((auth == "tls") && (iface == "tap")));
 	showhide("server_range", ((dhcp == 0) && (auth == "tls") && (iface == "tap")));
 	showhide("server_tls_crypto_tr", ((auth == "tls") || (auth == "secret")));		//add by Viz
+	showhide("static_key_hint", (auth == "secret"));
 	showhide("server_igncrt", (userpass == 1) && (auth == "tls"));
 	showhide("ncp_ciphers", (auth == "tls"));
 	showhide("server_cipher", (auth == "secret"));
@@ -1297,7 +1319,7 @@ function enable_server_igncrt(flag){
 
 function vpnServerTlsKeysize(_obj) {
 	document.form.vpn_server_tls_keysize.value = _obj.value;
-	setRadioValue(document.form.vpn_server_tls_keysize_basic, _obj.value);
+	_obj.checked = true;
 }
 
 function update_cipher() {
@@ -1307,10 +1329,9 @@ function update_cipher() {
 		$("#cipher_hint").css("display", "");
 }
 function update_digest() {
-	$("#digest_hint").css("display", "none");
 	var digest = document.form.vpn_server_digest.value;
-	if(digest == "MD5" || digest == "RSA-MD4")
-		$("#digest_hint").css("display", "");
+	var recommended = (digest == "SHA224" || digest == "SHA256" || digest == "SHA384" || digest == "SHA512");
+	$("#digest_hint").css("display", recommended ? "none" : "");
 }
 
 function exportCert() {
@@ -1590,6 +1611,7 @@ function handle_ipv6_submit_settings(){
 <input type="hidden" name="vpn_serverx_start" value="<% nvram_get("vpn_serverx_start"); %>">
 <input type="hidden" name="vpn_server_ccd_val" value="">
 <input type="hidden" name="vpn_server_tls_keysize" value="<% nvram_get("vpn_server_tls_keysize"); %>">
+<input type="hidden" name="vpn_server_comp" value="<% nvram_get("vpn_server_comp"); %>">
 <table class="content" align="center" cellpadding="0" cellspacing="0">
 	<tr>
 		<td width="17">&nbsp;</td>		
@@ -1645,8 +1667,6 @@ function handle_ipv6_submit_settings(){
 										<tr id="trRSAEncryptionBasic">
 											<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,8);"><#RSA_Encryption#></a></th>
 											<td>
-												<input type="radio" name="vpn_server_tls_keysize_basic" id="vpn_server_tls_keysize_basic_0" class="input" value="0" <% nvram_match_x("", "vpn_server_tls_keysize", "0", "checked"); %> onchange="vpnServerTlsKeysize(this);">
-												<label for='vpn_server_tls_keysize_basic_0'>1024 bit<!--untranslated--></label>
 												<input type="radio" name="vpn_server_tls_keysize_basic" id="vpn_server_tls_keysize_basic_1" class="input" value="1" <% nvram_match_x("", "vpn_server_tls_keysize", "1", "checked"); %> onchange="vpnServerTlsKeysize(this);">
 												<label for='vpn_server_tls_keysize_basic_1'>2048 bit<!--untranslated--></label>
 											</td>
@@ -1654,12 +1674,13 @@ function handle_ipv6_submit_settings(){
 										<tr id="trClientWillUseVPNToAccess">
 											<th><#vpn_access#></th>
 											<td>
-												<input type="radio" name="vpn_server_client_access" class="input" value="0" <% nvram_match_x("", "vpn_server_client_access", "0", "checked"); %>>
+												<input type="radio" name="vpn_server_client_access" id="vpn_server_client_access_local" class="input" value="0" <% nvram_match_x("", "vpn_server_client_access", "0", "checked"); %>>
 												<label for="vpn_server_client_access_local">LAN only</label>
-												<input type="radio" name="vpn_server_client_access" class="input" value="1" <% nvram_match_x("", "vpn_server_client_access", "1", "checked"); %>>
+												<input type="radio" name="vpn_server_client_access" id="vpn_server_client_access_internet" class="input" value="1" <% nvram_match_x("", "vpn_server_client_access", "1", "checked"); %>>
 												<label for="vpn_server_client_access_internet">Internet only</label>
-												<input type="radio" name="vpn_server_client_access" class="input" value="2" <% nvram_match_x("", "vpn_server_client_access", "2", "checked"); %>>
+												<input type="radio" name="vpn_server_client_access" id="vpn_server_client_access_both" class="input" value="2" <% nvram_match_x("", "vpn_server_client_access", "2", "checked"); %>>
 												<label for="vpn_server_client_access_both">Both</label>
+												<div class="formfontdesc">Controls which routes connected clients use; it does not change the server address in the exported profile.</div>
 											</td>
 										</tr>
 										<tr id="openvpn_export" style="display:none;" data-group="cert_btn">
@@ -1668,6 +1689,7 @@ function handle_ipv6_submit_settings(){
 												<div id="export_div">
 													<input id="exportToLocal" class="button_gen" type="button" value="<#btn_Export#>" />
 												</div>
+												<div class="formfontdesc">The exported profile uses the configured DDNS hostname after a successful update; otherwise it uses the current WAN IP. <a href="/Advanced_ASUSDDNS_Content.asp" target="_blank" style="text-decoration:underline;">Configure DDNS</a>.</div>
 												<script type="text/javascript">
 													document.getElementById("exportToLocal").onclick = function(){
 													location.href = 'client<% nvram_get("vpn_server_unit"); %>.ovpn';
@@ -1797,9 +1819,10 @@ function handle_ipv6_submit_settings(){
 												<td>
 													<span id="crypt_span" style="color:#FFFFFF;">
 														<input type="radio" name="vpn_server_crypt" onclick="update_visibility();" class="input" value="tls" <% nvram_match_x("", "vpn_server_crypt", "tls", "checked"); %>>TLS
-														<input type="radio" name="vpn_server_crypt" onclick="update_visibility();" class="input" value="secret" <% nvram_match_x("", "vpn_server_crypt", "secret", "checked"); %>>Static Key
+													<input type="radio" name="vpn_server_crypt" onclick="update_visibility();" class="input" value="secret" <% nvram_match_x("", "vpn_server_crypt", "secret", "checked"); %>>Static Key (legacy, insecure)
 													</span>
 													<span id="Fixed_tls_crypto" style="color:#FFFFFF;display:none;">TLS</span>
+													<span id="static_key_hint" class="hint-color" style="display:none;">Legacy mode: the generated configuration enables allow-deprecated-insecure-static-crypto. Prefer TLS mode.</span>
 												</td>
 											</tr>
 											<tr id="server_tls_crypto_tr">
@@ -1831,15 +1854,15 @@ function handle_ipv6_submit_settings(){
 														<option value="2" <% nvram_match("vpn_server_hmac","2","selected"); %> >Bi-directional Auth</option>
 														<option value="0" <% nvram_match("vpn_server_hmac","0","selected"); %> >Incoming Auth (0)</option>
 														<option value="1" <% nvram_match("vpn_server_hmac","1","selected"); %> >Outgoing Auth (1)</option>
-														<option value="3" <% nvram_match("vpn_server_hmac","3","selected"); %> >Encrypt channel</option>
+														<option value="3" <% nvram_match("vpn_server_hmac","3","selected"); %> >Encrypt and authenticate (tls-crypt)</option>
 													</select>
 												</td>
 											</tr>
 											<tr>
-											<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,26);">HMAC Authentication<!--untranslated--></a></th>
+											<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,26);">Data-channel / tls-auth HMAC digest<!--untranslated--></a></th>
 												<td>
 													<select name="vpn_server_digest" class="input_option" onChange="update_digest();"></select>
-													<span id="digest_hint" class="hint-color">(Not recommended)<!--untranslated--></span>
+													<span id="digest_hint" class="hint-color">SHA-256 or stronger is recommended. AEAD ignores this digest for the data channel; tls-auth still uses it.</span>
 												</td>
 											</tr>
 											<tr id="server_snnm">
@@ -1910,27 +1933,14 @@ function handle_ipv6_submit_settings(){
 												<th>Data ciphers</th>
 												<td>
 													<input type="text" maxlength="127" class="input_32_table" name="vpn_server_ncp_ciphers" value="<% nvram_get("vpn_server_ncp_ciphers"); %>" autocorrect="off" autocapitalize="off" spellcheck="false">
-														<span class="hint-color">Negotiated in preference order. Default: AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305</span>
+														<span class="hint-color">Colon-separated. Exported profiles require OpenVPN 2.5+. AES-GCM and ChaCha20-Poly1305 are recommended; AES-CBC is for legacy peers.</span>
 												</td>
 											</tr>
 											<tr id="server_cipher">
-												<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,17);">Cipher</a></th>
+												<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,17);">Static-key cipher</a></th>
 												<td>
 													<select name="vpn_server_cipher" class="input_option" onChange="update_cipher();"></select>
 													<span id="cipher_hint" class="hint-color">(Default : AES-128-CBC)</span>
-												</td>
-											</tr>
-											<tr>
-												<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,18);"><#vpn_openvpn_Compression#></a></th>
-												<td>
-													<select name="vpn_server_comp" class="input_option" onclick="update_visibility();">
-														<option value="-1" <% nvram_match("vpn_server_comp","-1","selected"); %> ><#WLANConfig11b_WirelessCtrl_buttonname#></option>
-														<option value="no" <% nvram_match("vpn_server_comp","no","selected"); %> ><#wl_securitylevel_0#></option>
-														<option value="yes" <% nvram_match("vpn_server_comp","yes","selected"); %> >LZO</option>
-														<option value="adaptive" <% nvram_match("vpn_server_comp","adaptive","selected"); %> > LZO Adaptive</option>
-														<option value="lz4" <% nvram_match("vpn_server_comp","lz4","selected"); %> >LZ4</option>
-														<option value="lz4-v2" <% nvram_match("vpn_server_comp","lz4-v2","selected"); %> >LZ4-V2</option>
-													</select>
 												</td>
 											</tr>
 											<tr>
@@ -2012,6 +2022,7 @@ function handle_ipv6_submit_settings(){
 
 											<tr>
 												<td>
+													<p class="hint-color">Custom directives are passed through to the installed OpenVPN binary. Unsupported or conflicting options can prevent startup.</p>
 													<textarea rows="8" class="textarea_ssh_table" spellcheck="false" style="width:99%;" name="vpn_server_custom3" cols="55" maxlength="4095"><% nvram_clean_get("vpn_server_custom3"); %></textarea>
 												</td>
 											</tr>

@@ -718,7 +718,7 @@ add_option (char *p[], int line, int unit)
 			return VPN_UPLOAD_NEED_CRL;
 		}
 	}
-	else if (streq (p[0], "ncp-ciphers") && p[1])
+	else if ((streq (p[0], "data-ciphers") || streq (p[0], "ncp-ciphers")) && p[1])
 	{
 		nvram_pf_set(prefix, "ncp_ciphers", p[1]);
 	}
