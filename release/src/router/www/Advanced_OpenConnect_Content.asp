@@ -125,6 +125,7 @@
 			var was_enabled = document.getElementById("radio_openconnect_enable").classList.contains("on");
 			var enable = !was_enabled;
 			setOpenConnectServiceSwitch(enable);
+			document.form.openconnect_client_enable.value = enable ? "1" : "0";
 			document.form.action_script.value = (enable ? "start_openconnect_client" : "stop_openconnect_client") + openconnect_client_unit;
 			document.form.action_wait.value = 10;
 
@@ -139,6 +140,8 @@
 
 		function initial() {
 			show_menu();
+			document.form.client_unit_select.value = openconnect_client_unit;
+			document.form.openconnect_client_unit.value = openconnect_client_unit;
 			setOpenConnectServiceSwitch(client_state > 0);
 
 			if (openvpnd_support || vpnc_support || ipsec_cli_support) {
@@ -147,10 +150,9 @@
 				document.getElementById("divSwitchMenu").style.display = "";
 			}
 
-			load_openconnect_config();
-
 			// Initialize protocol dropdown
 			add_protocol_options();
+			load_openconnect_config();
 
 		}
 
@@ -164,27 +166,28 @@
 
 		function load_openconnect_config() {
 			var unit = parseInt(openconnect_client_unit);
+			var prefix = "openconnect_client" + unit + "_";
 
 			// Load configuration from NVRAM
-			document.form.openconnect_client_enable.value = '<% nvram_get("openconnect_client' + unit + '_enable"); %>';
-			document.form.openconnect_client_server.value = '<% nvram_get("openconnect_client' + unit + '_server"); %>';
-			document.form.openconnect_client_port.value = '<% nvram_get("openconnect_client' + unit + '_port"); %>';
-			document.form.openconnect_client_protocol.value = '<% nvram_get("openconnect_client' + unit + '_protocol"); %>';
-			document.form.openconnect_client_username.value = '<% nvram_get("openconnect_client' + unit + '_username"); %>';
-			document.form.openconnect_client_password.value = '<% nvram_get("openconnect_client' + unit + '_password"); %>';
-			document.form.openconnect_client_authgroup.value = '<% nvram_get("openconnect_client' + unit + '_authgroup"); %>';
-			document.form.openconnect_client_interface.value = '<% nvram_get("openconnect_client' + unit + '_interface"); %>';
-			document.form.openconnect_client_disable_ipv6.value = '<% nvram_get("openconnect_client' + unit + '_disable_ipv6"); %>';
-			document.form.openconnect_client_reconnect_timeout.value = '<% nvram_get("openconnect_client' + unit + '_reconnect_timeout"); %>';
-			document.form.openconnect_client_background.value = '<% nvram_get("openconnect_client' + unit + '_background"); %>';
+			document.form.openconnect_client_enable.value = document.form[prefix + "enable"].value;
+			document.form.openconnect_client_server.value = document.form[prefix + "server"].value;
+			document.form.openconnect_client_port.value = document.form[prefix + "port"].value;
+			document.form.openconnect_client_protocol.value = document.form[prefix + "protocol"].value;
+			document.form.openconnect_client_username.value = document.form[prefix + "username"].value;
+			document.form.openconnect_client_password.value = decodeURIComponent(document.form[prefix + "password"].value);
+			document.form.openconnect_client_authgroup.value = document.form[prefix + "authgroup"].value;
+			document.form.openconnect_client_interface.value = document.form[prefix + "interface"].value;
+			document.form.openconnect_client_disable_ipv6.value = document.form[prefix + "disable_ipv6"].value;
+			document.form.openconnect_client_reconnect_timeout.value = document.form[prefix + "reconnect_timeout"].value;
+			document.form.openconnect_client_background.value = document.form[prefix + "background"].value;
 
 			// Load certificates
-			document.getElementById("openconnect_client_ca_textarea").value = decodeURIComponent('<% nvram_char_to_ascii("", "openconnect_client' + unit + '_ca"); %>').replace(/&#10/g, "\n").replace(/&#13/g, "\r");
-			document.getElementById("openconnect_client_cert_textarea").value = decodeURIComponent('<% nvram_char_to_ascii("", "openconnect_client' + unit + '_cert"); %>').replace(/&#10/g, "\n").replace(/&#13/g, "\r");
-			document.getElementById("openconnect_client_key_textarea").value = decodeURIComponent('<% nvram_char_to_ascii("", "openconnect_client' + unit + '_key"); %>').replace(/&#10/g, "\n").replace(/&#13/g, "\r");
+			document.getElementById("openconnect_client_ca_textarea").value = decodeURIComponent(document.form[prefix + "ca"].value).replace(/&#10/g, "\n").replace(/&#13/g, "\r");
+			document.getElementById("openconnect_client_cert_textarea").value = decodeURIComponent(document.form[prefix + "cert"].value).replace(/&#10/g, "\n").replace(/&#13/g, "\r");
+			document.getElementById("openconnect_client_key_textarea").value = decodeURIComponent(document.form[prefix + "key"].value).replace(/&#10/g, "\n").replace(/&#13/g, "\r");
 
 			// Set automatic start at boot time
-			var openconnect_clientx_eas = '<% nvram_get("openconnect_clientx_eas"); %>';
+			var openconnect_clientx_eas = document.form.openconnect_clientx_eas.value;
 			var autostart = (openconnect_clientx_eas.indexOf('' + unit) >= 0) ? "1" : "0";
 			setRadioValue(document.form.openconnect_client_x_eas, autostart);
 
@@ -201,8 +204,7 @@
 		function switch_openconnect_unit(unit) {
 			if (unit < 1 || unit > 2) return;
 
-			openconnect_client_unit = unit.toString();
-			document.form.openconnect_client_unit.value = openconnect_client_unit;
+			document.form.openconnect_client_unit.value = unit.toString();
 
 			// Save current config before switching
 			applyRule(0);
@@ -215,8 +217,9 @@
 				return false;
 			}
 
-			if (!validator.validIPForm(document.form.openconnect_client_server, 0) &&
-				validator.domainName(document.form.openconnect_client_server) != "") {
+			var server_address = document.form.openconnect_client_server;
+			var server_address_error = validator.domainName(server_address);
+			if (server_address_error != "" && !validator.ipv4_addr(server_address.value)) {
 				alert("Invalid server address format!");
 				document.form.openconnect_client_server.focus();
 				return false;
@@ -249,6 +252,10 @@
 			}
 
 			var unit = parseInt(openconnect_client_unit);
+			if (manual_switch === 0)
+				document.form.action_script.value = "";
+			else if (manual_switch !== 1)
+				document.form.action_script.value = "restart_openconnect_client" + unit;
 
 			// Update automatic start at boot time setting
 			var tmp_value = "";
@@ -422,71 +429,65 @@
 	<iframe name="hidden_frame" id="hidden_frame" src="" width="0" height="0" frameborder="0"></iframe>
 
 	<form method="post" name="form" id="ruleForm" action="/start_apply.htm" target="hidden_frame">
-		<input type="hidden" name="productid" value="<% nvram_get(" productid"); %>">
+		<input type="hidden" name="productid" value="<% nvram_get("productid"); %>">
 		<input type="hidden" name="current_page" value="Advanced_OpenConnect_Content.asp">
 		<input type="hidden" name="next_page" value="Advanced_OpenConnect_Content.asp">
 		<input type="hidden" name="modified" value="0">
 		<input type="hidden" name="action_mode" value="apply">
-		<input type="hidden" name="action_script" value="restart_openconnect">
+		<input type="hidden" name="action_script" value="">
 		<input type="hidden" name="action_wait" value="5">
-		<input type="hidden" name="preferred_lang" id="preferred_lang" value="<% nvram_get(" preferred_lang"); %>">
-		<input type="hidden" name="firmver" value="<% nvram_get(" firmver"); %>">
-		<input type="hidden" name="openconnect_clientx_eas" value="<% nvram_get(" openconnect_clientx_eas"); %>">
+		<input type="hidden" name="preferred_lang" id="preferred_lang" value="<% nvram_get("preferred_lang"); %>">
+		<input type="hidden" name="firmver" value="<% nvram_get("firmver"); %>">
+		<input type="hidden" name="openconnect_clientx_eas" value="<% nvram_get("openconnect_clientx_eas"); %>">
 		<input type="hidden" name="openconnect_client_unit" value="">
 		<input type="hidden" name="openconnect_client_enable" value="">
 
 		<!-- Hidden inputs for both units -->
-		<input type="hidden" name="openconnect_client1_enable" value="<% nvram_get(" openconnect_client1_enable"); %>"
+		<input type="hidden" name="openconnect_client1_enable" value="<% nvram_get("openconnect_client1_enable"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client1_server" value="<% nvram_get(" openconnect_client1_server"); %>"
+		<input type="hidden" name="openconnect_client1_server" value="<% nvram_get("openconnect_client1_server"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client1_port" value="<% nvram_get(" openconnect_client1_port"); %>"
+		<input type="hidden" name="openconnect_client1_port" value="<% nvram_get("openconnect_client1_port"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client1_protocol" value="<% nvram_get(" openconnect_client1_protocol");
+		<input type="hidden" name="openconnect_client1_protocol" value="<% nvram_get("openconnect_client1_protocol");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client1_username" value="<% nvram_get(" openconnect_client1_username");
+		<input type="hidden" name="openconnect_client1_username" value="<% nvram_get("openconnect_client1_username");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client1_password" value="<% nvram_get(" openconnect_client1_password");
+		<input type="hidden" name="openconnect_client1_password" value="<% nvram_char_to_ascii("", "openconnect_client1_password");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client1_authgroup" value="<% nvram_get(" openconnect_client1_authgroup");
+		<input type="hidden" name="openconnect_client1_authgroup" value="<% nvram_get("openconnect_client1_authgroup");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client1_interface" value="<% nvram_get(" openconnect_client1_interface");
+		<input type="hidden" name="openconnect_client1_interface" value="<% nvram_get("openconnect_client1_interface");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client1_disable_ipv6" value="<% nvram_get("
-			openconnect_client1_disable_ipv6"); %>" disabled>
-		<input type="hidden" name="openconnect_client1_reconnect_timeout" value="<% nvram_get("
-			openconnect_client1_reconnect_timeout"); %>" disabled>
-		<input type="hidden" name="openconnect_client1_background" value="<% nvram_get("
-			openconnect_client1_background"); %>" disabled>
-		<input type="hidden" name="openconnect_client1_ca" value="" disabled>
-		<input type="hidden" name="openconnect_client1_cert" value="" disabled>
-		<input type="hidden" name="openconnect_client1_key" value="" disabled>
+		<input type="hidden" name="openconnect_client1_disable_ipv6" value="<% nvram_get("openconnect_client1_disable_ipv6"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_reconnect_timeout" value="<% nvram_get("openconnect_client1_reconnect_timeout"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_background" value="<% nvram_get("openconnect_client1_background"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_ca" value="<% nvram_char_to_ascii("", "openconnect_client1_ca"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_cert" value="<% nvram_char_to_ascii("", "openconnect_client1_cert"); %>" disabled>
+		<input type="hidden" name="openconnect_client1_key" value="<% nvram_char_to_ascii("", "openconnect_client1_key"); %>" disabled>
 
-		<input type="hidden" name="openconnect_client2_enable" value="<% nvram_get(" openconnect_client2_enable"); %>"
+		<input type="hidden" name="openconnect_client2_enable" value="<% nvram_get("openconnect_client2_enable"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client2_server" value="<% nvram_get(" openconnect_client2_server"); %>"
+		<input type="hidden" name="openconnect_client2_server" value="<% nvram_get("openconnect_client2_server"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client2_port" value="<% nvram_get(" openconnect_client2_port"); %>"
+		<input type="hidden" name="openconnect_client2_port" value="<% nvram_get("openconnect_client2_port"); %>"
 		disabled>
-		<input type="hidden" name="openconnect_client2_protocol" value="<% nvram_get(" openconnect_client2_protocol");
+		<input type="hidden" name="openconnect_client2_protocol" value="<% nvram_get("openconnect_client2_protocol");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client2_username" value="<% nvram_get(" openconnect_client2_username");
+		<input type="hidden" name="openconnect_client2_username" value="<% nvram_get("openconnect_client2_username");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client2_password" value="<% nvram_get(" openconnect_client2_password");
+		<input type="hidden" name="openconnect_client2_password" value="<% nvram_char_to_ascii("", "openconnect_client2_password");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client2_authgroup" value="<% nvram_get(" openconnect_client2_authgroup");
+		<input type="hidden" name="openconnect_client2_authgroup" value="<% nvram_get("openconnect_client2_authgroup");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client2_interface" value="<% nvram_get(" openconnect_client2_interface");
+		<input type="hidden" name="openconnect_client2_interface" value="<% nvram_get("openconnect_client2_interface");
 			%>" disabled>
-		<input type="hidden" name="openconnect_client2_disable_ipv6" value="<% nvram_get("
-			openconnect_client2_disable_ipv6"); %>" disabled>
-		<input type="hidden" name="openconnect_client2_reconnect_timeout" value="<% nvram_get("
-			openconnect_client2_reconnect_timeout"); %>" disabled>
-		<input type="hidden" name="openconnect_client2_background" value="<% nvram_get("
-			openconnect_client2_background"); %>" disabled>
-		<input type="hidden" name="openconnect_client2_ca" value="" disabled>
-		<input type="hidden" name="openconnect_client2_cert" value="" disabled>
-		<input type="hidden" name="openconnect_client2_key" value="" disabled>
+		<input type="hidden" name="openconnect_client2_disable_ipv6" value="<% nvram_get("openconnect_client2_disable_ipv6"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_reconnect_timeout" value="<% nvram_get("openconnect_client2_reconnect_timeout"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_background" value="<% nvram_get("openconnect_client2_background"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_ca" value="<% nvram_char_to_ascii("", "openconnect_client2_ca"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_cert" value="<% nvram_char_to_ascii("", "openconnect_client2_cert"); %>" disabled>
+		<input type="hidden" name="openconnect_client2_key" value="<% nvram_char_to_ascii("", "openconnect_client2_key"); %>" disabled>
 
 		<table class="content" align="center" cellpadding="0" cellspacing="0">
 			<tr>

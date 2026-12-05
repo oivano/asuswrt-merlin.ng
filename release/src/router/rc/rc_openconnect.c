@@ -415,9 +415,9 @@ int write_openconnect_config(int unit)
 	key = nvram_pf_safe_get(varname, "key");
 	ca = nvram_pf_safe_get(varname, "ca");
 	
-	/* Write username/password file if provided */
+	/* Write only the password when --user and --passwd-on-stdin are used. */
 	if (username && *username && password && *password) {
-		if (openconnect_write_secret(dirfd, "auth.txt", username, password) < 0)
+		if (openconnect_write_secret(dirfd, "auth.txt", password, NULL) < 0)
 			ret = -1;
 	}
 	
