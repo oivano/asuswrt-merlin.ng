@@ -1646,7 +1646,8 @@ static void append_jffs_config_checked(FILE *out, const char *name)
 
 static int write_openvpn_pam_policy(void)
 {
-	static const char policy[] = "auth required pam_unix.so\n";
+	static const char policy[] = "auth required pam_unix.so\n"
+		"account required pam_unix.so\n";
 	char temp_path[] = "/etc/pam.d/openvpn.XXXXXX";
 	size_t written = 0;
 	ssize_t count;

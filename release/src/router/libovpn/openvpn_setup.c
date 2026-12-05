@@ -270,6 +270,21 @@ void ovpn_cleanup_dirs(ovpn_type_t type, int unit) {
 }
 
 
+static int ovpn_valid_ccd_entry(const char *name, const char *address, const char *netmask)
+{
+	const unsigned char *character;
+	struct in_addr parsed;
+
+	if (!*name || !strcmp(name, ".") || !strcmp(name, ".."))
+		return 0;
+	for (character = (const unsigned char *)name; *character; character++) {
+		if (*character < 32 || *character == 127 || *character == '/')
+			return 0;
+	}
+	return inet_pton(AF_INET, address, &parsed) == 1 &&
+	       inet_pton(AF_INET, netmask, &parsed) == 1;
+}
+
 int ovpn_write_server_config(ovpn_sconf_t *sconf, int unit) {
 	char buffer[256], buffer2[2048];
 	FILE *fp, *fp_client;
@@ -472,7 +487,7 @@ int ovpn_write_server_config(ovpn_sconf_t *sconf, int unit) {
 
 				if (!atoi(enable)) {
 					continue;
-				} else if (!*cname || !*addr || !*netmask) {
+				} else if (!ovpn_valid_ccd_entry(cname, addr, netmask)) {
 					continue;
 				}
 
@@ -869,16 +884,16 @@ void ovpn_write_client_keys(ovpn_cconf_t *cconf, int unit) {
 }
 
 
-static void ovpn_generate_server_certificates(int unit, int key_size)
+static int ovpn_generate_server_certificates(int unit, int key_size)
 {
 	char directory[] = "/tmp/ovpn-cert-XXXXXX";
 	char script_path[64];
 	struct stat st;
 	FILE *fp;
-	int fd, path_len, script_valid;
+	int fd, path_len, script_valid, result = -1;
 
 	if (geteuid() != 0 || !mkdtemp(directory))
-		return;
+		return -1;
 	if (lstat(directory, &st) < 0 || !S_ISDIR(st.st_mode) || st.st_uid != 0 ||
 	    (st.st_mode & 0777) != 0700)
 		goto cleanup_directory;
@@ -901,10 +916,12 @@ static void ovpn_generate_server_certificates(int unit, int key_size)
 		goto cleanup_script;
 	}
 	fprintf(fp, "#!/bin/sh\n");
+	fprintf(fp, "set -e\n");
 	fprintf(fp, "export OPENSSL=\"openssl\"\n");
 	fprintf(fp, "export GREP=\"grep\"\n");
 	fprintf(fp, "export KEY_CONFIG=\"/rom/easy-rsa/openssl-1.0.0.cnf\"\n");
 	fprintf(fp, "export KEY_DIR=\"/etc/openvpn/server%d\"\n", unit);
+	fprintf(fp, "export HOME=\"$KEY_DIR\"\n");
 	fprintf(fp, "export KEY_SIZE=%d\n", key_size);
 	fprintf(fp, "export CA_EXPIRE=3650\n");
 	fprintf(fp, "export KEY_EXPIRE=3650\n");
@@ -925,12 +942,13 @@ static void ovpn_generate_server_certificates(int unit, int key_size)
 	if (fclose(fp) != 0)
 		script_valid = 0;
 	if (script_valid)
-		eval(script_path);
+		result = eval(script_path);
 
 cleanup_script:
 	unlink(script_path);
 cleanup_directory:
 	rmdir(directory);
+	return result;
 }
 
 void ovpn_write_server_keys(ovpn_sconf_t *sconf, int unit) {
@@ -950,7 +968,11 @@ void ovpn_write_server_keys(ovpn_sconf_t *sconf, int unit) {
 		     !ovpn_key_exists(OVPN_TYPE_SERVER, unit, OVPN_SERVER_KEY) &&
 		     !ovpn_key_exists(OVPN_TYPE_SERVER, unit, OVPN_SERVER_CERT))
 		{
-			ovpn_generate_server_certificates(unit, sconf->tls_keysize ? 2048 : 1024);
+			if (ovpn_generate_server_certificates(unit, sconf->tls_keysize ? 2048 : 1024) != 0) {
+				logmessage("openvpn", "Certificate generation failed for server %d", unit);
+				fclose(fp_client);
+				return;
+			}
 
 			// save certificates and keys
 			ovpn_get_runtime_filename(OVPN_TYPE_SERVER, unit, OVPN_SERVER_CA_KEY, buffer2, sizeof(buffer2));
