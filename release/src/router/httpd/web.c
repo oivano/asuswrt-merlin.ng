@@ -2616,7 +2616,7 @@ ej_dump_impl(int eid, webs_t wp, int argc, char_t **argv, int escape_html)
 		int unit = nvram_get_int("vpn_server_unit");
 		parse_openvpn_status(unit);
 		snprintf(filename, sizeof(filename), "/etc/openvpn/server%d/client_status", unit);
-		ret += dump_file(wp, filename);
+		ret += dump_file_filter_mode(wp, filename, NULL, 1);
 	}
 #endif
 #ifdef RTCONFIG_PUSH_EMAIL
@@ -16633,7 +16633,7 @@ do_server_ovpn_file(char *url, FILE *stream)
 			"dh",
 			"key",
 			"crl",
-			"extra"
+			"extra",
 			"static",
 			NULL
 		};
@@ -18915,8 +18915,18 @@ do_dnsnet_file(char *url, FILE *stream)
 static void
 do_prf_ovpn_file(char *url, FILE *stream)
 {
+	char path[64];
+	int unit;
+
+	if (!strcmp(url, "client1.ovpn"))
+		unit = 1;
+	else if (!strcmp(url, "client2.ovpn"))
+		unit = 2;
+	else
+		return;
 	nvram_commit();
-	do_file(url, stream);
+	snprintf(path, sizeof(path), "/etc/openvpn/server%d/client.ovpn", unit);
+	do_file(path, stream);
 }
 
 #ifdef RTCONFIG_DSL_TCLINUX

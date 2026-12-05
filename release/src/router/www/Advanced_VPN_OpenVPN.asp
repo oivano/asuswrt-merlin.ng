@@ -402,29 +402,35 @@ function formShowAndHide(server_enable, server_type) {
 	}
 }
 
-function openvpnd_connected_status(){
-	var rule_num = document.getElementById("openvpnd_clientlist_table").rows.length;
-	var username_status = "";
-	for(var x=0; x < rule_num; x++){
-		var ind = x;
-		username_status = "conn"+ind;
-		if(openvpnd_connected_clients.length >0){
-			if(document.getElementById(username_status)) {
-				document.getElementById(username_status).innerHTML = '<#Disconnected#>';
+function openvpnd_connected_status() {
+			var rule_num = document.getElementById("openvpnd_clientlist_table").rows.length;
+			var username_status = "";
+			for (var x = 0; x < rule_num; x++) {
+				var ind = x;
+				username_status = "conn" + ind;
+				if (openvpnd_connected_clients.length > 0) {
+					if (document.getElementById(username_status)) {
+						document.getElementById(username_status).innerHTML = '<#Disconnected#>';
+					}
+					for (var y = 0; y < openvpnd_connected_clients.length; y++) {
+						if (document.getElementById("openvpnd_clientlist_table").rows[x].cells[1].title == openvpnd_connected_clients[y].username) {
+							var link = document.createElement("a");
+							link.className = "hintstyle2";
+							link.href = "javascript:void(0);";
+							link.textContent = "<#Connected#>";
+							link.onclick = (function (username) { return function () { return showOpenVPNClients(username); }; })(openvpnd_connected_clients[y].username);
+							document.getElementById(username_status).innerHTML = "";
+							document.getElementById(username_status).appendChild(link);
+							break;
+						}
+					}
+				} else if (document.getElementById(username_status)) {
+					document.getElementById(username_status).innerHTML = '<#Disconnected#>';
+				}
 			}
-			for(var y=0; y<openvpnd_connected_clients.length; y++){
-				if(document.getElementById("openvpnd_clientlist_table").rows[x].cells[1].title == openvpnd_connected_clients[y].username){
-					document.getElementById(username_status).innerHTML = '<a class="hintstyle2" href="javascript:void(0);" onClick="showOpenVPNClients(\''+openvpnd_connected_clients[y].username+'\');"><#Connected#></a>';
-					break;
-				}		
-			}
-		}else if(document.getElementById(username_status)){
-			document.getElementById(username_status).innerHTML = '<#Disconnected#>';
-		}	
-	}
-}
+		}
 
-function applyRule(){
+		function applyRule(){
 	var validForm = function() {
 		if (!validator.numberRange(document.form.vpn_server_port, 1, 65535) ||
 		    !validator.numberRange(document.form.vpn_server_verb, 0, 6))
@@ -606,8 +612,8 @@ function applyRule(){
 			if(ipv6_service != "disabled"){
 				var vpn_server_ip6 = $('input[name="vpn_server_ip6"]:checked').val();
 				if(vpn_server_ip6 == "1"){
-					var vpn_server_if = $('select[name=vpn_server_if] option').filter(':selected').val();
-					var vpn_server_crypt = $('select[name=vpn_server_crypt] option').filter(':selected').val();
+					var vpn_server_if = $('input[name="vpn_server_if"]:checked').val();
+					var vpn_server_crypt = $('input[name="vpn_server_crypt"]:checked').val();
 					var ip_RegExp = {
 						"IPv6" : "^((([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){6}:[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){5}:([0-9A-Fa-f]{1,4}:)?[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){4}:([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){3}:([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){2}:([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){6}((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|(([0-9A-Fa-f]{1,4}:){0,5}:((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|(::([0-9A-Fa-f]{1,4}:){0,5}((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|([0-9A-Fa-f]{1,4}::([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})|(::([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){1,7}:))$",
 						"IPv6_CIDR" : "^((([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){6}:[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){5}:([0-9A-Fa-f]{1,4}:)?[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){4}:([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){3}:([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){2}:([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){6}((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|(([0-9A-Fa-f]{1,4}:){0,5}:((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|(::([0-9A-Fa-f]{1,4}:){0,5}((\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b)\\.){3}(\\b((25[0-5])|(1\\d{2})|(2[0-4]\\d)|(\\d{1,2}))\\b))|([0-9A-Fa-f]{1,4}::([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})|(::([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})|(([0-9A-Fa-f]{1,4}:){1,7}:))(\/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))$"
@@ -720,9 +726,9 @@ function applyRule(){
 				tmp_value += "<1>";
 				for(var j = 0; j < item_num - 1; j += 1) {
 					if (j == 3)
-						tmp_value += (document.getElementById("openvpn_clientlist_table").rows[i].cells[j].innerHTML == "Yes" ? 1 : 0);
+						tmp_value += (document.getElementById("openvpn_clientlist_table").rows[i].cells[j].textContent == "Yes" ? 1 : 0);
 					else
-						tmp_value += document.getElementById("openvpn_clientlist_table").rows[i].cells[j].innerHTML;
+						tmp_value += document.getElementById("openvpn_clientlist_table").rows[i].cells[j].textContent;
 
 					if(j != item_num - 2)
 						tmp_value += ">";
@@ -901,7 +907,7 @@ function showOpenVPNClients(uname){
 	
 	for (i = 0; i < openvpnd_connected_clients.length; i++){
 		if(uname == openvpnd_connected_clients[i].username){		
-				statusmenu += "<div>"+openvpnd_connected_clients[i].VPNIP+"\n"+openvpnd_connected_clients[i].remoteIP+"</div>";
+				statusmenu += "<div>"+htmlEnDeCode.htmlEncode(openvpnd_connected_clients[i].VPNIP)+"\n"+htmlEnDeCode.htmlEncode(openvpnd_connected_clients[i].remoteIP)+"</div>";
 		}				
 	}
 	
@@ -1117,9 +1123,9 @@ function addRow_Group_Advanced(upper){
 // Check for duplicate
 	if(item_num >=2){
 		for(i=0; i<client_num; i++){
-			if(document.form.vpn_clientlist_commonname_0.value.toLowerCase() == document.getElementById("openvpn_clientlist_table").rows[i].cells[0].innerHTML.toLowerCase()
-			&& document.form.vpn_clientlist_subnet_0.value == document.getElementById("openvpn_clientlist_table").rows[i].cells[1].innerHTML
-			&& document.form.vpn_clientlist_netmask_0.value == document.getElementById("openvpn_clientlist_table").rows[i].cells[2].innerHTML){
+			if(document.form.vpn_clientlist_commonname_0.value.toLowerCase() == document.getElementById("openvpn_clientlist_table").rows[i].cells[0].textContent.toLowerCase()
+			&& document.form.vpn_clientlist_subnet_0.value == document.getElementById("openvpn_clientlist_table").rows[i].cells[1].textContent
+			&& document.form.vpn_clientlist_netmask_0.value == document.getElementById("openvpn_clientlist_table").rows[i].cells[2].textContent){
 				alert('<#JS_duplicate#>');
 				document.form.vpn_clientlist_commonname_0.focus();
 				document.form.vpn_clientlist_commonname_0.select();
@@ -1167,7 +1173,7 @@ function allowed_openvpn_clientlist(){
 				if (j == 4)
 					code +='<td width="'+wid[j]+'%">'+ ((openvpn_clientlist_col[j] == 1 || openvpn_clientlist_col[j] == 'Yes') ? 'Yes' : 'No') +'</td>';
 				else
-					code +='<td width="'+wid[j]+'%">'+ openvpn_clientlist_col[j] +'</td>';
+					code +='<td width="'+wid[j]+'%">'+ htmlEnDeCode.htmlEncode(openvpn_clientlist_col[j]) +'</td>';
 
 			}
 			
@@ -1193,7 +1199,7 @@ function del_openvpnRow(r) {
 			else
 				openvpn_clientlist_value += ">";
 			
-			openvpn_clientlist_value += document.getElementById("openvpn_clientlist_table").rows[k].cells[j].innerHTML;
+			openvpn_clientlist_value += document.getElementById("openvpn_clientlist_table").rows[k].cells[j].textContent;
 		}
 	}
 
@@ -1311,64 +1317,69 @@ function exportCert() {
 	location.href = 'server_ovpn.cert';
 }
 function renewCert() {
-	if (!confirm("Do you want to regenerate your keys and certificates?  This will require updating your client config files afterward."))
-		return;
+			var staticMode = '<% nvram_get("vpn_server_crypt"); %>' == "secret";
+			var material = "vpn_crt_server" + openvpn_unit + (staticMode ? "_static" : "_ca");
+			var message = staticMode ? "Do you want to regenerate the static key?" : "Do you want to regenerate your keys and certificates?";
+			if (!confirm(message + " This will require updating your client config files afterward."))
+				return;
 
-	$("#renewCertToLocal").hide();
-	$(".renewLoadingIcon").show();
-	httpApi.nvramSet((openvpn_unit == 1 ? {
-		"vpn_crt_server1_ca" : "",
-		"vpn_crt_server1_crt" : "",
-		"vpn_crt_server1_key" : "",
-		"vpn_crt_server1_dh" : "",
-		"vpn_crt_server1_crl" : "",
-		"vpn_crt_server1_extra" : "",
-		"rc_service": "restart_vpnserver1",
-		"action_mode": "apply"
-	} : {
-		"vpn_crt_server2_ca" : "",
-		"vpn_crt_server2_crt" : "",
-		"vpn_crt_server2_key" : "",
-		"vpn_crt_server2_dh" : "",
-		"vpn_crt_server2_crl" : "",
-		"vpn_crt_server2_extra" : "",
-		"rc_service": "restart_vpnserver2",
-		"action_mode": "apply"
-	})
-	, function(){
-		var count = 0;
-		var timer = 10;
-		var interval_check = setInterval(function(){
-			if (openvpn_unit == 1)
-				var vpn_server_state = httpApi.nvramGet(["vpn_server1_state"], true).vpn_server1_state;
-			else
-				var vpn_server_state = httpApi.nvramGet(["vpn_server2_state"], true).vpn_server2_state;
-
-			if(vpn_server_state == "2"){
-				clearInterval(interval_check);
+			$("#renewCertToLocal").hide();
+			$(".renewLoadingIcon").show();
+			function finish(success) {
 				$("#renewCertToLocal").show();
 				$(".renewLoadingIcon").hide();
-				alert("Regenerated keys and certificates, please export the new OpenVPN configuration file, and install it on your VPN clients.");
-				updateCRTValue();
+				alert(success ? "Regenerated " + (staticMode ? "the static key" : "keys and certificates") + ". Export the new OpenVPN configuration file and install it on your VPN clients." : "<#vpn_ipsec_update_cert_fail#>");
+				if (success) updateCRTValue();
 			}
-			else{
-				count++;
-				if(count >= timer){
-					clearInterval(interval_check);
-					$("#renewCertToLocal").show();
-					$(".renewLoadingIcon").hide();
-					alert("<#vpn_ipsec_update_cert_fail#>");
+			$.ajax({
+				url: '/ajax_openvpn_server.asp',
+				dataType: 'script',
+				timeout: 5000,
+				error: function () { finish(false); },
+				success: function () {
+					var previous = window[material] && window[material][0];
+					var request = { "rc_service": "restart_vpnserver" + openvpn_unit, "action_mode": "apply" };
+					var fields = staticMode ? ["static"] : ["ca", "crt", "key", "dh", "crl", "extra"];
+					fields.forEach(function (field) { request["vpn_crt_server" + openvpn_unit + "_" + field] = ""; });
+					$.ajax({
+						url: '/applyapp.cgi',
+						dataType: 'json',
+						data: encodeURIComponent(JSON.stringify(request)),
+						type: 'POST',
+						error: function () { finish(false); },
+						success: function (response) {
+							if (!response || response.run_service != request.rc_service) { finish(false); return; }
+							var count = 0;
+							function checkRenewal() {
+								$.ajax({
+									url: '/ajax_openvpn_server.asp',
+									dataType: 'script',
+									timeout: 5000,
+									complete: function (xhr, status) {
+										var stateKey = "vpn_server" + openvpn_unit + "_state";
+										var state = httpApi.nvramGet([stateKey], true);
+										var current = window[material] && window[material][0];
+										if (status == "success" && !state.isError && state[stateKey] == "2" && current && current != previous)
+											finish(true);
+										else if (++count >= 90)
+											finish(false);
+										else
+											setTimeout(checkRenewal, 2000);
+									}
+								});
+							}
+							setTimeout(checkRenewal, 2000);
+						}
+					});
 				}
-			}
-		}, 2000);
-	});
-}
-function selectImportFile() {
+			});
+		}
+		function selectImportFile() {
 	document.import_cert_form.import_cert_file.click();
 }
 function importCert() {
 	var import_file = document.import_cert_form.import_cert_file.value;
-	var import_subname = import_file.substring(import_file.indexOf('.') + 1);
+	var import_subname = import_file.substring(import_file.lastIndexOf('.') + 1).toLowerCase();
 	if(import_subname != 'cert') {
 		alert("<#Setting_upload_hint#>");
 		document.import_cert_form.import_cert_file.value = "";
@@ -1805,11 +1816,11 @@ function handle_ipv6_submit_settings(){
 												</td>
 											</tr>
 											<tr id="server_igncrt">
-												<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(32,9);"><#vpn_openvpn_AuthOnly#></a></th>
+													<th>Client certificate verification</th>
 												<td>
-													<input type="radio" name="vpn_server_igncrt" class="input" value="1" onchange="enable_server_igncrt(this.value);" <% nvram_match_x("", "vpn_server_igncrt", "1", "checked"); %>><#checkbox_Yes#>
-													<input type="radio" name="vpn_server_igncrt" class="input" value="0" onchange="enable_server_igncrt(this.value);" <% nvram_match_x("", "vpn_server_igncrt", "0", "checked"); %>><#checkbox_No#>
-													<span id="Hint_fixed_tls_crypto" style="display:none;"><#vpn_openvpn_AuthOnly_hint#></span>
+														<input type="radio" name="vpn_server_igncrt" class="input" value="0" onchange="enable_server_igncrt(this.value);" <% nvram_match_x("", "vpn_server_igncrt", "0", "checked"); %>>Required
+														<input type="radio" name="vpn_server_igncrt" class="input" value="1" onchange="enable_server_igncrt(this.value);" <% nvram_match_x("", "vpn_server_igncrt", "1", "checked"); %>>Not required
+														<span id="Hint_fixed_tls_crypto" style="display:none;">Password-only mode disables client certificates; TLS remains enabled.</span>
 												</td>
 											</tr>
 											<tr id="server_authhmac">
@@ -1899,6 +1910,7 @@ function handle_ipv6_submit_settings(){
 												<th>Data ciphers</th>
 												<td>
 													<input type="text" maxlength="127" class="input_32_table" name="vpn_server_ncp_ciphers" value="<% nvram_get("vpn_server_ncp_ciphers"); %>" autocorrect="off" autocapitalize="off" spellcheck="false">
+														<span class="hint-color">Negotiated in preference order. Default: AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305</span>
 												</td>
 											</tr>
 											<tr id="server_cipher">

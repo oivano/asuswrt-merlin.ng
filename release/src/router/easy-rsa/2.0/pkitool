@@ -147,7 +147,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --keysize  ) KEY_SIZE=$2
 		     shift;;
-	--server   ) REQ_EXT="$REQ_EXT -extensions server"
+    --server   ) REQ_EXT="$REQ_EXT -extensions v3_req"
 	             CA_EXT="$CA_EXT -extensions server" ;;
 	--batch    ) BATCH="-batch" ;;
 	--interact ) BATCH="" ;;
@@ -360,7 +360,7 @@ if [ -d "$KEY_DIR" ] && [ "$KEY_CONFIG" ]; then
 	    ( [ $DO_P12 -eq 0 ] || $OPENSSL pkcs12 -export -inkey "$FN.key" \
 	        -in "$FN.crt" -certfile "$CA.crt" -out "$FN.p12" $NODES_P12 ) && \
 	    ( [ $DO_CA -eq 0 -o $DO_P11 -eq 1 ]  || chmod 0600 "$FN.key" ) && \
-	    ( [ $DO_P12 -eq 0 ] || chmod 0600 "$FN.p12" )
+        ( [ $DO_P12 -eq 0 ] || chmod 0600 "$FN.p12" ) || exit 1
 
 	# Load certificate into PKCS#11 token
 	if [ $DO_P11 -eq 1 ]; then

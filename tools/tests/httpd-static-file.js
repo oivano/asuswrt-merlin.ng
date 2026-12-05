@@ -42,7 +42,7 @@ assert.match(web, /\{ "\*\*\.htm\*", "text\/html"[^\n]*do_ej/);
 assert.match(web, /\{ "\*\*\.css", "text\/css"[^\n]*do_file/);
 assert.match(web, /\{ "\*\*\.png", "image\/png"[^\n]*do_file/);
 
-assert(httpd.includes('handler->output == do_file && !httpd_web_file_exists(file)'),
+assert(httpd.includes('handler->output == do_file && !httpd_web_file_size(file, &httpd_response_size)'),
 	'static do_file routes must fail before response headers');
 assert(httpd.includes('handler->output != do_file && !check_if_file_exist(file)'),
 	'static dispatch must not use the symlink-following existence check');
@@ -64,6 +64,13 @@ for (const exists of [false, true]) {
 const doFile = functionBody(httpd, 'void do_file(char *path, FILE *stream)');
 assert.match(doFile, /httpd_open_webroot_file\(_path\)/);
 assert.match(doFile, /do_fwrite\(buf, nr, stream\) < 0/);
+const profileHandler = functionBody(web, 'do_prf_ovpn_file(char *url, FILE *stream)');
+assert.match(profileHandler, /!strcmp\(url, "client1\.ovpn"\)/);
+assert.match(profileHandler, /!strcmp\(url, "client2\.ovpn"\)/);
+assert.match(profileHandler, /else\s+return;/);
+assert.match(profileHandler, /"\/etc\/openvpn\/server%d\/client\.ovpn", unit/);
+assert.match(profileHandler, /do_file\(path, stream\)/);
+assert.doesNotMatch(profileHandler, /do_file\(url, stream\)/);
 assert(!/ln -sf \/tmp\/fb_data\.tgz\.gz/.test(wwwMakefile),
 	'feedback-disabled image must not install a writable-/tmp web-root link');
 

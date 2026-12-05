@@ -26,6 +26,8 @@ assert.match(dispatchBody, /\(primitive == PAM_SM_AUTHENTICATE \|\| primitive ==
     'authentication and account checks deny when no module succeeds');
 
 assert.match(policyWriter, /mkstemp\(temp_path\)/);
+assert.match(policyWriter, /"auth required pam_unix\.so\\n"\s*"account required pam_unix\.so\\n"/,
+    'OpenVPN requires both authentication and account rules');
 assert.match(policyWriter, /fchmod\(fd, 0644\)/);
 assert.match(policyWriter, /while \(written < sizeof\(policy\) - 1\)/);
 assert.match(policyWriter, /rename\(temp_path, "\/etc\/pam\.d\/openvpn"\)/);
