@@ -29,8 +29,9 @@
 wan_route_x = '<% nvram_get("wan_route_x"); %>';
 wan_nat_x = '<% nvram_get("wan_nat_x"); %>';
 wan_proto = '<% nvram_get("wan_proto"); %>';
-var openconnect_support = '<% nvram_get("openconnect_support"); %>' == '1' ? true : false;
-var openconnect_cli_support = '<% nvram_get("openconnect_cli_support"); %>' == '1' ? true : (openconnect_support ? true : false);
+var openconnect_cli_nvram_support = '<% nvram_get("openconnect_cli_support"); %>' == '1';
+var openconnect_support = isSupport("openconnect") || openconnect_cli_nvram_support || '<% nvram_get("openconnect_support"); %>' == '1';
+var openconnect_cli_support = openconnect_cli_nvram_support || openconnect_support;
 
 var overlib_str0 = new Array();	//Viz add 2013.04 for record longer VPN client username/pwd
 var overlib_str1 = new Array();	//Viz add 2013.04 for record longer VPN client username/pwd
@@ -182,7 +183,7 @@ function displayData(){
 
 	if(openconnect_cli_support) {
 		/* OpenConnect Client 1 */
-		var oc1_state = openconnect_client1_state;
+		var oc1_state = openconnect_client1_state || "0";
 		var oc1_errno = openconnect_client1_errno;
 		var oc1_server = openconnect_client1_server;
 		var oc1_protocol = openconnect_client1_protocol || "anyconnect";
@@ -210,7 +211,7 @@ function displayData(){
 		}
 		
 		/* OpenConnect Client 2 */
-		var oc2_state = openconnect_client2_state;
+		var oc2_state = openconnect_client2_state || "0";
 		var oc2_errno = openconnect_client2_errno;
 		var oc2_server = openconnect_client2_server;
 		var oc2_protocol = openconnect_client2_protocol || "anyconnect";
@@ -777,7 +778,7 @@ function parseOpenConnectStatus(unit, ipaddress, ripaddress){
 		return;  /* No connection info */
 	}
 	
-	code += '<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table"><thead><tr><td colspan="4">Statistics</td></tr></thead>';
+	code += '<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable_table ipsecStatistics"><colgroup><col style="width:20%"><col style="width:30%"><col style="width:20%"><col style="width:30%"></colgroup><thead><tr><td colspan="4">Statistics</td></tr></thead>';
 	
 	if (ipaddress != "") {
 		code += '<tr><th class="statcell">Public IP</th>';
