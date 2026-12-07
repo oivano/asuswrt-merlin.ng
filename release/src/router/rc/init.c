@@ -2292,12 +2292,124 @@ static void post_restore_defaults(void)
 }
 #endif
 
+static int
+target_nvram_key_is_disabled(const char *name, size_t name_len)
+{
+#ifndef RTCONFIG_AMAS
+	if (name_len >= sizeof("amas_") - 1 && !strncmp(name, "amas_", sizeof("amas_") - 1))
+		return 1;
+#endif
+#ifndef RTCONFIG_BWDPI
+	if ((name_len >= sizeof("bwdpi_") - 1 && !strncmp(name, "bwdpi_", sizeof("bwdpi_") - 1)) ||
+	    (name_len >= sizeof("wrs_") - 1 && !strncmp(name, "wrs_", sizeof("wrs_") - 1)) ||
+	    !strcmp(name, "TM_EULA") || !strcmp(name, "TM_EULA_time") ||
+	    !strcmp(name, "apps_analysis") || !strcmp(name, "sig_update_t"))
+		return 1;
+#endif
+#ifndef RTCONFIG_WEBDAV
+	if ((name_len >= sizeof("webdav_") - 1 && !strncmp(name, "webdav_", sizeof("webdav_") - 1)) ||
+	    !strcmp(name, "enable_webdav") || !strcmp(name, "enable_webdav_captcha") ||
+	    !strcmp(name, "enable_webdav_lock") || !strcmp(name, "st_webdav_mode") ||
+	    !strcmp(name, "acc_webdavproxy"))
+		return 1;
+#endif
+#ifndef RTCONFIG_CLOUDSYNC
+	if (!strcmp(name, "enable_cloudsync") || !strcmp(name, "cloud_sync") ||
+	    !strcmp(name, "share_link_param") || !strcmp(name, "share_link_result") ||
+	    !strcmp(name, "share_link_host"))
+		return 1;
+#endif
+#ifndef RTCONFIG_MEDIA_SERVER
+	if ((name_len >= sizeof("dms_") - 1 && !strncmp(name, "dms_", sizeof("dms_") - 1)) ||
+	    (name_len >= sizeof("daapd_") - 1 && !strncmp(name, "daapd_", sizeof("daapd_") - 1)))
+		return 1;
+#endif
+#ifndef RTCONFIG_MULTICASTIPTV
+	if (name_len >= sizeof("udpxy_") - 1 && !strncmp(name, "udpxy_", sizeof("udpxy_") - 1))
+		return 1;
+#endif
+#ifndef RTCONFIG_FRS_FEEDBACK
+	if (name_len >= sizeof("fb_") - 1 && !strncmp(name, "fb_", sizeof("fb_") - 1) &&
+	    strcmp(name, "fb_conntrack_debug"))
+		return 1;
+#endif
+#if !defined(RTCONFIG_PUSH_EMAIL) && !defined(RTCONFIG_NOTIFICATION_CENTER)
+	if ((name_len >= sizeof("PM_") - 1 && !strncmp(name, "PM_", sizeof("PM_") - 1)) ||
+	    (name_len >= sizeof("pushnotify_") - 1 && !strncmp(name, "pushnotify_", sizeof("pushnotify_") - 1)) ||
+	    !strcmp(name, "NOTIFY_MAIL_TO"))
+		return 1;
+#endif
+#ifndef RTCONFIG_SNMPD
+	if (!strcmp(name, "snmpd_enable") || !strcmp(name, "sysName") ||
+	    !strcmp(name, "sysContact") || !strcmp(name, "sysLocation") ||
+	    !strcmp(name, "roCommunity") || !strcmp(name, "rwCommunity") ||
+	    !strcmp(name, "v3_auth_type") || !strcmp(name, "v3_priv_type") ||
+	    !strcmp(name, "v3_auth_passwd") || !strcmp(name, "v3_priv_passwd"))
+		return 1;
+#endif
+#ifndef RTCONFIG_TOR
+	if (name_len >= sizeof("Tor_") - 1 && !strncmp(name, "Tor_", sizeof("Tor_") - 1))
+		return 1;
+#endif
+#ifndef RTCONFIG_NOTIFICATION_CENTER
+	if (name_len >= sizeof("nc_") - 1 && !strncmp(name, "nc_", sizeof("nc_") - 1))
+		return 1;
+	if (!strcmp(name, "NOTIFY_MAIL_TO"))
+		return 1;
+#endif
+	return 0;
+}
+
+static int
+target_nvram_cleanup(void)
+{
+	const size_t buffer_size = MAX_NVRAM_SPACE * 4U;
+	char *buffer, *entry;
+	int length, changed = 0;
+
+	buffer = calloc(1, buffer_size);
+	if (!buffer)
+		return 0;
+
+	length = nvram_getall(buffer, buffer_size);
+	if (length <= 0) {
+		free(buffer);
+		return 0;
+	}
+	if ((size_t)length >= buffer_size)
+		length = buffer_size - 1;
+	buffer[length] = '\0';
+
+	for (entry = buffer; entry < buffer + length && *entry; ) {
+		size_t entry_len = strlen(entry);
+		char *separator = strchr(entry, '=');
+
+		if (separator) {
+			*separator = '\0';
+			if (target_nvram_key_is_disabled(entry, separator - entry) && nvram_get(entry)) {
+#ifdef RTCONFIG_JFFS_NVRAM
+				if (large_nvram(entry))
+					jffs_nvram_unset(entry);
+				else
+#endif
+				nvram_unset(entry);
+				changed = 1;
+			}
+			*separator = '=';
+		}
+		entry += entry_len + 1;
+	}
+
+	free(buffer);
+	return changed;
+}
+
 /* ASUS use erase nvram to reset default only */
 static int
 restore_defaults(void)
 {
 	struct nvram_tuple *t;
-	int restore_defaults;
+	int restore_defaults, target_nvram_changed;
 	char prefix[] = "usb_pathXXXXXXXXXXXXXXXXX_", tmp[100];
 	int unit;
 #ifdef RTCONFIG_DHDAP
@@ -2552,6 +2664,8 @@ restore_defaults(void)
 
 
 
+	target_nvram_changed = target_nvram_cleanup();
+
 	/* Commit values */
 	if (restore_defaults) {
 		nvram_commit();
@@ -2560,7 +2674,8 @@ restore_defaults(void)
 
 	if (!nvram_match("firmver_org", nvram_safe_get("firmver")) ||
 	    !nvram_match("buildno_org", nvram_safe_get("buildno")) ||
-	    !nvram_match("extendno_org", nvram_safe_get("extendno"))){
+	    !nvram_match("extendno_org", nvram_safe_get("extendno")) ||
+	    (!restore_defaults && target_nvram_changed)){
 		nvram_commit();
 	}
 	else{
