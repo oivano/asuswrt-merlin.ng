@@ -181,11 +181,18 @@ init_cgi(char *query)
 	hcreate_r(nel, &htab);
 
 	for (q = query; q < (query + len);) {
+		/* Find the end of this assignment BEFORE unescaping it.
+		 * unescape() shrinks the string in place (and %00 can embed a NUL),
+		 * so finding the next assignment afterwards would parse leftover
+		 * bytes or the text after a %00 as a new assignment.
+		 * (webcgi_init() below already does it in this order.) */
+		char *next = q + strlen(q) + 1;
+
 		/* Unescape each assignment */
 		unescape(name = value = q);
 
 		/* Skip to next assignment */
-		for (q += strlen(q); q < (query + len) && !*q; q++);
+		q = next;
 
 		/* Assign variable */
 		name = strsep(&value, "=");
