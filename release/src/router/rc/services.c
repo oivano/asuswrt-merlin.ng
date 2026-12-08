@@ -19598,22 +19598,22 @@ start_write_smb_conf();
 #ifdef RTCONFIG_OPENCONNECT
 	else if (strcmp(script, "openconnect_dnsmasq_update") == 0) {
 		openconnect_refresh_dnsmasq();
-	} else if (strcmp(script, "start_openconnect_client1") == 0) {
-		start_openconnect_client(1);
-	} else if (strcmp(script, "stop_openconnect_client1") == 0) {
-		stop_openconnect_client(1);
-	} else if (strcmp(script, "restart_openconnect_client1") == 0) {
-		stop_openconnect_client(1);
-		sleep(1);
-		start_openconnect_client(1);
-	} else if (strcmp(script, "start_openconnect_client2") == 0) {
-		start_openconnect_client(2);
-	} else if (strcmp(script, "stop_openconnect_client2") == 0) {
-		stop_openconnect_client(2);
-	} else if (strcmp(script, "restart_openconnect_client2") == 0) {
-		stop_openconnect_client(2);
-		sleep(1);
-		start_openconnect_client(2);
+	} else if (strcmp(script, "openconnect_client1") == 0) {
+		if (action & RC_SERVICE_STOP)
+			stop_openconnect_client(1);
+		if (action & RC_SERVICE_START) {
+			if (action & RC_SERVICE_STOP)
+				sleep(1);
+			start_openconnect_client(1);
+		}
+	} else if (strcmp(script, "openconnect_client2") == 0) {
+		if (action & RC_SERVICE_STOP)
+			stop_openconnect_client(2);
+		if (action & RC_SERVICE_START) {
+			if (action & RC_SERVICE_STOP)
+				sleep(1);
+			start_openconnect_client(2);
+		}
 	}
 #endif /*the end of #if defined(RTCONFIG_OPENCONNECT)*/
 #ifdef RTCONFIG_FRR
