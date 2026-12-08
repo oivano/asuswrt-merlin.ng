@@ -90,19 +90,6 @@
 		var openconnect_client_unit = '<% nvram_get("openconnect_client_unit"); %>';
 		openconnect_client_unit = (openconnect_client_unit == "" ? "1" : openconnect_client_unit);
 
-		var client_state = 0;
-		switch (openconnect_client_unit) {
-			case "1":
-				client_state = (<% sysinfo("pid.openconnect1"); %> > 0 ? 2 : 0);
-				break;
-			case "2":
-				client_state = (<% sysinfo("pid.openconnect2"); %> > 0 ? 2 : 0);
-				break;
-			default:
-				client_state = 0;
-				break;
-		}
-
 		var protocol_list = [
 			["anyconnect", "Cisco AnyConnect"],
 			["nc", "Juniper Network Connect"],
@@ -131,6 +118,7 @@
 
 			if (applyRule(1) === false) {
 				setOpenConnectServiceSwitch(was_enabled);
+				document.form.openconnect_client_enable.value = was_enabled ? "1" : "0";
 				return false;
 			}
 
@@ -142,7 +130,6 @@
 			show_menu();
 			document.form.client_unit_select.value = openconnect_client_unit;
 			document.form.openconnect_client_unit.value = openconnect_client_unit;
-			setOpenConnectServiceSwitch(client_state > 0);
 
 			if (openvpnd_support || vpnc_support || ipsec_cli_support) {
 				var vpn_client_array = { "OpenVPN": ["OpenVPN", "Advanced_OpenVPNClient_Content.asp"], "IPSec": ["IPSec", "Advanced_VPNClient_Content.asp"], "OpenConnect": ["OpenConnect", "Advanced_OpenConnect_Content.asp"] };
@@ -153,6 +140,7 @@
 			// Initialize protocol dropdown
 			add_protocol_options();
 			load_openconnect_config();
+			setOpenConnectServiceSwitch(document.form.openconnect_client_enable.value == "1");
 
 		}
 
@@ -245,6 +233,13 @@
 		}
 
 		function applyRule(manual_switch) {
+			if (manual_switch === 1 && document.form.openconnect_client_enable.value == "0") {
+				var enable_field = document.form["openconnect_client" + openconnect_client_unit + "_enable"];
+				enable_field.disabled = false;
+				enable_field.value = "0";
+				document.form.submit();
+				return;
+			}
 			if (!validate_form()) return false;
 
 			if (manual_switch == 0) {
