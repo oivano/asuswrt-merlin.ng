@@ -14,6 +14,9 @@
 
 #define XT_SOCKET_NAME "xtables"
 #define XT_SOCKET_LEN 8
+/* Without -w: wait up to 100 x 50 ms for the lock, then run unlocked */
+#define XT_LOCK_TRIES 100
+#define XT_LOCK_DELAY_US 50000
 
 /*
  * Print out any special helps. A user might like to be able to add a --help
@@ -261,8 +264,18 @@ bool xtables_lock(bool wait)
 			   offsetof(struct sockaddr_un, sun_path)+XT_SOCKET_LEN);
 		if (ret == 0)
 			return true;
-		else if (wait == false)
-			return false;
+		if (wait == false) {
+			/*
+			 * Nothing in this firmware passes -w.  Failing at once
+			 * loses rules when two commands overlap, so wait a
+			 * bounded time and then go on without the lock, as
+			 * iptables did before the lock existed.
+			 */
+			if (++i > XT_LOCK_TRIES)
+				return true;
+			usleep(XT_LOCK_DELAY_US);
+			continue;
+		}
 		if (++i % 2 == 0)
 			fprintf(stderr, "Another app is currently holding the xtables lock; "
 				"waiting for it to exit...\n");
