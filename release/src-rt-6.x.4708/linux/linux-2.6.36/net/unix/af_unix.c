@@ -492,22 +492,46 @@ static int unix_release_sock(struct sock *sk, int embrion)
 	return 0;
 }
 
+/*
+ * sk_peer_pid/sk_peer_cred are read by SO_PEERCRED without the unix state
+ * lock.  Swap them under sk_callback_lock (which sock_getsockopt also
+ * takes) and drop the old references only after the swap, so a reader
+ * never sees a pointer whose last reference is gone (CVE-2021-4203).
+ */
+static void set_peercred(struct sock *sk, struct pid *pid,
+			 const struct cred *cred)
+{
+	struct pid *old_pid;
+	const struct cred *old_cred;
+
+	write_lock_bh(&sk->sk_callback_lock);
+	old_pid = sk->sk_peer_pid;
+	old_cred = sk->sk_peer_cred;
+	sk->sk_peer_pid  = pid;
+	sk->sk_peer_cred = cred;
+	write_unlock_bh(&sk->sk_callback_lock);
+
+	put_pid(old_pid);
+	if (old_cred)
+		put_cred(old_cred);
+}
+
 static void init_peercred(struct sock *sk)
 {
-	put_pid(sk->sk_peer_pid);
-	if (sk->sk_peer_cred)
-		put_cred(sk->sk_peer_cred);
-	sk->sk_peer_pid  = get_pid(task_tgid(current));
-	sk->sk_peer_cred = get_current_cred();
+	set_peercred(sk, get_pid(task_tgid(current)), get_current_cred());
 }
 
 static void copy_peercred(struct sock *sk, struct sock *peersk)
 {
-	put_pid(sk->sk_peer_pid);
-	if (sk->sk_peer_cred)
-		put_cred(sk->sk_peer_cred);
-	sk->sk_peer_pid  = get_pid(peersk->sk_peer_pid);
-	sk->sk_peer_cred = get_cred(peersk->sk_peer_cred);
+	struct pid *pid;
+	const struct cred *cred;
+
+	read_lock_bh(&peersk->sk_callback_lock);
+	pid = get_pid(peersk->sk_peer_pid);
+	cred = peersk->sk_peer_cred ? get_cred(peersk->sk_peer_cred) : NULL;
+	read_unlock_bh(&peersk->sk_callback_lock);
+
+	set_peercred(sk, pid, cred);
 }
 
 static int unix_listen(struct socket *sock, int backlog)
