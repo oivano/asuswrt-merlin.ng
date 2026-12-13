@@ -23,5 +23,7 @@
 
 void ipt_cone_place_in_hashes(struct nf_conn *ct);
 void ipt_cone_cleanup_conntrack(struct nf_conn_nat *nat);
+void ipt_cone_move_storage(struct nf_conn_nat *new_nat,
+			   struct nf_conn_nat *old_nat);
 unsigned int ipt_cone_target(struct sk_buff *skb, const struct xt_action_param *par);
 #endif	/* IPT_CONE_H */

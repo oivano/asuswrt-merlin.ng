@@ -119,11 +119,24 @@ ipt_cone_place_in_hashes(struct nf_conn *ct)
 void
 ipt_cone_cleanup_conntrack(struct nf_conn_nat *nat)
 {
-	if (nat->bycone.next) {
-		spin_lock_bh(&cone_lock);
-		hlist_del_rcu(&nat->bycone);
-		spin_unlock_bh(&cone_lock);
-	}
+	/*
+	 * Test the hashed state, not ->next: the last entry of a bucket has
+	 * next == NULL and used to stay linked after its conntrack was freed.
+	 */
+	spin_lock_bh(&cone_lock);
+	if (!hlist_unhashed(&nat->bycone))
+		hlist_del_init_rcu(&nat->bycone);
+	spin_unlock_bh(&cone_lock);
+}
+
+/* The NAT extension was reallocated: point the cone list at the new copy */
+void
+ipt_cone_move_storage(struct nf_conn_nat *new_nat, struct nf_conn_nat *old_nat)
+{
+	spin_lock_bh(&cone_lock);
+	if (!hlist_unhashed(&old_nat->bycone))
+		hlist_replace_rcu(&old_nat->bycone, &new_nat->bycone);
+	spin_unlock_bh(&cone_lock);
 }
 
 
