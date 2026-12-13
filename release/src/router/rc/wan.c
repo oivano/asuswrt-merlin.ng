@@ -350,6 +350,10 @@ dhcp_route_overlaps_subnet(struct in_addr destination, int prefix,
 	    !dhcp_route_mask_prefix(local_netmask, &local_prefix))
 		return 0;
 
+	/* A covering supernet cannot take traffic from the more specific
+	 * local route; only a route inside the local subnet can. */
+	if (prefix < local_prefix)
+		return 0;
 	return dhcp_route_prefixes_overlap(destination, prefix, local_address, local_prefix);
 }
 
@@ -455,7 +459,8 @@ dhcp_route_overlaps_local(struct in_addr destination, int prefix, const char *wa
 		if (!inet_ntop(AF_INET, &netmask->sin_addr, mask_text, sizeof(mask_text)) ||
 		    !dhcp_route_mask_prefix(mask_text, &local_prefix))
 			continue;
-		if (dhcp_route_prefixes_overlap(destination, prefix, address->sin_addr, local_prefix)) {
+		if (prefix >= local_prefix &&
+		    dhcp_route_prefixes_overlap(destination, prefix, address->sin_addr, local_prefix)) {
 			overlapped = 1;
 			break;
 		}
