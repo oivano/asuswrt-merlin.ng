@@ -2,6 +2,7 @@
 #define IPTABLES_XSHARED_H 1
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <netinet/in.h>
 #include <net/if.h>
@@ -85,5 +86,7 @@ extern void xs_init_target(struct xtables_target *);
 extern void xs_init_match(struct xtables_match *);
 
 extern const struct xtables_afinfo *afinfo;
+
+extern bool xtables_lock(bool wait);
 
 #endif /* IPTABLES_XSHARED_H */
