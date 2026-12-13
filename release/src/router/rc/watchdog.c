@@ -7443,6 +7443,22 @@ static void nas_eapd_check(void)
 }
 #endif
 
+#ifdef CONFIG_BCMWL5
+/* Lease events are the only other trigger, and dnsmasq sends none when a
+ * guest returns with a lease it still holds.  The state file is non-empty
+ * only while an isolated guest network is active. */
+static void guest_arp_check(void)
+{
+	struct stat st;
+
+	if (!nvram_match("success_start_service", "1"))
+		return;
+	if (stat("/tmp/guest-arp/bindings", &st) != 0 || st.st_size == 0)
+		return;
+	guest_arp_filter_refresh();
+}
+#endif
+
 #if defined(RTCONFIG_MDNS)
 static void mdns_check(void)
 {
@@ -10223,6 +10239,7 @@ wdp:
 	dnsmasq_check();
 #ifdef CONFIG_BCMWL5
 	nas_eapd_check();
+	guest_arp_check();
 #endif
 #if defined(RTCONFIG_MDNS)
 	mdns_check();
