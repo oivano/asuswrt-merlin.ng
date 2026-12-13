@@ -1587,6 +1587,7 @@ static int build_aevent(struct sk_buff *skb, struct xfrm_state *x, struct km_eve
 		return -EMSGSIZE;
 
 	id = nlmsg_data(nlh);
+	memset(id, 0, sizeof(*id));
 	memcpy(&id->sa_id.daddr, &x->id.daddr,sizeof(x->id.daddr));
 	id->sa_id.spi = x->id.spi;
 	id->sa_id.family = x->props.family;
@@ -2219,6 +2220,7 @@ static int build_expire(struct sk_buff *skb, struct xfrm_state *x, struct km_eve
 		return -EMSGSIZE;
 
 	ue = nlmsg_data(nlh);
+	memset(ue, 0, sizeof(*ue));
 	copy_to_user_state(x, &ue->state);
 	ue->hard = (c->data.hard != 0) ? 1 : 0;
 
@@ -2544,6 +2546,7 @@ static int build_polexpire(struct sk_buff *skb, struct xfrm_policy *xp,
 		return -EMSGSIZE;
 
 	upe = nlmsg_data(nlh);
+	memset(upe, 0, sizeof(*upe));
 	copy_to_user_policy(xp, &upe->pol, dir);
 	if (copy_to_user_tmpl(xp, skb) < 0)
 		goto nlmsg_failure;
@@ -2749,6 +2752,7 @@ static int build_mapping(struct sk_buff *skb, struct xfrm_state *x,
 		return -EMSGSIZE;
 
 	um = nlmsg_data(nlh);
+	memset(um, 0, sizeof(*um));
 
 	memcpy(&um->id.daddr, &x->id.daddr, sizeof(um->id.daddr));
 	um->id.spi = x->id.spi;

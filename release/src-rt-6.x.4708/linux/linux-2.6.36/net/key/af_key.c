@@ -1599,7 +1599,7 @@ static struct sk_buff *compose_sadb_supported(struct sadb_msg *orig,
 
 	len = enc_len + auth_len + sizeof(struct sadb_msg);
 
-	skb = alloc_skb(len + 16, allocation);
+	skb = alloc_skb(len + 16, allocation | __GFP_ZERO);
 	if (!skb)
 		goto out_put_algs;
 
