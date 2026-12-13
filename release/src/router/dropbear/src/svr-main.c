@@ -132,7 +132,7 @@ static void main_inetd() {
 
 #if NON_INETD_MODE
 #define SSH_SOURCE_SLOTS 64
-#define SSH_SOURCE_CONNECTIONS 5
+#define SSH_SOURCE_CONNECTIONS 20
 #define SSH_SOURCE_WINDOW 60
 #define SSH_SOURCE_BLOCK 300
 #define SSH_TRUSTED_RESERVE 10
@@ -145,6 +145,31 @@ static struct ssh_source_budget {
 	time_t blocked_until;
 	unsigned int connections;
 } ssh_source_budgets[SSH_SOURCE_SLOTS];
+
+/* A refused connection is closed before any SSH banner, which looks like a
+ * network fault to the client.  Say why in the log, at most once every
+ * 10 seconds so a flood cannot fill it. */
+static void ssh_log_refused(const char *host, const char *reason) {
+	static time_t last_logged;
+	static int logged_once;
+	static unsigned int suppressed;
+	time_t now = monotonic_now();
+
+	if (logged_once && now >= last_logged && now - last_logged < 10) {
+		suppressed++;
+		return;
+	}
+	if (suppressed) {
+		dropbear_log(LOG_WARNING, "Refused connection from %s: %s (%u earlier refusals not logged)",
+				host ? host : "unknown", reason, suppressed);
+	} else {
+		dropbear_log(LOG_WARNING, "Refused connection from %s: %s",
+				host ? host : "unknown", reason);
+	}
+	logged_once = 1;
+	last_logged = now;
+	suppressed = 0;
+}
 
 static int ssh_source_key(const struct sockaddr_storage *addr, char *key, size_t keylen,
 		size_t prefix_bytes) {
@@ -441,6 +466,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 			size_t num_unauthed_untrusted = 0;
 			size_t num_unauthed_for_prefix = 0;
 			int trusted = 0;
+			const char *refused = NULL;
 			char *remote_host = NULL, *remote_port = NULL;
 			char source_key[INET6_ADDRSTRLEN];
 			char prefix_key[INET6_ADDRSTRLEN];
@@ -466,6 +492,7 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 			trusted = ssh_source_trusted(&remoteaddr);
 			if (!ssh_source_key(&remoteaddr, source_key, sizeof(source_key), trusted ? 16 : 8)
 					|| !ssh_source_key(&remoteaddr, prefix_key, sizeof(prefix_key), 6)) {
+				refused = "unsupported address";
 				goto out;
 			}
 
@@ -491,15 +518,18 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 			if (num_unauthed_total >= MAX_UNAUTH_CLIENTS
 					|| num_unauthed_for_addr >= MAX_UNAUTH_PER_IP) {
+				refused = "too many unauthenticated connections";
 				goto out;
 			}
 
 			if (!trusted && (num_unauthed_untrusted >= MAX_UNAUTH_CLIENTS - SSH_TRUSTED_RESERVE
 					|| num_unauthed_for_prefix >= SSH_PREFIX_UNAUTH)) {
+				refused = "too many unauthenticated connections from outside the LAN";
 				goto out;
 			}
 
 			if (!ssh_source_allowed(source_key, monotonic_now())) {
+				refused = "connection rate limit reached, blocked for up to 5 minutes";
 				goto out;
 			}
 
@@ -604,6 +634,9 @@ static void main_noinetd(int argc, char ** argv, const char* multipath) {
 
 out:
 			/* This section is important for the parent too */
+			if (refused) {
+				ssh_log_refused(remote_host, refused);
+			}
 			m_close(childsock);
 			if (remote_host) {
 				m_free(remote_host);

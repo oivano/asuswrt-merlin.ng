@@ -18,7 +18,7 @@ const configDefaults = read('release/src/router/cfg_mnt/cfg_param.h');
 const constants = Object.fromEntries([...listener.matchAll(/^#define (SSH_SOURCE_\w+) (\d+)$/gm)]
     .map(match => [match[1], Number(match[2])]));
 assert.deepEqual(constants, {
-    SSH_SOURCE_SLOTS: 64, SSH_SOURCE_CONNECTIONS: 5, SSH_SOURCE_WINDOW: 60, SSH_SOURCE_BLOCK: 300,
+    SSH_SOURCE_SLOTS: 64, SSH_SOURCE_CONNECTIONS: 20, SSH_SOURCE_WINDOW: 60, SSH_SOURCE_BLOCK: 300,
 });
 const functionStart = listener.indexOf('static int ssh_source_allowed(');
 const functionEnd = listener.indexOf('\nstatic void main_noinetd(', functionStart);
@@ -50,18 +50,19 @@ const makeLimiter = () => {
 
 for (const source of ['192.0.2.1', '2001:db8::1', '::ffff:192.0.2.1']) {
     const allowed = makeLimiter();
-    for (let attempt = 0; attempt < 5; attempt++) assert.equal(allowed(source, 100 + attempt), 1);
-    assert.equal(allowed(source, 105), 0);
-    assert.equal(allowed(source, 404), 0);
-    assert.equal(allowed('198.51.100.2', 106), 1);
-    assert.equal(allowed(source, 405), 1);
+    const burst = constants.SSH_SOURCE_CONNECTIONS;
+    for (let attempt = 0; attempt < burst; attempt++) assert.equal(allowed(source, 100 + attempt), 1);
+    assert.equal(allowed(source, 100 + burst), 0);
+    assert.equal(allowed(source, 100 + burst + 299), 0);
+    assert.equal(allowed('198.51.100.2', 101 + burst), 1);
+    assert.equal(allowed(source, 100 + burst + 300), 1);
 }
 const expiry = makeLimiter();
-for (let attempt = 0; attempt < 5; attempt++) assert.equal(expiry('192.0.2.1', 0), 1);
+for (let attempt = 0; attempt < constants.SSH_SOURCE_CONNECTIONS; attempt++) assert.equal(expiry('192.0.2.1', 0), 1);
 assert.equal(expiry('192.0.2.1', 60), 1);
 const full = makeLimiter();
 for (let source = 0; source < 64; source++) {
-    for (let attempt = 0; attempt < 5; attempt++) assert.equal(full(`2001:db8::${source}`, 100), 1);
+    for (let attempt = 0; attempt < constants.SSH_SOURCE_CONNECTIONS; attempt++) assert.equal(full(`2001:db8::${source}`, 100), 1);
     assert.equal(full(`2001:db8::${source}`, 100), 0);
 }
 assert.equal(full('198.51.100.1', 101), 1,
