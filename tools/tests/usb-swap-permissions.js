@@ -125,7 +125,7 @@ function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, 
         fs.chmodSync(directory, mode);
         if (privateDirectoryExists) fs.mkdirSync(privateDirectory, { mode: 0o700 });
     }
-    const target = path.join(privateDirectory, env.SWAP_NAME || '.swap');
+    const target = path.join(privateDirectory, 'swapfile');
     setup(target, directory);
     fs.writeFileSync(log, '');
     const result = spawnSync('/bin/sh', [script, ...(fstab ? ['--activate', env.FSTAB_PATH || target]
@@ -134,6 +134,7 @@ function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, 
             CALL_LOG: log, PARENT_PATH: temporary, SWAP_ENABLE: defaultSwapEnable,
             ACTIVE_SWAP: env.ACTIVE_LEGACY ? path.join(directory,
                 env.ACTIVE_LEGACY === 'app' ? 'asusware.arm/.swap' : '.swap')
+                : env.ACTIVE_OLD_PRIVATE ? path.join(privateDirectory, '.swap')
                 : disabled || env.ALREADY_ACTIVE ? target : '', ...env }
     });
     assert.ifError(result.error);
@@ -217,6 +218,22 @@ try {
     assert.equal(fs.readFileSync(existing.target, 'utf8'), 'swap-data');
     run('fstab-private', { success: true, fstab: true, setup: target => fs.writeFileSync(target, 'existing') });
     run('fstab-outside', { fstab: true, env: { FSTAB_PATH: '/tmp/.swap' } });
+    for (const active of [false, true]) {
+        let oldPrivate;
+        const renamed = run('old-private-name-' + active, { success: true,
+            fstab: active, env: active ? { ACTIVE_OLD_PRIVATE: '1' } : {},
+            setup: (target, directory) => {
+                oldPrivate = path.join(directory, '.asus-swap', '.swap');
+                fs.writeFileSync(oldPrivate, 'old private swap', { mode: 0o600 });
+            } });
+        assert.ok(!fs.existsSync(oldPrivate));
+        assert.equal(renamed.calls.some(call => call[0] === 'swapoff' && call[1] === oldPrivate), active);
+        assert.ok(!renamed.calls.some(call => call[0] === 'dd'));
+    }
+    const renameFailure = run('old-private-name-busy', { env: { ACTIVE_OLD_PRIVATE: '1', FAIL_COMMAND: 'swapoff' },
+        setup: (target, directory) => fs.writeFileSync(path.join(directory, '.asus-swap', '.swap'), 'busy', { mode: 0o600 }) });
+    assert.equal(fs.readFileSync(path.join(renameFailure.directory, '.asus-swap', '.swap'), 'utf8'), 'busy');
+    assert.ok(!fs.existsSync(renameFailure.target));
     run('fstab-missing', { fstab: true });
     run('pending-leftover', { setup: target => fs.writeFileSync(target + '.pending', 'interrupted') });
     for (const location of ['root', 'app']) {

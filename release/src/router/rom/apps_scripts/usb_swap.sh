@@ -86,6 +86,7 @@ protect_directory()
 
 retire_legacy()
 (
+	SWAP_FILE=$LEGACY_SWAP_FILE
 	cd -P "$1" || exit 1
 	if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
 		protect_directory && secure_file || fail "unsafe legacy swap file"
@@ -97,8 +98,12 @@ retire_legacy()
 	fi
 )
 
-SWAP_FILE=$(nvram get apps_swap_file)
-case "$SWAP_FILE" in
+# The swap file lives in the private .asus-swap directory under a fixed name.
+# apps_swap_file only names files left by earlier firmware: in the USB root,
+# in the apps folder, or inside .asus-swap before the rename.
+SWAP_FILE=swapfile
+LEGACY_SWAP_FILE=$(nvram get apps_swap_file)
+case "$LEGACY_SWAP_FILE" in
 	''|.|..|-*|*[!a-zA-Z0-9._-]*) fail "invalid swap filename" ;;
 esac
 
@@ -106,7 +111,7 @@ EXISTING_ONLY=0
 if [ "$1" = --activate ]; then
 	[ "$#" = 2 ] || fail "expected one existing swap path"
 	case "$2" in
-		/*/.asus-swap/"$SWAP_FILE") USB_PATH=${2%/.asus-swap/*} ;;
+		/*/.asus-swap/"$SWAP_FILE"|/*/.asus-swap/"$LEGACY_SWAP_FILE") USB_PATH=${2%/.asus-swap/*} ;;
 		*) fail "fstab swap files must use .asus-swap/$SWAP_FILE" ;;
 	esac
 	SWAP_ENABLE=1
@@ -121,8 +126,8 @@ case "$APPS_FOLDER" in
 	''|.|..|-*|.asus-swap|*[!a-zA-Z0-9._-]*) APPS_FOLDER= ;;
 esac
 if [ "$SWAP_ENABLE" != 1 ] && [ ! -e .asus-swap ] && [ ! -L .asus-swap ] &&
-   [ ! -e "$SWAP_FILE" ] && [ ! -L "$SWAP_FILE" ]; then
-	if [ -z "$APPS_FOLDER" ] || { [ ! -e "$APPS_FOLDER/$SWAP_FILE" ] && [ ! -L "$APPS_FOLDER/$SWAP_FILE" ]; }; then
+   [ ! -e "$LEGACY_SWAP_FILE" ] && [ ! -L "$LEGACY_SWAP_FILE" ]; then
+	if [ -z "$APPS_FOLDER" ] || { [ ! -e "$APPS_FOLDER/$LEGACY_SWAP_FILE" ] && [ ! -L "$APPS_FOLDER/$LEGACY_SWAP_FILE" ]; }; then
 		exit 0
 	fi
 fi
@@ -142,11 +147,26 @@ exec 9< .
 flock -x 9 || fail "cannot lock swap lifecycle"
 SWAP_PATH="$(pwd -P)/$SWAP_FILE"
 
+# Earlier firmware named the private file after apps_swap_file (.swap).
+if [ "$LEGACY_SWAP_FILE" != "$SWAP_FILE" ] &&
+   { [ -e "$LEGACY_SWAP_FILE" ] || [ -L "$LEGACY_SWAP_FILE" ]; }; then
+	(SWAP_FILE=$LEGACY_SWAP_FILE; secure_file) || fail "unsafe swap file"
+	OLD_SWAP_PATH="$(pwd -P)/$LEGACY_SWAP_FILE"
+	if is_active "$OLD_SWAP_PATH"; then
+		swapoff "$OLD_SWAP_PATH" || fail "cannot deactivate swap for rename; keeping file"
+	fi
+	if [ -e "$SWAP_FILE" ] || [ -L "$SWAP_FILE" ]; then
+		rm -f "$LEGACY_SWAP_FILE" || fail "cannot remove old swap file"
+	else
+		mv "$LEGACY_SWAP_FILE" "$SWAP_FILE" || fail "cannot rename swap file"
+	fi
+fi
+
 retire_legacy "$USB_ROOT" || fail "cannot retire exposed USB swap"
 case "$APPS_FOLDER" in
 	''|.|..|-*|.asus-swap|*[!a-zA-Z0-9._-]*) ;;
 	*)
-		if [ -e "$USB_ROOT/$APPS_FOLDER/$SWAP_FILE" ] || [ -L "$USB_ROOT/$APPS_FOLDER/$SWAP_FILE" ]; then
+		if [ -e "$USB_ROOT/$APPS_FOLDER/$LEGACY_SWAP_FILE" ] || [ -L "$USB_ROOT/$APPS_FOLDER/$LEGACY_SWAP_FILE" ]; then
 			[ ! -L "$USB_ROOT/$APPS_FOLDER" ] || fail "unsafe legacy app directory"
 			retire_legacy "$USB_ROOT/$APPS_FOLDER" || fail "cannot retire exposed app swap"
 		fi ;;
