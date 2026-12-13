@@ -5702,6 +5702,17 @@ void guest_arp_filter_refresh(void)
 			"--ip6-proto", "ipv6-icmp", "--ip6-icmp-type", "neighbour-advertisement",
 			"-j", "DROP") != 0)
 			goto fail;
+		/* Neighbour discovery with the router is blocked above, so IPv6
+		 * cannot work here; keep RAs away so guests stay IPv4-only
+		 * instead of configuring addresses that go nowhere. */
+		while (GUEST_ARP_EBTABLES("-D", "OUTPUT", "-o", ifnames[i], "-p", "IPv6",
+			"--ip6-proto", "ipv6-icmp", "--ip6-icmp-type", "router-advertisement",
+			"-j", "DROP") == 0)
+			;
+		if (GUEST_ARP_EBTABLES("-I", "OUTPUT", "1", "-o", ifnames[i], "-p", "IPv6",
+			"--ip6-proto", "ipv6-icmp", "--ip6-icmp-type", "router-advertisement",
+			"-j", "DROP") != 0)
+			syslog(LOG_WARNING, "guest RA filter not installed on %s", ifnames[i]);
 		if (guest_arp_collect_lease_bindings(current_bindings, &current_count,
 			ifnames[i]) != 0)
 			goto fail;
@@ -5852,6 +5863,10 @@ void guest_arp_filter_refresh(void)
 			;
 		while (GUEST_ARP_EBTABLES("-D", "INPUT", "-i", cleanup_ifnames[i], "-p", "IPv6",
 			"--ip6-proto", "ipv6-icmp", "--ip6-icmp-type", "neighbour-advertisement",
+			"-j", "DROP") == 0)
+			;
+		while (GUEST_ARP_EBTABLES("-D", "OUTPUT", "-o", cleanup_ifnames[i], "-p", "IPv6",
+			"--ip6-proto", "ipv6-icmp", "--ip6-icmp-type", "router-advertisement",
 			"-j", "DROP") == 0)
 			;
 		while (GUEST_ARP_EBTABLES("-D", "INPUT", "-i", cleanup_ifnames[i], "-p", "arp",
