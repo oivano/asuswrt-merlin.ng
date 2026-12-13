@@ -1277,7 +1277,9 @@ static int ipoa_get_static_config(int unit, char *gateway, char *neighbor_prefix
 	if (last_dot == NULL)
 		return -1;
 	mask_last_ip_num = atoi(last_dot + 1);
-	if (mask_last_ip_num & (mask_last_ip_num + 1))
+	/* The host bits (inverted mask) must be contiguous low bits. */
+	if (mask_last_ip_num < 0 || mask_last_ip_num > 255 ||
+	    ((~mask_last_ip_num & 0xff) & ((~mask_last_ip_num & 0xff) + 1)))
 		return -1;
 
 	*neighbor_count = ((~mask_last_ip_num) + 1) & 0xff;
