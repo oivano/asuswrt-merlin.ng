@@ -6222,7 +6222,7 @@ openconnect-install:
 		$(STRIP) -s $(INSTALLDIR)/openconnect/usr/sbin/os-tcp-mtu ; \
 		chmod 0500 $(INSTALLDIR)/openconnect/usr/sbin/os-tcp-mtu ; \
 		mkdir -p $(TARGETDIR)/rom/etc/vpnc ; \
-		cp openconnect/vpnc-script $(TARGETDIR)/rom/etc/vpnc/ ; \
+		install -m 0755 openconnect/vpnc-script $(TARGETDIR)/rom/etc/vpnc/vpnc-script ; \
 	fi
 
 sdparm-1.02: sdparm-1.02/Makefile
