@@ -3780,6 +3780,9 @@ static void write_ipv6_forward_icmp_rules(FILE *fp, const char *lan_if,
 	fprintf(fp, "-A FORWARD -p ipv6-icmp -j ICMP_V6_FORWARD\n");
 	fprintf(fp, "-A ICMP_V6_FORWARD -p ipv6-icmp --icmpv6-type 128 -o %s %s -j %s\n",
 		lan_if, lan_echo_limit, logaccept);
+	/* Echo requests that LAN hosts send out, whatever the egress. */
+	fprintf(fp, "-A ICMP_V6_FORWARD -p ipv6-icmp --icmpv6-type 128 -i %s -j %s\n",
+		lan_if, logaccept);
 	for (i = 0; i < sizeof(vpn_ifaces) / sizeof(vpn_ifaces[0]); ++i)
 		fprintf(fp, "-A ICMP_V6_FORWARD -p ipv6-icmp --icmpv6-type 128 -o %s %s -j %s\n",
 			vpn_ifaces[i], echo_limit, logaccept);
