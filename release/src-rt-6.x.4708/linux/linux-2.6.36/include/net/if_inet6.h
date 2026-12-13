@@ -178,7 +178,6 @@ struct inet6_dev {
 	struct ifacaddr6	*ac_list;
 	rwlock_t		lock;
 	atomic_t		refcnt;
-	atomic_t		ra_route_count;
 	__u32			if_flags;
 	int			dead;
 
@@ -194,6 +193,8 @@ struct inet6_dev {
 	struct ipv6_devstat	stats;
 	unsigned long		tstamp; /* ipv6InterfaceTable update timestamp */
 	struct rcu_head		rcu;
+	/* Keep new members last: prebuilt modules use the offsets above. */
+	atomic_t		ra_route_count;
 };
 
 static inline void ipv6_eth_mc_map(struct in6_addr *addr, char *buf)
