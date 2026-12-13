@@ -18,17 +18,20 @@ assert.match(firewall, /nvram_safe_get\("iptv_ifname"\)/);
 assert.match(firewall, /get_wan_ifname\(wan_primary_ifunit\(\)\)/);
 
 const multicastRules = firewall.match(/fprintf\(fp, "-A INPUT[^\n]+224\.0\.0\.0\/4[^\n]+/g) ?? [];
-assert.equal(multicastRules.length, 4, 'both firewall generators constrain IPv4 multicast rules');
+assert.equal(multicastRules.length, 2, 'the shared multicast helper constrains IPv4 multicast rules');
 for (const rule of multicastRules) {
 	assert.match(rule, /-i %s/);
 	assert.doesNotMatch(rule, /! -d/);
 }
-assert.equal((firewall.match(/-p udp -d 224\.0\.0\.(?:251|252)|-p udp -d 239\.255\.255\.250/g) ?? []).length, 6,
-	'both firewall generators drop discovery groups before accepting multicast');
+assert.equal((firewall.match(/-p udp -d 224\.0\.0\.(?:251|252)|-p udp -d 239\.255\.255\.250/g) ?? []).length, 3,
+	'the shared multicast helper drops discovery groups before accepting multicast');
 const multicastBlocks = [...firewall.matchAll(/if \(nvram_get_int\("mr_enable_x"\) \|\| nvram_get_int\("udpxy_enable_x"\)\) \{([\s\S]*?)\n\s*\}/g)]
-	.filter(([, block]) => block.includes('-d 224.0.0.0/4'));
+	.filter(([, block]) => block.includes('write_multicast_input_rules(fp, logaccept)'));
 assert.equal(multicastBlocks.length, 2, 'single- and dual-WAN multicast blocks exist');
-for (const [, block] of multicastBlocks) {
+const multicastHelper = firewall.match(/static void write_multicast_input_rules_if\([\s\S]*?\n\}/)?.[0];
+assert.ok(multicastHelper, 'multicast rule helper exists');
+assert.match(firewall, /strlcpy\(ifnames\[count\+\+\], STB_BR_IF/);
+for (const block of [multicastHelper]) {
 	const acceptIndex = block.indexOf('-d 224.0.0.0/4');
 	assert.ok(acceptIndex >= 0, 'broad multicast accept exists');
 	for (const group of ['224.0.0.251', '224.0.0.252', '239.255.255.250']) {

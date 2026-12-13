@@ -3670,6 +3670,43 @@ static char *multicast_upstream_ifname(void)
 	return ifname && *ifname ? ifname : nvram_safe_get("wan0_ifname");
 }
 
+static void write_multicast_input_rules_if(FILE *fp, const char *ifname, const char *logaccept)
+{
+	fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.251 -j DROP\n", ifname);
+	fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.252 -j DROP\n", ifname);
+	fprintf(fp, "-A INPUT -i %s -p udp -d 239.255.255.250 -j DROP\n", ifname);
+	fprintf(fp, "-A INPUT -i %s -p 2 -d 224.0.0.0/4 -j %s\n", ifname, logaccept);
+	fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.0/4 ! --dport 1900 -j %s\n", ifname, logaccept);
+}
+
+/* igmpproxy and udpxy run on the physical WAN interface (or the STB bridge
+ * on multi-PVC DSL), not on the PPP interface, so cover each candidate. */
+static void write_multicast_input_rules(FILE *fp, const char *logaccept)
+{
+	char ifnames[4][IFNAMSIZ + 1];
+	char key[32];
+	int count = 0, i, j;
+
+	memset(ifnames, 0, sizeof(ifnames));
+	strlcpy(ifnames[count++], multicast_upstream_ifname(), sizeof(ifnames[0]));
+	snprintf(key, sizeof(key), "wan%d_ifname", wan_primary_ifunit());
+	strlcpy(ifnames[count++], nvram_safe_get(key), sizeof(ifnames[0]));
+	strlcpy(ifnames[count++], nvram_safe_get("iptv_ifname"), sizeof(ifnames[0]));
+#ifdef RTCONFIG_DSL
+	if (nvram_get_int("dslx_config_num") > 1)
+		strlcpy(ifnames[count++], STB_BR_IF, sizeof(ifnames[0]));
+#endif
+	for (i = 0; i < count; i++) {
+		if (!ifnames[i][0])
+			continue;
+		for (j = 0; j < i; j++)
+			if (!strcmp(ifnames[i], ifnames[j]))
+				break;
+		if (j == i)
+			write_multicast_input_rules_if(fp, ifnames[i], logaccept);
+	}
+}
+
 static void write_guest_ipv4_input_rules(FILE *fp, const char *lan_ip)
 {
 	fprintf(fp, "-A INPUT -m mark --mark %s/%s -d %s -p tcp --dport 53 -j ACCEPT\n",
@@ -4292,11 +4329,7 @@ TRACE_PT("writing Parental Control\n");
 
 		/* Pass multicast */
 		if (nvram_get_int("mr_enable_x") || nvram_get_int("udpxy_enable_x")) {
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.251 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.252 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p udp -d 239.255.255.250 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p 2 -d 224.0.0.0/4 -j %s\n", multicast_upstream_ifname(), logaccept);
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.0/4 ! --dport 1900 -j %s\n", multicast_upstream_ifname(), logaccept);
+			write_multicast_input_rules(fp, logaccept);
 		}
 #ifdef RTCONFIG_IPV6
 		/* not necesary for now, udpxy is ipv4-only
@@ -5832,11 +5865,7 @@ TRACE_PT("writing Parental Control\n");
 
 		/* Pass multicast */
 		if (nvram_get_int("mr_enable_x") || nvram_get_int("udpxy_enable_x")) {
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.251 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.252 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p udp -d 239.255.255.250 -j DROP\n", multicast_upstream_ifname());
-			fprintf(fp, "-A INPUT -i %s -p 2 -d 224.0.0.0/4 -j %s\n", multicast_upstream_ifname(), logaccept);
-			fprintf(fp, "-A INPUT -i %s -p udp -d 224.0.0.0/4 ! --dport 1900 -j %s\n", multicast_upstream_ifname(), logaccept);
+			write_multicast_input_rules(fp, logaccept);
 		}
 #ifdef RTCONFIG_IPV6
 		/* not necesary for now, udpxy is ipv4-only
