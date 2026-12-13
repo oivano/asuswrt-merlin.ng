@@ -6444,6 +6444,7 @@ start_ddns(char *caller)
 		};
 
 		if ((fp = fopen("/etc/inadyn.conf", "w"))) {
+			fchmod(fileno(fp), 0600);	/* holds the DDNS password */
 			if (asus_ddns == 10) {
 				fprintf(fp, "custom namecheap {\n");
 				fprintf(fp, "ddns-server = dynamicdns.park-your-domain.com\n");
@@ -6650,6 +6651,7 @@ _dprintf("%s: do ez-ipupdate to unregister! unit = %d wan_ifname = %s nserver = 
 		};
 
 		if ((fp = fopen("/etc/inadyn.conf", "w"))) {
+			fchmod(fileno(fp), 0600);	/* holds the DDNS password */
 #ifdef RTCONFIG_ACCOUNT_BINDING
 			if(nvram_match("oauth_auth_status", "2") && nvram_match("ddns_replace_status", "1") &&
 				((strstr(nvram_safe_get("aae_ddnsinfo"), ".asuscomm.com") && (strstr(nvram_safe_get("ddns_hostname_x"), ".asuscomm.com")))
