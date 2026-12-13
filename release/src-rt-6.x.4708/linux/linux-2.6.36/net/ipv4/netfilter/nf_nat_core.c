@@ -622,6 +622,9 @@ static void nf_nat_move_storage(void *new, void *old)
 	new_nat->ct = ct;
 	hlist_replace_rcu(&old_nat->bysource, &new_nat->bysource);
 	spin_unlock_bh(&nf_nat_lock);
+#ifdef CONFIG_IP_NF_TARGET_CONE
+	ipt_cone_move_storage(new_nat, old_nat);
+#endif /* CONFIG_IP_NF_TARGET_CONE */
 }
 
 static struct nf_ct_ext_type nat_extend __read_mostly = {
