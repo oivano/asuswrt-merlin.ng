@@ -3519,11 +3519,10 @@ struct nvram_tuple router_defaults[] = {
 #endif
 #endif
 
-#ifdef RTCONFIG_MULTICASTIPTV
+	/* udpxy is built and started from udpxy_enable_x on every target */
 	{ "udpxy_enable_x", "0", CKN_STR5, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
 	{ "udpxy_clients", "10", CKN_STR_DEFAULT, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
 	{ "udpxy_if_alt", "0", CKN_STR5, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },
-#endif
 
 	/* traffic monitor - added by jerry5 2009/07 */
 	{ "rstats_enable", "1", CKN_STR1, CKN_TYPE_DEFAULT, CKN_ACC_LEVEL_DEFAULT, CKN_ENC_DEFAULT, 0 },

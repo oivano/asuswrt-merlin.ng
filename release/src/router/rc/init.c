@@ -2324,10 +2324,6 @@ target_nvram_key_is_disabled(const char *name, size_t name_len)
 	    (name_len >= sizeof("daapd_") - 1 && !strncmp(name, "daapd_", sizeof("daapd_") - 1)))
 		return 1;
 #endif
-#ifndef RTCONFIG_MULTICASTIPTV
-	if (name_len >= sizeof("udpxy_") - 1 && !strncmp(name, "udpxy_", sizeof("udpxy_") - 1))
-		return 1;
-#endif
 #ifndef RTCONFIG_FRS_FEEDBACK
 	if (name_len >= sizeof("fb_") - 1 && !strncmp(name, "fb_", sizeof("fb_") - 1) &&
 	    strcmp(name, "fb_conntrack_debug"))
@@ -2363,24 +2359,23 @@ target_nvram_key_is_disabled(const char *name, size_t name_len)
 static int
 target_nvram_cleanup(void)
 {
-	const size_t buffer_size = MAX_NVRAM_SPACE * 4U;
+	const size_t buffer_size = MAX_NVRAM_SPACE;
 	char *buffer, *entry;
-	int length, changed = 0;
+	int changed = 0;
 
 	buffer = calloc(1, buffer_size);
 	if (!buffer)
 		return 0;
 
-	length = nvram_getall(buffer, buffer_size);
-	if (length <= 0) {
+	/* nvram_getall() returns 0 on success, not a length.  The list is
+	 * NUL-separated and ends with an empty string; reading one byte less
+	 * than the buffer keeps it terminated. */
+	if (nvram_getall(buffer, buffer_size - 1) != 0) {
 		free(buffer);
 		return 0;
 	}
-	if ((size_t)length >= buffer_size)
-		length = buffer_size - 1;
-	buffer[length] = '\0';
 
-	for (entry = buffer; entry < buffer + length && *entry; ) {
+	for (entry = buffer; entry < buffer + buffer_size - 1 && *entry; ) {
 		size_t entry_len = strlen(entry);
 		char *separator = strchr(entry, '=');
 
