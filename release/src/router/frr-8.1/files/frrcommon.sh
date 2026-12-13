@@ -104,7 +104,7 @@ is_early_boot() {
 frr_ppp_wan_configured() {
 	local proto key
 
-	command -v nvram >/dev/null 2>&1 || return 1
+	[ -x /bin/nvram ] || [ -x /usr/sbin/nvram ] || [ -x /sbin/nvram ] || return 1
 
 	for key in wan_proto wan0_proto wan1_proto wan2_proto wan3_proto; do
 		proto="$(nvram get "$key" 2>/dev/null)"
@@ -324,8 +324,8 @@ wait_for_pid_exit() {
 flush_frr_routes() {
 	local ip_cmd flushed proto
 
-	ip_cmd="$(command -v ip 2>/dev/null)"
-	[ -n "$ip_cmd" ] || ip_cmd="/sbin/ip"
+	ip_cmd=/usr/sbin/ip
+	[ -x "$ip_cmd" ] || ip_cmd=/sbin/ip
 	[ -x "$ip_cmd" ] || return 0
 
 	for proto in 11 42 186 187 188 189 190 191 192 193 194 195 196 197 198; do
