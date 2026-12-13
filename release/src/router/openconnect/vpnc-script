@@ -121,7 +121,16 @@ else
 fi
 
 if [ "$OS" = "Linux" ]; then
-	IPROUTE="`command -v ip | grep '^/'`"
+	IPROUTE="`command -v ip 2>/dev/null | grep '^/'`"
+	if [ -z "$IPROUTE" ]; then
+		# busybox ash may be built without the 'command' builtin
+		for ip_cmd in /usr/sbin/ip /sbin/ip /usr/bin/ip /bin/ip; do
+			if [ -x "$ip_cmd" ]; then
+				IPROUTE="$ip_cmd"
+				break
+			fi
+		done
+	fi
 	ifconfig_syntax_ptp="pointopoint"
 	route_syntax_gw="gw"
 	route_syntax_del="del"
