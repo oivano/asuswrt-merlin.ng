@@ -107,4 +107,16 @@ try {
 } finally {
     fs.rmSync(temp, { recursive: true, force: true });
 }
+// The fallback keeps the containment drops of the normal rule sets, ahead of the LAN accept.
+const fallbackLanAccept = fallback.indexOf('fprintf(fp, "-A FORWARD -i %s -j ACCEPT');
+const fallbackModemDrop = fallback.indexOf('fprintf(fp, "-A FORWARD -d 169.254.0.1/32 -j DROP');
+assert(fallbackModemDrop >= 0 && fallbackModemDrop < fallbackLanAccept, 'restore fallback drops the DSL modem address before the LAN accept');
+const fallbackStatdDrop = fallback.indexOf('fprintf(fp, "-A INPUT ! -i lo -p tcp --dport %s -j DROP\\n", NFS_STATD_PORT)');
+assert(fallbackStatdDrop >= 0 && fallbackStatdDrop < fallback.indexOf('fprintf(fp, "-A INPUT -i %s -j ACCEPT'), 'restore fallback drops statd before the LAN accept');
+const emergencyModemDrop = fallback.indexOf('eval(iptables, "-A", "FORWARD", "-d", "169.254.0.1/32", "-j", "DROP")');
+assert(emergencyModemDrop >= 0 && emergencyModemDrop < fallback.indexOf('eval(iptables, "-A", "FORWARD", "-i", lan_if, "-j", "ACCEPT")'), 'emergency fallback drops the DSL modem address before the LAN accept');
+for (const proto of ['tcp', 'udp']) {
+    const emergencyStatd = fallback.indexOf(`eval(iptables, "-A", "INPUT", "!", "-i", "lo", "-p", "${proto}", "--dport", NFS_STATD_PORT, "-j", "DROP")`);
+    assert(emergencyStatd >= 0 && emergencyStatd < fallback.indexOf('eval(iptables, "-A", "INPUT", "-i", lan_if, "-j", "ACCEPT")'), `emergency fallback drops statd ${proto} before the LAN accept`);
+}
 console.log('firewall fallback connectivity contracts passed');
