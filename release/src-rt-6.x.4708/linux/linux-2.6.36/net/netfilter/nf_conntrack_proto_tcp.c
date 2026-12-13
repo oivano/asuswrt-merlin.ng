@@ -1028,6 +1028,24 @@ static int BCMFASTPATH_HOST tcp_packet(struct nf_conn *ct,
 			return -NF_ACCEPT;
 		}
 		if (index == TCP_RST_SET
+		    && old_state == TCP_CONNTRACK_ESTABLISHED
+		    && test_bit(IPS_ASSURED_BIT, &ct->status)
+		    && (ct->proto.tcp.seen[!dir].flags & IP_CT_TCP_FLAG_MAXACK_SET)
+		    && ntohl(th->seq) != ct->proto.tcp.seen[!dir].td_maxack
+		    && ntohl(th->seq) != ct->proto.tcp.seen[dir].td_end
+		    && !(ct->proto.tcp.last_index == TCP_ACK_SET
+			 && ct->proto.tcp.last_dir == dir
+			 && ntohl(th->seq) == ct->proto.tcp.last_end)) {
+			/* The RST does not sit exactly where the connection
+			 * expects it (what the peer acknowledged, or right
+			 * after the sender's own data).  Pass it on, but keep
+			 * the established state: a blind spoofed RST must not
+			 * tear down the NAT mapping.  A genuine reset is
+			 * repeated with the exact sequence once the endpoint
+			 * answers it (upstream be0502a3f2e9). */
+			new_state = old_state;
+		}
+		if (index == TCP_RST_SET
 		    && ((test_bit(IPS_SEEN_REPLY_BIT, &ct->status)
 			 && ct->proto.tcp.last_index == TCP_SYN_SET)
 			|| (!test_bit(IPS_ASSURED_BIT, &ct->status)
