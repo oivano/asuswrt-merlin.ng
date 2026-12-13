@@ -268,7 +268,7 @@ void process_election(struct subnet_record *subrec, struct packet_struct *p, con
 	struct work_record *work;
 	unstring workgroup_name;
 
-	if (len < 13 + MAX_NETBIOSNAME_LEN) {
+	if (len < 14) {
 		DEBUG(2,("process_election: ignoring short packet from IP %s\n", inet_ntoa(p->ip)));
 		return;
 	}
@@ -279,7 +279,7 @@ void process_election(struct subnet_record *subrec, struct packet_struct *p, con
 
 	START_PROFILE(election);
 
-	pull_ascii(server_name, buf+13, sizeof(server_name), MAX_NETBIOSNAME_LEN, STR_TERMINATE);
+	pull_ascii(server_name, buf+13, sizeof(server_name), MIN(len-13, MAX_NETBIOSNAME_LEN), STR_TERMINATE);
 	pull_ascii_nstring(workgroup_name, sizeof(workgroup_name), dgram->dest_name.name);
 
 	server_name[15] = 0;  

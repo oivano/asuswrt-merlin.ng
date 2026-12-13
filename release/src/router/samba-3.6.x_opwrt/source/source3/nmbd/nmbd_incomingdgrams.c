@@ -214,7 +214,7 @@ void process_workgroup_announce(struct subnet_record *subrec, struct packet_stru
 	unstring source_name;
 	unstring dest_name;
 
-	if (len < 31 + MAX_NETBIOSNAME_LEN) {
+	if (len < 32) {
 		DEBUG(2,("process_workgroup_announce: ignoring short packet from IP %s\n", inet_ntoa(p->ip)));
 		return;
 	}
@@ -225,7 +225,7 @@ void process_workgroup_announce(struct subnet_record *subrec, struct packet_stru
 	START_PROFILE(workgroup_announce);
 
 	pull_ascii(workgroup_announce_name, buf+5, sizeof(workgroup_announce_name), MAX_NETBIOSNAME_LEN, STR_TERMINATE);
-	pull_ascii(master_name, buf+31, sizeof(master_name), MAX_NETBIOSNAME_LEN, STR_TERMINATE);
+	pull_ascii(master_name, buf+31, sizeof(master_name), MIN(len-31, MAX_NETBIOSNAME_LEN), STR_TERMINATE);
 	pull_ascii_nstring(source_name,sizeof(source_name),dgram->source_name.name);
 	pull_ascii_nstring(dest_name,sizeof(dest_name),dgram->dest_name.name);
 
@@ -397,14 +397,14 @@ void process_master_browser_announce(struct subnet_record *subrec,
 	struct work_record *work;
 	struct browse_cache_record *browrec;
 
-	if (len < MAX_NETBIOSNAME_LEN) {
+	if (len < 1) {
 		DEBUG(2,("process_master_browser_announce: ignoring short packet from IP %s\n", inet_ntoa(p->ip)));
 		return;
 	}
 
 	START_PROFILE(master_browser_announce);
 
-	pull_ascii(local_master_name, buf, sizeof(local_master_name), MAX_NETBIOSNAME_LEN, STR_TERMINATE);
+	pull_ascii(local_master_name, buf, sizeof(local_master_name), MIN(len, MAX_NETBIOSNAME_LEN), STR_TERMINATE);
   
 	DEBUG(3,("process_master_browser_announce: Local master announce from %s IP %s.\n",
 		local_master_name, inet_ntoa(p->ip)));
