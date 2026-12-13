@@ -2545,6 +2545,8 @@ static int packet_mmap(struct file *file, struct socket *sock,
 	}
 
 	atomic_inc(&po->mapped);
+	/* The ring has a fixed size; do not let mremap() grow the mapping */
+	vma->vm_flags |= VM_DONTEXPAND;
 	vma->vm_ops = &packet_mmap_ops;
 	err = 0;
 
