@@ -417,9 +417,12 @@ ip_conntrack_ipct_add(struct sk_buff *skb, u_int32_t hooknum,
 					if (ipc_entry.ppp_ifp != skb_dst(skb)->dev)
 						goto PX_PROTO_PPPOE;
 
-					if (po == NULL || po->pppoe_dev == NULL)
+					if (po == NULL)
 						return;
-					pppoe_netdev = po->pppoe_dev;
+					/* Read once: the session can be torn down concurrently */
+					pppoe_netdev = ACCESS_ONCE(po->pppoe_dev);
+					if (pppoe_netdev == NULL)
+						return;
 					ipc_entry.pppoe_sid = po->pppoe_pa.sid;
 					memcpy(ipc_entry.dhost.octet, po->pppoe_pa.remote, ETH_ALEN);
 					memcpy(ipc_entry.shost.octet, pppoe_netdev->dev_addr, ETH_ALEN);
