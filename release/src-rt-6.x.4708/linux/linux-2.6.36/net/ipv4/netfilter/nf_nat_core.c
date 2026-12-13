@@ -251,6 +251,19 @@ tuple_force_port_remap(const struct nf_conntrack_tuple *tuple)
 	return source_port < 16384 && destination_port >= 32768;
 }
 
+/*
+ * A null binding (no NAT rule matched) maps the source onto itself.
+ * Such flows keep their address, so they cannot shadow a router port.
+ */
+static int
+nat_range_is_null_binding(const struct nf_conntrack_tuple *tuple,
+			  const struct nf_nat_range *range)
+{
+	return !(range->flags & IP_NAT_RANGE_PROTO_SPECIFIED) &&
+	       range->min_ip == tuple->src.u3.ip &&
+	       range->max_ip == tuple->src.u3.ip;
+}
+
 /* Manipulate the tuple into the range given.  For NF_INET_POST_ROUTING,
  * we change the source to map into the range.  For NF_INET_PRE_ROUTING
  * and NF_INET_LOCAL_OUT, we change the destination to map into the
@@ -271,6 +284,8 @@ get_unique_tuple(struct nf_conntrack_tuple *tuple,
 
 	if (maniptype == IP_NAT_MANIP_SRC &&
 	    !(range->flags & IP_NAT_RANGE_PROTO_RANDOM) &&
+	    !ct->master &&
+	    !nat_range_is_null_binding(orig_tuple, range) &&
 	    inet_addr_type(net, orig_tuple->src.u3.ip) != RTN_LOCAL &&
 	    tuple_force_port_remap(orig_tuple)) {
 		adjusted_range = *range;
