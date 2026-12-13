@@ -1546,6 +1546,12 @@ define RouterOptions
 		sed -i "/RTCONFIG_DNSCRYPT/d" $(1); \
 		echo "RTCONFIG_DNSCRYPT=y" >>$(1); \
 	fi; \
+	if [ "$(INADYN)" = "y" ]; then \
+		sed -i "/RTCONFIG_DDNS/d" $(1); \
+		echo "RTCONFIG_DDNS=y" >>$(1); \
+		sed -i "/RTCONFIG_INADYN/d" $(1); \
+		echo "RTCONFIG_INADYN=y" >>$(1); \
+	fi; \
 	if [ "$(DNSMASQ_BLOCKLIST)" = "y" ]; then \
 		sed -i "/RTCONFIG_DNSMASQ_BLOCKLIST/d" $(1); \
 		echo "RTCONFIG_DNSMASQ_BLOCKLIST=y" >>$(1); \
