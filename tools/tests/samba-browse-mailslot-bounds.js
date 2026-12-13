@@ -11,12 +11,12 @@ const nmblib = read('release/src/router/samba-3.6.x_opwrt/source/source3/libsmb/
 
 const handlers = [
     { name: 'process_host_announce', source: incoming, minimum: 31, guard: 'len < 31', firstRead: 'IVAL(buf,1)' },
-    { name: 'process_workgroup_announce', source: incoming, minimum: 47, guard: 'len < 31 + MAX_NETBIOSNAME_LEN', firstRead: 'IVAL(buf,1)' },
+    { name: 'process_workgroup_announce', source: incoming, minimum: 32, guard: 'len < 32', firstRead: 'IVAL(buf,1)' },
     { name: 'process_local_master_announce', source: incoming, minimum: 31, guard: 'len < 31', firstRead: 'IVAL(buf,1)' },
-    { name: 'process_master_browser_announce', source: incoming, minimum: 16, guard: 'len < MAX_NETBIOSNAME_LEN', firstRead: 'pull_ascii(' },
+    { name: 'process_master_browser_announce', source: incoming, minimum: 1, guard: 'len < 1', firstRead: 'pull_ascii(' },
     { name: 'process_get_backup_list_request', source: incoming, minimum: 5, guard: 'len < 5', firstRead: 'CVAL(buf,0)' },
     { name: 'process_reset_browser', source: incoming, minimum: 1, guard: 'len < 1', firstRead: 'CVAL(buf,0)' },
-    { name: 'process_election', source: elections, minimum: 29, guard: 'len < 13 + MAX_NETBIOSNAME_LEN', firstRead: 'CVAL(buf,0)' },
+    { name: 'process_election', source: elections, minimum: 14, guard: 'len < 14', firstRead: 'CVAL(buf,0)' },
 ];
 
 for (const { name, source, minimum, guard, firstRead } of handlers) {
@@ -40,10 +40,10 @@ for (const { name, source, minimum, guard, firstRead } of handlers) {
 assert.equal((incoming.match(/pull_ascii\(comment, buf\+31, sizeof\(comment\), len-31, STR_TERMINATE\)/g) || []).length, 2);
 assert.match(incoming, /pull_ascii\(announce_name, buf\+5, sizeof\(announce_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
 assert.match(incoming, /pull_ascii\(workgroup_announce_name, buf\+5, sizeof\(workgroup_announce_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
-assert.match(incoming, /pull_ascii\(master_name, buf\+31, sizeof\(master_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
+assert.match(incoming, /pull_ascii\(master_name, buf\+31, sizeof\(master_name\), MIN\(len-31, MAX_NETBIOSNAME_LEN\), STR_TERMINATE\)/);
 assert.match(incoming, /pull_ascii\(server_name, buf\+5, sizeof\(server_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
-assert.match(incoming, /pull_ascii\(local_master_name, buf, sizeof\(local_master_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
-assert.match(elections, /pull_ascii\(server_name, buf\+13, sizeof\(server_name\), MAX_NETBIOSNAME_LEN, STR_TERMINATE\)/);
+assert.match(incoming, /pull_ascii\(local_master_name, buf, sizeof\(local_master_name\), MIN\(len, MAX_NETBIOSNAME_LEN\), STR_TERMINATE\)/);
+assert.match(elections, /pull_ascii\(server_name, buf\+13, sizeof\(server_name\), MIN\(len-13, MAX_NETBIOSNAME_LEN\), STR_TERMINATE\)/);
 
 const ptrStart = nmblib.indexOf('static bool handle_name_ptrs(');
 const ptrEnd = nmblib.indexOf('\n}', ptrStart) + 2;
