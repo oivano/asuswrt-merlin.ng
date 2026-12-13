@@ -215,7 +215,7 @@ const probe = body('probe_argv')
     .replace(/\*req.interface/g, 'req.interface.length')
     .replace(/\bNULL\b/g, 'null');
 const probeArgs = vm.runInNewContext(`(function(req, argv, numbers, normal) { ${probe} })`, {
-    ...modes, TRACEROUTE: '/usr/sbin/traceroute', strcmp: (left, right) => left === right ? 0 : 1
+    ...modes, TRACEROUTE: '/usr/bin/traceroute', strcmp: (left, right) => left === right ? 0 : 1
 });
 for (const ver of ['v4', 'v6']) {
     for (const iface of ['', 'br0', 'vlan3880']) {
@@ -228,7 +228,7 @@ for (const ver of ['v4', 'v6']) {
                 const argv = [];
                 probeArgs(req, argv, [], normal);
                 const expected = ping ? [ver === 'v6' ? 'ping6' : 'ping']
-                    : ['/usr/sbin/traceroute', ver === 'v6' ? '-6' : '-4'];
+                    : ['/usr/bin/traceroute', ver === 'v6' ? '-6' : '-4'];
                 if (iface) expected.push(ping ? '-I' : '-i', iface);
                 expected.push(ping ? '-c' : '-m', ping ? '5' : '30', ping && normal ? '-W' : '-w', '3');
                 if (!normal) expected.push(ping ? '-q' : '-n');
