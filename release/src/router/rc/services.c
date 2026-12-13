@@ -12446,7 +12446,7 @@ start_aura_rgb_sw(void)
 static void wait_for_entropy(void)
 {
 	FILE *fp;
-	int entropy;
+	int entropy, tries = 0;
 
 	do {
 		entropy = 0;
@@ -12458,7 +12458,9 @@ static void wait_for_entropy(void)
 		}
 		if (entropy < 192)
 			usleep(100000);
-	} while (entropy < 192);
+	} while (entropy < 192 && ++tries < 300);
+	if (entropy < 192)
+		logmessage("rc", "entropy still low (%d) after 30 s; continuing boot", entropy);
 }
 
 int
