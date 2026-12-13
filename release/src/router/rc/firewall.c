@@ -3025,10 +3025,18 @@ static void write_guest_ipv6_input_rules(FILE *fp);
 #endif
 static void write_guest_hairpin_drop_rule(FILE *fp, const char *lan_if, const char *guest_mark);
 
+/* Cap on tracked connections one LAN address may hold through the router.
+ * fw_lan_connlimit: unset = 4096, 0 = no cap.  Connections to the router
+ * itself are not counted, so a LAN DNS forwarder is not penalised. */
 static void write_conntrack_source_limits(FILE *fp)
 {
-	fprintf(fp, "-A INPUT -i br+ -m state --state NEW -m connlimit --connlimit-above 4096 --connlimit-mask 32 -j DROP\n");
-	fprintf(fp, "-A FORWARD -i br+ -m state --state NEW -m connlimit --connlimit-above 4096 --connlimit-mask 32 -j DROP\n");
+	const char *value = nvram_safe_get("fw_lan_connlimit");
+	int limit = *value ? atoi(value) : 4096;
+
+	if (limit <= 0)
+		return;
+
+	fprintf(fp, "-A FORWARD -i br+ -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
 }
 
 static void write_drop_icmp_info_types(FILE *fp)
