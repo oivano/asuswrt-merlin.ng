@@ -3027,8 +3027,8 @@ static void write_guest_hairpin_drop_rule(FILE *fp, const char *lan_if, const ch
 
 static void write_conntrack_source_limits(FILE *fp)
 {
-	fprintf(fp, "-A INPUT -i br+ -m state --state NEW -m connlimit --connlimit-above 512 --connlimit-mask 32 -j DROP\n");
-	fprintf(fp, "-A FORWARD -i br+ -m state --state NEW -m connlimit --connlimit-above 512 --connlimit-mask 32 -j DROP\n");
+	fprintf(fp, "-A INPUT -i br+ -m state --state NEW -m connlimit --connlimit-above 4096 --connlimit-mask 32 -j DROP\n");
+	fprintf(fp, "-A FORWARD -i br+ -m state --state NEW -m connlimit --connlimit-above 4096 --connlimit-mask 32 -j DROP\n");
 }
 
 static void write_drop_icmp_info_types(FILE *fp)

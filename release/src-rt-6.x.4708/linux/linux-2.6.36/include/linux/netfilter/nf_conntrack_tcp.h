@@ -39,6 +39,15 @@ enum tcp_conntrack {
 /* The field td_maxack has been set */
 #define IP_CT_TCP_FLAG_MAXACK_SET		0x20
 
+/* CTF-accelerated flows only: this side sent a FIN/RST that conntrack
+ * could not validate (its window state is stale) and has not yet acted on.
+ * For a pending FIN, ip_ct_tcp.last_end holds the sequence number the peer
+ * must acknowledge to confirm it. */
+#define IP_CT_TCP_FLAG_CTF_FIN_PENDING		0x40
+#define IP_CT_TCP_FLAG_CTF_RST_PENDING		0x80
+#define IP_CT_TCP_FLAG_CTF_CLOSE_PENDING	\
+	(IP_CT_TCP_FLAG_CTF_FIN_PENDING | IP_CT_TCP_FLAG_CTF_RST_PENDING)
+
 struct nf_ct_tcp_flags {
 	__u8 flags;
 	__u8 mask;

@@ -846,6 +846,59 @@ static int BCMFASTPATH_HOST tcp_packet(struct nf_conn *ct,
 	new_state = tcp_conntracks[dir][index][old_state];
 	tuple = &ct->tuplehash[dir].tuple;
 
+#ifdef HNDCTF
+	/* Accelerated flows bypass conntrack for data, so the window state
+	 * here is stale and a FIN/RST cannot be checked against it.  Do not
+	 * act on a close until the endpoints confirm it:
+	 *  - a FIN is confirmed when the peer acknowledges exactly FIN+1;
+	 *  - a RST is confirmed by silence (the entry then expires early);
+	 *  - either is refuted when its sender keeps talking.
+	 * Until then the state stays ESTABLISHED with a shortened timeout.
+	 */
+	if (CTF_ENAB(kcih) && (ct->ctf_flags & CTF_FLAGS_CACHED)) {
+		struct ip_ct_tcp_state *snd = &ct->proto.tcp.seen[dir];
+		struct ip_ct_tcp_state *rcv = &ct->proto.tcp.seen[!dir];
+		__u32 seq = ntohl(th->seq);
+		__u32 end = segment_seq_plus_len(seq, skb->len, dataoff, th);
+
+		/* The peer acknowledges our deferred FIN: it was genuine.
+		 * Apply the transition we held back, then handle this packet. */
+		if ((rcv->flags & IP_CT_TCP_FLAG_CTF_FIN_PENDING) &&
+		    old_state == TCP_CONNTRACK_ESTABLISHED &&
+		    th->ack && !th->rst &&
+		    ntohl(th->ack_seq) == ct->proto.tcp.last_end) {
+			rcv->flags &= ~IP_CT_TCP_FLAG_CTF_FIN_PENDING;
+			rcv->flags |= IP_CT_TCP_FLAG_CLOSE_INIT;
+			old_state = tcp_conntracks[!dir][TCP_FIN_SET][old_state];
+			ct->proto.tcp.state = old_state;
+			new_state = tcp_conntracks[dir][index][old_state];
+		}
+
+		/* The sender of a deferred close is still talking, so the
+		 * close was not real.  After a real FIN it may only repeat
+		 * the FIN or send segments starting right after it. */
+		if ((snd->flags & IP_CT_TCP_FLAG_CTF_FIN_PENDING) && !th->rst &&
+		    seq != ct->proto.tcp.last_end &&
+		    !(th->fin && end == ct->proto.tcp.last_end))
+			snd->flags &= ~IP_CT_TCP_FLAG_CTF_FIN_PENDING;
+		if ((snd->flags & IP_CT_TCP_FLAG_CTF_RST_PENDING) && !th->rst)
+			snd->flags &= ~IP_CT_TCP_FLAG_CTF_RST_PENDING;
+
+		/* Defer a close seen on an established accelerated flow. */
+		if (old_state == TCP_CONNTRACK_ESTABLISHED) {
+			if (th->rst) {
+				snd->flags |= IP_CT_TCP_FLAG_CTF_RST_PENDING;
+				new_state = old_state;
+			} else if (th->fin) {
+				rcv->flags &= ~IP_CT_TCP_FLAG_CTF_FIN_PENDING;
+				snd->flags |= IP_CT_TCP_FLAG_CTF_FIN_PENDING;
+				ct->proto.tcp.last_end = end;
+				new_state = old_state;
+			}
+		}
+	}
+#endif /* HNDCTF */
+
 	switch (new_state) {
 	case TCP_CONNTRACK_SYN_SENT:
 		if (old_state < TCP_CONNTRACK_TIME_WAIT)
@@ -1040,6 +1093,19 @@ static int BCMFASTPATH_HOST tcp_packet(struct nf_conn *ct,
 		timeout = nf_ct_tcp_timeout_unacknowledged;
 	else
 		timeout = tcp_timeouts[new_state];
+#ifdef HNDCTF
+	/* A deferred close must not keep the entry for the established
+	 * lifetime: expire it early unless traffic proves it wrong. */
+	if ((ct->proto.tcp.seen[0].flags | ct->proto.tcp.seen[1].flags) &
+	    IP_CT_TCP_FLAG_CTF_RST_PENDING) {
+		if (timeout > tcp_timeouts[TCP_CONNTRACK_LAST_ACK])
+			timeout = tcp_timeouts[TCP_CONNTRACK_LAST_ACK];
+	} else if ((ct->proto.tcp.seen[0].flags | ct->proto.tcp.seen[1].flags) &
+		   IP_CT_TCP_FLAG_CTF_FIN_PENDING) {
+		if (timeout > tcp_timeouts[TCP_CONNTRACK_FIN_WAIT])
+			timeout = tcp_timeouts[TCP_CONNTRACK_FIN_WAIT];
+	}
+#endif /* HNDCTF */
 	spin_unlock_bh(&ct->lock);
 
 	if (new_state != old_state)
