@@ -257,6 +257,12 @@ ip_conntrack_ipct_add(struct sk_buff *skb, u_int32_t hooknum,
 			ct->proto.tcp.state <= TCP_CONNTRACK_TIME_WAIT)
 			return;
 
+		/* Keep the flow on the slow path while a close is unconfirmed,
+		 * so conntrack sees the packets that confirm or refute it. */
+		if ((ct->proto.tcp.seen[0].flags | ct->proto.tcp.seen[1].flags) &
+		    IP_CT_TCP_FLAG_CTF_CLOSE_PENDING)
+			return;
+
 		if (skb->len > skb->dev->mtu)
 			return;
 	}
@@ -872,6 +878,10 @@ ip_conntrack_ipct_resume(struct sk_buff *skb, u_int32_t hooknum,
 
 		if (ct->proto.tcp.state >= TCP_CONNTRACK_FIN_WAIT &&
 			ct->proto.tcp.state <= TCP_CONNTRACK_TIME_WAIT)
+			return 0;
+
+		if ((ct->proto.tcp.seen[0].flags | ct->proto.tcp.seen[1].flags) &
+		    IP_CT_TCP_FLAG_CTF_CLOSE_PENDING)
 			return 0;
 	}
 	else if (protocol != IPPROTO_UDP)
