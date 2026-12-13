@@ -8117,6 +8117,15 @@ static int apply_filter_fallback(int ipv6)
 						icmpv6_types[icmpv6_index]);
 			}
 			fprintf(fp, "-A INPUT -m state --state INVALID -j DROP\n-A FORWARD -m state --state INVALID -j DROP\n");
+			/* Containment drops the normal rule sets always apply. */
+#ifdef RTCONFIG_DSL_TCLINUX
+			if (!ipv6)
+				fprintf(fp, "-A FORWARD -d 169.254.0.1/32 -j DROP\n");
+#endif
+#ifdef RTCONFIG_NFS
+			fprintf(fp, "-A INPUT ! -i lo -p tcp --dport %s -j DROP\n", NFS_STATD_PORT);
+			fprintf(fp, "-A INPUT ! -i lo -p udp --dport %s -j DROP\n", NFS_STATD_PORT);
+#endif
 			if (!ipv6)
 				fprintf(fp, "-A INPUT ! -i lo -p udp -m multiport --dports 37000,38000,39000,42000,43000,51000,59000 -j DROP\n");
 			fprintf(fp, "-A INPUT -m mark --mark %s/%s -j DROP\n", guest_mark, guest_mark);
@@ -8150,6 +8159,10 @@ static int apply_filter_fallback(int ipv6)
 				input_policy |= eval(iptables, "-A", "INPUT", "-p", "ipv6-icmp", "--icmpv6-type", icmpv6_types[icmpv6_index], "-j", "ACCEPT");
 		}
 		input_policy |= eval(iptables, "-A", "INPUT", "-m", "state", "--state", "INVALID", "-j", "DROP");
+#ifdef RTCONFIG_NFS
+		input_policy |= eval(iptables, "-A", "INPUT", "!", "-i", "lo", "-p", "tcp", "--dport", NFS_STATD_PORT, "-j", "DROP");
+		input_policy |= eval(iptables, "-A", "INPUT", "!", "-i", "lo", "-p", "udp", "--dport", NFS_STATD_PORT, "-j", "DROP");
+#endif
 		if (!ipv6)
 			input_policy |= eval(iptables, "-A", "INPUT", "!", "-i", "lo", "-p", "udp", "-m", "multiport", "--dports", "37000,38000,39000,42000,43000,51000,59000", "-j", "DROP");
 		input_policy |= eval(iptables, "-A", "INPUT", "-m", "mark", "--mark", guest_mask, "-j", "DROP");
@@ -8162,6 +8175,10 @@ static int apply_filter_fallback(int ipv6)
 	}
 	if (forward_policy == 0) {
 		forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "state", "--state", "INVALID", "-j", "DROP");
+#ifdef RTCONFIG_DSL_TCLINUX
+		if (!ipv6)
+			forward_policy |= eval(iptables, "-A", "FORWARD", "-d", "169.254.0.1/32", "-j", "DROP");
+#endif
 		forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "mark", "--mark", guest_mask, "-j", "DROP");
 		if (forward_policy == 0) {
 			forward_policy |= eval(iptables, "-A", "FORWARD", "-i", "lo", "-o", "lo", "-j", "ACCEPT");
