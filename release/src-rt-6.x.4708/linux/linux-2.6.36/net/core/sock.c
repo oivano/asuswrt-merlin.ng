@@ -920,7 +920,9 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 		struct ucred peercred;
 		if (len > sizeof(peercred))
 			len = sizeof(peercred);
+		read_lock_bh(&sk->sk_callback_lock);
 		cred_to_ucred(sk->sk_peer_pid, sk->sk_peer_cred, &peercred);
+		read_unlock_bh(&sk->sk_callback_lock);
 		if (copy_to_user(optval, &peercred, len))
 			return -EFAULT;
 		goto lenout;
