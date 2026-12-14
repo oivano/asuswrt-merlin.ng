@@ -2,7 +2,7 @@ ion release asuswrt merlin changelog
 ====================================
 
 
-386.16_3-ion (unreleased)
+386.16_3-ion (14-Dec-2026)
   - FIXED:   Security issues in wget, including CVE-2021-31879,
              CVE-2026-15146 and CVE-2026-58469 through CVE-2026-58472.
   - FIXED:   dnsmasq information disclosure, memory safety and DNSSEC
