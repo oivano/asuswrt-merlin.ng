@@ -1,0 +1,37 @@
+##  ion Asus Merlin changelog  ##
+
+Date: December 14, 2026
+Release: 386.16_3-ion
+
+  - FIXED:   Security issues in wget, including CVE-2021-31879,
+             CVE-2026-15146 and CVE-2026-58469 through CVE-2026-58472.
+  - FIXED:   dnsmasq information disclosure, memory safety and DNSSEC
+             validation issues, including NSEC3 wildcard handling.
+  - FIXED:   Kernel security issues CVE-2013-1826, CVE-2015-3288,
+             CVE-2016-7911 and CVE-2021-4203, and XFRM/PF_KEY data
+             exposure. Removed the password-hashing shell fallback.
+  - FIXED:   Improved firewall and connection tracking reliability,
+             including accelerated TCP close handling, unmatched TCP
+             resets, cone NAT, port shadowing and concurrent rule updates.
+             The LAN forwarded-connection limit is now configurable.
+  - FIXED:   Preserved modem and statd containment in the firewall fallback;
+             blocked IPv6 DNS-over-TLS in WAN load-balance mode.
+  - FIXED:   OpenConnect client settings and startup, and OpenVPN server
+             exports and certificate actions. Restored AES-256-GCM to the
+             OpenVPN client cipher default.
+  - FIXED:   Restored dynamic DNS updates using inadyn, including support
+             needed for Let's Encrypt certificate issuance. Invalid DDNS
+             hostnames no longer trigger repeated retries.
+  - FIXED:   IPv6 ping from LAN clients, IPTV multicast reception, DHCP
+             routes covering local subnets, and IPoA netmasks beyond /24.
+  - FIXED:   Isolated guest clients could lose IPv4 access after returning
+             and were incorrectly advertised IPv6 connectivity.
+  - FIXED:   Prevented a stalled entropy source from indefinitely blocking
+             service startup; preserved IPv6 compatibility with prebuilt
+             modules.
+  - FIXED:   FRR PPP WAN detection and route cleanup, network tools
+             traceroute, Samba configuration and NetBIOS browse handling.
+  - FIXED:   SSH refused-connection logging and per-source rate limiting.
+
+
+
