@@ -34,6 +34,9 @@
 #include "bandfuncs.h"
 #include "packetio.h"
 
+#define MAX_TRACKED_MACS 256
+static unsigned int mac_list_count;
+
 extern char icon_file[64];
 
 void
@@ -523,9 +526,11 @@ state_process_packet()
 		break;
 	}
 
-	if( MacChk == NULL )
+	/* Hello frames are unauthenticated: bound the list and survive OOM */
+	if( MacChk == NULL && mac_list_count < MAX_TRACKED_MACS &&
+	    (MacNode = (MacInfo *)malloc(sizeof(MacInfo))) != NULL )
 	{
-	    MacNode = (MacInfo *)malloc(sizeof(MacInfo));
+	    mac_list_count++;
             memcpy(&MacNode->MacAddr, &uutMAC, sizeof(etheraddr_t));
 	    MacNode->getIcon = 0;
 	    MacNode->query = 0;
