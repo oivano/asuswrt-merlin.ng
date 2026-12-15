@@ -55,7 +55,9 @@ SUBSYSTEM == firmware, FIRMWARE is set, DEVPATH is set, ACTION is set {
 }
 
 SUBSYSTEM == misc, DEVICENAME ~~ ^(tun|tap)$, DEVPATH is set, ACTION == add {
-	exec mkdir -p -m 0777 /dev/net ;
+	exec mkdir -p -m 0755 /dev/net ;
+	exec chown 0:0 /dev/net ;
+	exec chmod 0755 /dev/net ;
 	symlink /dev/%DEVICENAME% /dev/net/%DEVICENAME%
 }
 
