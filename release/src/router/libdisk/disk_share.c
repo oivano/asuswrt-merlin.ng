@@ -110,8 +110,11 @@ int smb_share_name_is_safe(const char *name)
 		return 0;
 	if (!strcmp(name, ".") || !strcmp(name, "..") || strchr(name, '/') != NULL)
 		return 0;
+	/* smb.conf trims surrounding whitespace and joins lines after '\' */
+	if (isspace((unsigned char)name[0]) || isspace((unsigned char)name[strlen(name) - 1]))
+		return 0;
 	for (p = (const unsigned char *)name; *p != '\0'; ++p)
-		if (*p < 0x20 || *p == 0x7f || strchr("/[];#=%", *p) != NULL)
+		if (*p < 0x20 || *p == 0x7f || strchr("/[];#=%\\", *p) != NULL)
 			return 0;
 	return 1;
 }
