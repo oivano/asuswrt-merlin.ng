@@ -625,8 +625,12 @@ static void reg_service(struct svc_req *rqstp, SVCXPRT *xprt)
 		 * error information!!
 		 * This procedure is only supported on rpc/udp and calls via 
 		 * rpc/udp.  It passes null authentication parameters.
+		 *
+		 * Not served: each call forked a child and let any host
+		 * relay requests to local-only services such as statd.
+		 * Nothing on the router uses indirect calls; rpcbind
+		 * refuses them remotely too.
 		 */
-		callit(rqstp, xprt);
 		break;
 
 	default:
