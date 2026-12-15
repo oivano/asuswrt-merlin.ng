@@ -840,6 +840,9 @@ size_t dhcpv6_handle_ia(uint8_t *buf, size_t buflen, struct relayd_interface *if
 		bool is_na = (otype == DHCPV6_OPT_IA_NA);
 		if (!is_pd && !is_na)
 			continue;
+		/* Need iaid, t1 and t2 before reading the IA header */
+		if (olen < sizeof(struct dhcpv6_ia_hdr) - 4)
+			continue;
 
 		struct dhcpv6_ia_hdr *ia = (struct dhcpv6_ia_hdr*)&odata[-4];
 		size_t ia_response_len = 0;
