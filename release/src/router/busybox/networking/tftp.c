@@ -292,6 +292,25 @@ static char *tftp_get_option(const char *option, char *buf, int len)
 
 #endif
 
+#if ENABLE_TFTP
+/* Same IP address (any port): the server may answer from a new port */
+static int tftp_same_host(const struct sockaddr *a, const struct sockaddr *b)
+{
+	if (a->sa_family != b->sa_family)
+		return 0;
+	if (a->sa_family == AF_INET)
+		return ((const struct sockaddr_in *)a)->sin_addr.s_addr ==
+		       ((const struct sockaddr_in *)b)->sin_addr.s_addr;
+#if ENABLE_FEATURE_IPV6
+	if (a->sa_family == AF_INET6)
+		return memcmp(&((const struct sockaddr_in6 *)a)->sin6_addr,
+			      &((const struct sockaddr_in6 *)b)->sin6_addr,
+			      sizeof(struct in6_addr)) == 0;
+#endif
+	return 0;
+}
+#endif
+
 static int tftp_protocol(
 		/* NULL if tftp, !NULL if tftpd: */
 		len_and_sockaddr *our_lsa,
@@ -586,14 +605,23 @@ static int tftp_protocol(
 		case 1:
 			if (!our_lsa) {
 				/* tftp (not tftpd!) receiving 1st packet */
-				our_lsa = ((void*)(ptrdiff_t)-1); /* not NULL */
+				len_and_sockaddr *from = alloca(LSA_LEN_SIZE + peer_lsa->len);
+
+				from->len = peer_lsa->len;
 				len = recvfrom(socket_fd, rbuf, io_bufsize, 0,
-						&peer_lsa->u.sa, &peer_lsa->len);
-				/* Our first dgram went to port 69
-				 * but reply may come from different one.
-				 * Remember and use this new port (and IP) */
-				if (len >= 0)
+						&from->u.sa, &from->len);
+				/* Our first dgram went to port 69 and the reply
+				 * may come from another port, but it must come
+				 * from the host we asked: anyone else could
+				 * otherwise supply the file. */
+				if (len >= 0 && !tftp_same_host(&from->u.sa, &peer_lsa->u.sa))
+					goto recv_again;
+				our_lsa = ((void*)(ptrdiff_t)-1); /* not NULL */
+				if (len >= 0) {
+					memcpy(&peer_lsa->u.sa, &from->u.sa, from->len);
+					peer_lsa->len = from->len;
 					xconnect(socket_fd, &peer_lsa->u.sa, peer_lsa->len);
+				}
 			} else {
 				/* tftpd, or not the very first packet:
 				 * socket is connect()ed, can just read from it. */
