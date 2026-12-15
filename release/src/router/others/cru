@@ -4,7 +4,7 @@ D="/var/spool/cron/crontabs"
 U="$D/cron.update"
 F="$D/`nvram get http_username`"
 N="$F.new"
-L="/var/lock/cron.lock"
+L="$D/cron.lock"
 
 if [ $# -gt 1 -a "$1" = "a" -o "$1" = "d" ]; then
 	{
