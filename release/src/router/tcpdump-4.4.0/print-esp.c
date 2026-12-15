@@ -84,6 +84,17 @@ struct sa_list {
 	int		secretlen;
 };
 
+static int esp_decrypt(const struct sa_list *sa, const u_char *iv,
+		       u_char *data, unsigned int len)
+{
+	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+	int ok = ctx != NULL &&
+	    EVP_CipherInit_ex(ctx, sa->evp, NULL, sa->secret, iv, 0) == 1 &&
+	    EVP_Cipher(ctx, data, data, len) > 0;
+	EVP_CIPHER_CTX_free(ctx);
+	return ok;
+}
+
 /*
  * this will adjust ndo_packetp and ndo_snapend to new buffer!
  */
@@ -95,7 +106,6 @@ int esp_print_decrypt_buffer_by_ikev2(netdissect_options *ndo,
 	struct sa_list *sa;
 	u_char *iv;
 	int len;
-	EVP_CIPHER_CTX ctx;
 
 	/* initiator arg is any non-zero value */
 	if(initiator) initiator=1;
@@ -123,12 +133,8 @@ int esp_print_decrypt_buffer_by_ikev2(netdissect_options *ndo,
 
 	if(end <= buf) return 0;
 
-	memset(&ctx, 0, sizeof(ctx));
-	if (EVP_CipherInit(&ctx, sa->evp, sa->secret, NULL, 0) < 0)
-		(*ndo->ndo_warning)(ndo, "espkey init failed");
-	EVP_CipherInit(&ctx, NULL, NULL, iv, 0);
-	EVP_Cipher(&ctx, buf, buf, len);
-	EVP_CIPHER_CTX_cleanup(&ctx);
+	if (!esp_decrypt(sa, iv, buf, len))
+		return 0;
 
 	ndo->ndo_packetp = buf;
 	ndo->ndo_snapend = end;
@@ -535,30 +541,19 @@ esp_print(netdissect_options *ndo,
 #ifdef HAVE_LIBCRYPTO
 	struct ip *ip;
 	struct sa_list *sa = NULL;
-	int espsecret_keylen;
 #ifdef INET6
 	struct ip6_hdr *ip6 = NULL;
 #endif
 	int advance;
 	int len;
-	u_char *secret;
 	int ivlen = 0;
 	u_char *ivoff;
-	u_char *p;
-	EVP_CIPHER_CTX ctx;
-	int blocksz;
 #endif
 
 	esp = (struct newesp *)bp;
 
 #ifdef HAVE_LIBCRYPTO
-	secret = NULL;
 	advance = 0;
-#endif
-
-#if 0
-	/* keep secret out of a register */
-	p = (u_char *)&secret;
 #endif
 
 	/* 'ep' points to the end of available data. */
@@ -649,21 +644,13 @@ esp_print(netdissect_options *ndo,
 
 	ivoff = (u_char *)(esp + 1) + 0;
 	ivlen = sa->ivlen;
-	secret = sa->secret;
-	espsecret_keylen = sa->secretlen;
+	if (ep - ivoff < sa->authlen + ivlen)
+		goto fail;
 	ep = ep - sa->authlen;
 
 	if (sa->evp) {
-		memset(&ctx, 0, sizeof(ctx));
-		if (EVP_CipherInit(&ctx, sa->evp, secret, NULL, 0) < 0)
-			(*ndo->ndo_warning)(ndo, "espkey init failed");
-
-		blocksz = EVP_CIPHER_CTX_block_size(&ctx);
-
-		p = ivoff;
-		EVP_CipherInit(&ctx, NULL, NULL, p, 0);
-		EVP_Cipher(&ctx, p + ivlen, p + ivlen, ep - (p + ivlen));
-		EVP_CIPHER_CTX_cleanup(&ctx);
+		if (!esp_decrypt(sa, ivoff, ivoff + ivlen, ep - (ivoff + ivlen)))
+			goto fail;
 		advance = ivoff - (u_char *)esp + ivlen;
 	} else
 		advance = sizeof(struct newesp);
