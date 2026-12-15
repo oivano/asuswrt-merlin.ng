@@ -15402,6 +15402,26 @@ again:
 #endif
 			/* stop_jffs2(1); */ // do it later. Will add it to webs_upgrade script. 
 			stop_misc();
+			/* Daemons left running here keep paging code from the squashfs
+			 * root while it is overwritten and die with SIGBUS mid-flash. */
+#ifdef RTCONFIG_FRR
+			stop_frr();
+#endif
+#ifdef RTCONFIG_OPENVPN
+			for (i = 1; i <= OVPN_CLIENT_MAX; i++)
+				stop_ovpn_client(i);
+			for (i = 1; i <= OVPN_SERVER_MAX; i++)
+				stop_ovpn_server(i);
+#endif
+#ifdef RTCONFIG_OPENCONNECT
+			stop_openconnect_all();
+#endif
+#ifdef RTCONFIG_IPSEC
+			eval("ipsec", "stop");
+#endif
+#ifdef RTCONFIG_SAMBASRV
+			stop_wsdd();
+#endif
 
 #if 0
 #ifdef HND_ROUTER
