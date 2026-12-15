@@ -441,7 +441,7 @@ function display_upnp_options(){
 	}
 }
 
-var dsltmp_transmode = "<% nvram_get("dsltmp_transmode"); %>";
+var dsltmp_transmode = "<% nvram_get_js("dsltmp_transmode"); %>";
 function change_wan_unit(obj){
 	if(!dualWAN_support) return;
 	

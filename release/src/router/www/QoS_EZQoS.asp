@@ -280,8 +280,8 @@ if(dualwan_type.length == 2){
 	else
 		dsllink_statusstr = wanlink_statusstr();
 
-var dsl_DataRateUp = parseInt("<% nvram_get("dsllog_datarateup"); %>");			//connection UL speed
-var dsl_DataRateDown = parseInt("<% nvram_get("dsllog_dataratedown"); %>");		//connection DL speed
+var dsl_DataRateUp = parseInt("<% nvram_get_js("dsllog_datarateup"); %>");			//connection UL speed
+var dsl_DataRateDown = parseInt("<% nvram_get_js("dsllog_dataratedown"); %>");		//connection DL speed
 
 //HND_ROUTER HW NAT (fc_disable/runner_disable) ON: 0/0 ; OFF: 1/1
 var fc_disable_orig = '<% nvram_get("fc_disable"); %>';

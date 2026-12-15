@@ -78,19 +78,19 @@
 <script>
 
 var adsl_timestamp = parseInt("<% nvram_get("adsl_timestamp"); %>");
-var sync_status = "<% nvram_get("dsltmp_adslsyncsts"); %>";
+var sync_status = "<% nvram_get_js("dsltmp_adslsyncsts"); %>";
 var adsl_timestamp_update = parseInt("<% nvram_get("adsl_timestamp"); %>");
-var sync_status_update = "<% nvram_get("dsltmp_adslsyncsts"); %>";
-var status_isVDSLmode = "<% nvram_get("dsllog_xdslmode"); %>";
+var sync_status_update = "<% nvram_get_js("dsltmp_adslsyncsts"); %>";
+var status_isVDSLmode = "<% nvram_get_js("dsllog_xdslmode"); %>";
 var adsl_boottime = boottime - adsl_timestamp;
-var dsl_type = "<% nvram_get("dsllog_adsltype"); %>".replace("_", " ");
+var dsl_type = "<% nvram_get_js("dsllog_adsltype"); %>".replace("_", " ");
 if(status_isVDSLmode == "VDSL"){
 	dsl_type = dsl_type.replace("ANNEX ", "");
 }
 
-var SystemVendorID_orig = "<% nvram_get("dsllog_sysvid"); %>";
-var SystemVendorModelID_orig = "<% nvram_get("dsllog_sysvmid"); %>";
-var ModemVendorID_orig = "<% nvram_get("dsllog_modemvid"); %>";
+var SystemVendorID_orig = "<% nvram_get_js("dsllog_sysvid"); %>";
+var SystemVendorModelID_orig = "<% nvram_get_js("dsllog_sysvmid"); %>";
+var ModemVendorID_orig = "<% nvram_get_js("dsllog_modemvid"); %>";
 
 var log_Opmode;
 var log_AdslType;
@@ -361,19 +361,19 @@ function showadslbootTime(){
 							<tr id="tr_dsl_fwver">
 								<th width="36%">DSL <#FW_item2#></th>
 								<td colspan="2">
-									<% nvram_get("dsllog_fwver"); %>
+									<% nvram_get_js("dsllog_fwver"); %>
 								</td>
 							</tr>
 							<tr>
 								<th width="36%"><#adsl_fw_ver_itemname#></th>
 								<td colspan="2">
-									<% nvram_get("dsllog_drvver"); %>
+									<% nvram_get_js("dsllog_drvver"); %>
 								</td>
 							</tr>
 							<tr>
 								<th><#adsl_link_sts_itemname#></th>
 								<td colspan="2">
-									<div id="div_lineState"><% nvram_get("dsltmp_adslsyncsts"); %></div>
+									<div id="div_lineState"><% nvram_get_js("dsltmp_adslsyncsts"); %></div>
 								</td>
 							</tr>
 							<tr>
@@ -386,7 +386,7 @@ function showadslbootTime(){
 							<tr>
 								<th><#dslsetting_disc1#></th>
 								<td colspan="2">
-									<div id="div_Opmode"><% nvram_get("dsllog_opmode"); %></div>
+									<div id="div_Opmode"><% nvram_get_js("dsllog_opmode"); %></div>
 								</td>
 							</tr>
 							<tr>
@@ -398,31 +398,31 @@ function showadslbootTime(){
 							<tr>
 								<th>DSL Exchange (DSLAM)</th>
 								<td colspan="2">
-									<div id="div_FarEndVendorID"><% nvram_get("dsllog_farendvendorid"); %></div>
+									<div id="div_FarEndVendorID"><% nvram_get_js("dsllog_farendvendorid"); %></div>
 								</td>
 							</tr>
 							<tr id="tr_VDSL_CurrentProfile">
 								<th><#DSL_profile#></th>
 								<td colspan="2">
-									<div id="div_VDSL_CurrentProfile"><% nvram_get("dsllog_vdslcurrentprofile"); %></div>
+									<div id="div_VDSL_CurrentProfile"><% nvram_get_js("dsllog_vdslcurrentprofile"); %></div>
 								</td>
 							</tr>
 							<tr id="tr_SystemVendorID" style="display:none;">
 								<th>System Vendor ID</th>
 								<td colspan="2">
-									<div><% nvram_get("dsllog_sysvid"); %></div>
+									<div><% nvram_get_js("dsllog_sysvid"); %></div>
 								</td>
 							</tr>
 							<tr id="tr_SystemVendorModelID" style="display:none;">
 								<th>System Vendor Model ID</th>
 								<td colspan="2">
-									<div><% nvram_get("dsllog_sysvmid"); %></div>
+									<div><% nvram_get_js("dsllog_sysvmid"); %></div>
 								</td>
 							</tr>
 							<tr id="tr_ModemVendorID" style="display:none;">
 								<th>Modem Vendor ID</th>
 								<td colspan="2">
-									<div><% nvram_get("dsllog_modemvid"); %></div>
+									<div><% nvram_get_js("dsllog_modemvid"); %></div>
 								</td>
 							</tr>
 						</table>
@@ -446,109 +446,109 @@ function showadslbootTime(){
 							<tr>
 								<th>TCM(Trellis Coded Modulation)</th>
 								<td>
-									<div id="div_TCMDown"><% nvram_get("dsllog_tcm"); %></div>
+									<div id="div_TCMDown"><% nvram_get_js("dsllog_tcm"); %></div>
 								</td>
 								<td>
-									<div id="div_TCMUp"><% nvram_get("dsllog_tcm"); %></div>
+									<div id="div_TCMUp"><% nvram_get_js("dsllog_tcm"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th><#DSL_SNR_Margin#></th>
 								<td>
-									<div id="div_SNRMarginDown"><% nvram_get("dsllog_snrmargindown"); %></div>
+									<div id="div_SNRMarginDown"><% nvram_get_js("dsllog_snrmargindown"); %></div>
 								</td>
 								<td>
-									<div id="div_SNRMarginUp"><% nvram_get("dsllog_snrmarginup"); %></div>
+									<div id="div_SNRMarginUp"><% nvram_get_js("dsllog_snrmarginup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th><#DSL_Line_Attenuation#></th>
 								<td>
-									<div id="div_AttenDown"><% nvram_get("dsllog_attendown"); %></div>
+									<div id="div_AttenDown"><% nvram_get_js("dsllog_attendown"); %></div>
 								</td>
 								<td>
-									<div id="div_AttenUp"><% nvram_get("dsllog_attenup"); %></div>
+									<div id="div_AttenUp"><% nvram_get_js("dsllog_attenup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th>Path Mode</th>
 								<td>
-									<div id="div_PathModeDown"><% nvram_get("dsllog_pathmodedown"); %></div>
+									<div id="div_PathModeDown"><% nvram_get_js("dsllog_pathmodedown"); %></div>
 								</td>
 								<td>
-									<div id="div_PathModeUp"><% nvram_get("dsllog_pathmodeup"); %></div>
+									<div id="div_PathModeUp"><% nvram_get_js("dsllog_pathmodeup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th>Interleave Depth</th>
 								<td>
-									<div id="div_IntDepthDown"><% nvram_get("dsllog_interleavedepthdown"); %></div>
+									<div id="div_IntDepthDown"><% nvram_get_js("dsllog_interleavedepthdown"); %></div>
 								</td>
 								<td>
-									<div id="div_IntDepthUp"><% nvram_get("dsllog_interleavedepthup"); %></div>
+									<div id="div_IntDepthUp"><% nvram_get_js("dsllog_interleavedepthup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th><#DSL_Data_Rate#></th>
 								<td>
-									<div id="div_DataRateDown"><% nvram_get("dsllog_dataratedown"); %></div>
+									<div id="div_DataRateDown"><% nvram_get_js("dsllog_dataratedown"); %></div>
 								</td>
 								<td>
-									<div id="div_DataRateUp"><% nvram_get("dsllog_datarateup"); %></div>
+									<div id="div_DataRateUp"><% nvram_get_js("dsllog_datarateup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th><#DSL_Data_Rate_Max#></th>
 								<td>
-									<div id="div_AttainDown"><% nvram_get("dsllog_attaindown"); %></div>
+									<div id="div_AttainDown"><% nvram_get_js("dsllog_attaindown"); %></div>
 								</td>
 								<td>
-									<div id="div_AttainUp"><% nvram_get("dsllog_attainup"); %></div>
+									<div id="div_AttainUp"><% nvram_get_js("dsllog_attainup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th><#DSL_Power#></th>
 								<td>
-									<div id="div_PowerDown"><% nvram_get("dsllog_powerdown"); %></div>
+									<div id="div_PowerDown"><% nvram_get_js("dsllog_powerdown"); %></div>
 								</td>
 								<td>
-									<div id="div_PowerUp"><% nvram_get("dsllog_powerup"); %></div>
+									<div id="div_PowerUp"><% nvram_get_js("dsllog_powerup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th>INP</th>
 								<td>
-									<div id="div_INPDown"><% nvram_get("dsllog_inpdown"); %></div>
+									<div id="div_INPDown"><% nvram_get_js("dsllog_inpdown"); %></div>
 								</td>
 								<td>
-									<div id="div_INPUp"><% nvram_get("dsllog_inpup"); %></div>
+									<div id="div_INPUp"><% nvram_get_js("dsllog_inpup"); %></div>
 								</td>
 							</tr>
 							<tr id="tr_inp_shine">
 								<th>INP-SHINE</th>
 								<td>
-									<div id="div_INPSHINEDown"><% nvram_get("dsllog_inpshinedown"); %></div>
+									<div id="div_INPSHINEDown"><% nvram_get_js("dsllog_inpshinedown"); %></div>
 								</td>
 								<td>
-									<div id="div_INPSHINEUp"><% nvram_get("dsllog_inpshineup"); %></div>
+									<div id="div_INPSHINEUp"><% nvram_get_js("dsllog_inpshineup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th>INP-REIN</th>
 								<td>
-									<div id="div_INPREINDown"><% nvram_get("dsllog_inpreindown"); %></div>
+									<div id="div_INPREINDown"><% nvram_get_js("dsllog_inpreindown"); %></div>
 								</td>
 								<td>
-									<div id="div_INPREINUp"><% nvram_get("dsllog_inpreinup"); %></div>
+									<div id="div_INPREINUp"><% nvram_get_js("dsllog_inpreinup"); %></div>
 								</td>
 							</tr>
 							<tr>
 								<th>CRC</th>
 								<td>
-									<div id="div_CRCDown"><% nvram_get("dsllog_crcdown"); %></div>
+									<div id="div_CRCDown"><% nvram_get_js("dsllog_crcdown"); %></div>
 								</td>
 								<td>
-									<div id="div_CRCUp"><% nvram_get("dsllog_crcup"); %></div>
+									<div id="div_CRCUp"><% nvram_get_js("dsllog_crcup"); %></div>
 								</td>
 							</tr>
 						</table>
