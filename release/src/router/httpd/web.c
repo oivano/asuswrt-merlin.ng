@@ -27856,14 +27856,33 @@ int show_file_content(int eid, webs_t wp, int argc, char_t **argv)
 		return -1;
 	}
 
+	/* Only the spectrum data files; they are written from modem TFTP data */
+	if (strncmp(name, "/var/tmp/spectrum-", 18) != 0 || strstr(name, "..")) {
+		ret += websWrite(wp, "");
+		return -2;
+	}
+
 	fp = fopen(name, "r");
 	if(!fp)
 	{
 		ret += websWrite(wp, "");
 		return -2;
 	}
+	/*
+	 * The output lands inside a JavaScript array literal.  Pass only
+	 * characters that can form numbers and lists, never identifiers,
+	 * quotes or operators that could start code.
+	 */
 	while (fgets(buffer, sizeof(buffer), fp))
 	{
+		char *p;
+
+		for (p = buffer; *p; p++) {
+			if (!isdigit((unsigned char)*p) && *p != '.' && *p != '-' &&
+			    *p != ',' && *p != '[' && *p != ']' &&
+			    *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
+				*p = ' ';
+		}
 		ret += websWrite(wp, "%s", buffer);
 	}
 
