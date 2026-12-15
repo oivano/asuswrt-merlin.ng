@@ -469,7 +469,8 @@ errcode_t e2fsck_check_rebuild_extents(e2fsck_t ctx, ext2_ino_t ino,
 		 */
 		if (info.curr_entry == 1 &&
 		    !(extent.e_flags & EXT2_EXTENT_FLAGS_SECOND_VISIT) &&
-		    !eti.force_rebuild) {
+		    !eti.force_rebuild &&
+		    info.curr_level < MAX_EXTENT_DEPTH_COUNT) {
 			struct extent_tree_level *etl;
 
 			etl = eti.ext_info + info.curr_level;
@@ -527,7 +528,8 @@ errcode_t e2fsck_should_rebuild_extents(e2fsck_t ctx,
 	 * If we can consolidate a level or shorten the tree, schedule the
 	 * extent tree to be rebuilt.
 	 */
-	for (i = 0, ei = eti->ext_info; i < info->max_depth + 1; i++, ei++) {
+	for (i = 0, ei = eti->ext_info;
+	     i < info->max_depth + 1 && i < MAX_EXTENT_DEPTH_COUNT; i++, ei++) {
 		if (ei->max_extents - ei->num_extents > extents_per_block) {
 			pctx->blk = i;
 			op = PR_1E_CAN_NARROW_EXTENT_TREE;
