@@ -28,7 +28,7 @@ assert.match(source, /open_metadata_file\(list_file, "w"\)/);
 assert.match(source, /\*p < 0x20 \|\| \*p == 0x7f/);
 assert.match(source, /int smb_share_name_is_safe\(const char \*name\)/);
 assert.match(source, /strcmp\(name, "\."\).*strcmp\(name, "\.\."\).*strchr\(name, '\/'\)/s);
-assert.match(source, /strchr\("\/\[\];#=%", \*p\)/);
+assert.match(source, /strchr\("\/\[\];#=%\\\\", \*p\)/);
 const pathGuardStart = source.indexOf('int smb_share_path_is_safe(');
 const pathGuardEnd = source.indexOf('\nstatic FILE *open_metadata_file', pathGuardStart);
 const pathGuard = source.slice(pathGuardStart, pathGuardEnd);
