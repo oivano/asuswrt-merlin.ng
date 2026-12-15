@@ -3206,7 +3206,7 @@ void reply_nttrans(struct smb_request *req)
 
 		/* Can't use talloc here, the core routines do realloc on the
 		 * params and data. */
-		if ((state->data = (char *)SMB_MALLOC(state->total_data)) == NULL) {
+		if ((state->data = SMB_CALLOC_ARRAY(char, state->total_data)) == NULL) {
 			DEBUG(0,("reply_nttrans: data malloc fail for %u "
 				 "bytes !\n", (unsigned int)state->total_data));
 			TALLOC_FREE(state);
@@ -3227,7 +3227,7 @@ void reply_nttrans(struct smb_request *req)
 
 		/* Can't use talloc here, the core routines do realloc on the
 		 * params and data. */
-		if ((state->param = (char *)SMB_MALLOC(state->total_param)) == NULL) {
+		if ((state->param = SMB_CALLOC_ARRAY(char, state->total_param)) == NULL) {
 			DEBUG(0,("reply_nttrans: param malloc fail for %u "
 				 "bytes !\n", (unsigned int)state->total_param));
 			SAFE_FREE(state->data);

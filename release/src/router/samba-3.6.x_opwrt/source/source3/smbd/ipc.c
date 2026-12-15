@@ -684,7 +684,7 @@ void reply_trans(struct smb_request *req)
 
 		/* Can't use talloc here, the core routines do realloc on the
 		 * params and data. Out of paranoia, 100 bytes too many. */
-		state->data = (char *)SMB_MALLOC(state->total_data+100);
+		state->data = SMB_CALLOC_ARRAY(char, state->total_data+100);
 		if (state->data == NULL) {
 			DEBUG(0,("reply_trans: data malloc fail for %u "
 				 "bytes !\n", (unsigned int)state->total_data));
@@ -708,7 +708,7 @@ void reply_trans(struct smb_request *req)
 
 		/* Can't use talloc here, the core routines do realloc on the
 		 * params and data. Out of paranoia, 100 bytes too many */
-		state->param = (char *)SMB_MALLOC(state->total_param+100);
+		state->param = SMB_CALLOC_ARRAY(char, state->total_param+100);
 		if (state->param == NULL) {
 			DEBUG(0,("reply_trans: param malloc fail for %u "
 				 "bytes !\n", (unsigned int)state->total_param));
