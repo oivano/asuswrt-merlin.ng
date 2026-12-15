@@ -283,39 +283,9 @@ char *processPacket(int sockfd, char *pdubuf, unsigned short cli_port, char *cli
 		     memcpy(ginfo->MacAddress, mac, 6);
 		     ginfo->sw_mode = get_sw_mode();
 #ifdef WAVESERVER    // eric++
-	     	     // search /tmp/waveserver and get information
+	     	     /* WaveServer is not shipped: never read /tmp on GETINFO */
 	     	     wsinfo = (WS_INFO_T*) (pdubuf_res + sizeof (IBOX_COMM_PKT_RES) + sizeof (PKT_GET_INFO));
-
-	     	     fd = open (WS_INFO_FILENAME, O_RDONLY);
-	     	     if (fd != -1)	{
-				bytes = sizeof (WS_INFO_T);
-				while (bytes > 0)	{
-			    	ret = read (fd, wsinfo, bytes); 
-		    		if (ret > 0)			{ bytes -= ret;		} 
-					else if (ret < 0)		{ fail++; break;	} 
-					else if (ret == 0)		{ fail++; break;	}
-		 		} /* while () */
-			} else {
-				fail++;
-			}
-
-			if (fail == 0 && bytes == 0)	{
-				ret = read (fd, &pid, sizeof (pid_t));
-				if (ret == sizeof (pid_t))	{
-			    	sprintf (tmp_buf, "/proc/%d", pid);
-			    	dir = opendir (tmp_buf);
-			    	if (dir == NULL)	{	// file exist, but the process had been killed
-		    		    fail++;
-				    }
-				    closedir (dir);
-				} else {	// file not found or error occurred
-					fail++;
-				}
-	   		}
-
-			if (fail != 0)	{
-		    		memset (wsinfo, 0, sizeof (WS_INFO_T));
-			}
+	     	     memset (wsinfo, 0, sizeof (WS_INFO_T));
 #endif /* #ifdef WAVESERVER */
 	#ifdef WAVESERVER
 	     		st = (STORAGE_INFO_T *) (pdubuf_res + sizeof (IBOX_COMM_PKT_RES) + sizeof (PKT_GET_INFO) + sizeof(WS_INFO_T));
