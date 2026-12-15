@@ -130,15 +130,23 @@ void write_openconnect_resolv_dnsmasq(FILE *fp_servers)
 void openconnect_refresh_dnsmasq(void)
 {
 	const char *servers_path = "/tmp/resolv.dnsmasq";
-	const char *temporary_path = "/tmp/resolv.dnsmasq.openconnect";
+	char temporary_path[] = "/tmp/resolv.dnsmasq.XXXXXX";
 	char line[512];
-	int lock, skipping = 0;
+	int lock, fd, skipping = 0;
 	FILE *input, *output;
 
 	lock = file_lock("resolv");
 	input = fopen(servers_path, "r");
-	output = fopen(temporary_path, "w");
+	/* Random, exclusively created name: never write through a planted link */
+	fd = mkstemp(temporary_path);
+	output = NULL;
+	if (fd >= 0 && fchmod(fd, 0644) == 0)
+		output = fdopen(fd, "w");
 	if (!output) {
+		if (fd >= 0) {
+			close(fd);
+			unlink(temporary_path);
+		}
 		if (input)
 			fclose(input);
 		file_unlock(lock);
@@ -159,7 +167,6 @@ void openconnect_refresh_dnsmasq(void)
 		fclose(input);
 	write_openconnect_resolv_dnsmasq(output);
 	if (fclose(output) == 0 && rename(temporary_path, servers_path) == 0) {
-		chmod(servers_path, 0644);
 		killall("dnsmasq", SIGHUP);
 	} else {
 		unlink(temporary_path);
