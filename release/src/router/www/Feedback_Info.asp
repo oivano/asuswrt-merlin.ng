@@ -208,8 +208,8 @@ function get_debug_log_info(){
 	desc += "Model: "+based_modelid+"\n";
 	desc += "Firmware Version: "+FWString+"\n";
 	desc += "Inner Version: <% nvram_get("innerver"); %>\n";
-	desc += "DSL Firmware Version: <% nvram_get("dsllog_fwver"); %>\n";
-	desc += "DSL Driver Version:  <% nvram_get("dsllog_drvver"); %>\n\n";
+	desc += "DSL Firmware Version: <% nvram_get_js("dsllog_fwver"); %>\n";
+	desc += "DSL Driver Version:  <% nvram_get_js("dsllog_drvver"); %>\n\n";
 
 	desc += "PIN Code: <% nvram_get("secret_code"); %>\n";
 	desc += "MAC Address: <% nvram_get("lan_hwaddr"); %>\n\n";

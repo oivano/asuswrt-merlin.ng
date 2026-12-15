@@ -116,21 +116,21 @@ var wan_IP = wanlink_ipaddr();
 var wandns = wanlink_dns();
 var wan_Gateway = wanlink_gateway();
 	
-var vendor_id = "<% nvram_get("dsllog_farendvendorid"); %>";	
+var vendor_id = "<% nvram_get_js("dsllog_farendvendorid"); %>";	
 var adsl_timestamp = parseInt("<% nvram_get("adsl_timestamp"); %>");
-var sync_status = "<% nvram_get("dsltmp_adslsyncsts"); %>";
+var sync_status = "<% nvram_get_js("dsltmp_adslsyncsts"); %>";
 var adsl_timestamp_update = parseInt("<% nvram_get("adsl_timestamp"); %>");
-var sync_status_update = "<% nvram_get("dsltmp_adslsyncsts"); %>";
+var sync_status_update = "<% nvram_get_js("dsltmp_adslsyncsts"); %>";
 var adsl_boottime = boottime - adsl_timestamp;
 
 
-var fwVer = "<% nvram_get("dsllog_drvver"); %>";
+var fwVer = "<% nvram_get_js("dsllog_drvver"); %>";
 var filter_HwVer = fwVer.indexOf("HwVer") >= 0 ? true:false; 
 if(filter_HwVer)
 	fwVer = fwVer.slice(0, fwVer.indexOf("HwVer")-1);
 
-var dsl_type = "<% nvram_get("dsllog_adsltype"); %>".replace("_", " ");
-var status_isVDSLmode = "<% nvram_get("dsllog_xdslmode"); %>";
+var dsl_type = "<% nvram_get_js("dsllog_adsltype"); %>".replace("_", " ");
+var status_isVDSLmode = "<% nvram_get_js("dsllog_xdslmode"); %>";
 if(status_isVDSLmode == "VDSL"){
 	dsl_type = dsl_type.replace("ANNEX ", "");
 }
@@ -317,12 +317,12 @@ function update_log(){
 					<tr>
 						<td colspan="3">
 						<div id="DataRateD_div" style="margin-top:45px;margin-left:75px;">	
-							<div id="div_DataRateDown" style="margin-top:0px;margin-left:-39px;font-size:12px;" title="Data Rate Down"><% nvram_get("dsllog_dataratedown"); %></div>
+							<div id="div_DataRateDown" style="margin-top:0px;margin-left:-39px;font-size:12px;" title="Data Rate Down"><% nvram_get_js("dsllog_dataratedown"); %></div>
 							<div id="rx_icon" class="rx_logo" style="margin-top:-5px;margin-left:0ppx;"></div>
 						</div>
 						<div id="DataRateU_div" style="margin-top:-89px;margin-left:170px;">
 							<div id="tx_icon" class="tx_logo" style="margin-top:px;margin-left:-28px;"></div>
-							<div id="div_DataRateUp" style="margin-top:-6px;margin-left:-35px;font-size:12px;" title="Data Rate Up"><% nvram_get("dsllog_datarateup"); %></div>						
+							<div id="div_DataRateUp" style="margin-top:-6px;margin-left:-35px;font-size:12px;" title="Data Rate Up"><% nvram_get_js("dsllog_datarateup"); %></div>						
 						</div>
 						<div id="connection_icon" class=""></div>
 						
@@ -338,7 +338,7 @@ function update_log(){
 					</tr>
 					<tr>						
 						<td class="DSL_info" colspan="3">						
-						<div id="dsl_ver_info" style="margin-top:-2px;margin-left:50px;" title="<% nvram_get("dsllog_drvver"); %>"></div>
+						<div id="dsl_ver_info" style="margin-top:-2px;margin-left:50px;" title="<% nvram_get_js("dsllog_drvver"); %>"></div>
 						</td>
 					</tr>
 					<tr>
@@ -352,7 +352,7 @@ function update_log(){
 										<p class="formfonttitle_nwm" ><#dslsetting_disc1#></p>
 										<div id="div_Opmode" style="width:100%;">
 												<p style="padding-left:10px; margin-top:3px; background-color:#444f53; line-height:20px;">
-												<% nvram_get("dsllog_opmode"); %>
+												<% nvram_get_js("dsllog_opmode"); %>
 												</p>
 										</div>										
 										<div style="margin-top:37px;" class="line_horizontal"></div>
@@ -365,7 +365,7 @@ function update_log(){
 										<p class="formfonttitle_nwm" id="th_AdslType"><#dslsetting_disc2#></p>
 										<div id="div_AdslType">
 												<p style="padding-left:10px; margin-top:3px; background-color:#444f53; line-height:20px;">
-												<% nvram_get("dsllog_adsltype"); %>
+												<% nvram_get_js("dsllog_adsltype"); %>
 												</p>
 										</div>
 										<div style="margin-top:37px;" class="line_horizontal"></div>

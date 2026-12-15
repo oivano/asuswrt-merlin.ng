@@ -1591,11 +1591,11 @@ function toggle_fw_check(state) {
 			</tr>
 			<tr id="dsl_ac68u_fwver" style="display:none;">
 				<th>DSL <#FW_item2#></th>
-				<td><% nvram_get("dsllog_fwver"); %></td>
+				<td><% nvram_get_js("dsllog_fwver"); %></td>
 			</tr>
 			<tr id="dsl_ac68u_drvver" style="display:none;">
 				<th><#adsl_fw_ver_itemname#></th>
-				<td><% nvram_get("dsllog_drvver"); %></td>
+				<td><% nvram_get_js("dsllog_drvver"); %></td>
 			</tr>
 			<tr id="sig_ver_field" style="display:none;">
 				<th>Trend Micro: <#sig_ver#></th>
