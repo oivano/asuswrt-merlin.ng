@@ -239,6 +239,7 @@ ProcessInterfaceWatchNotify(int s)
 	char buffer[8192];
 	struct iovec iov;
 	struct msghdr hdr;
+	struct sockaddr_nl sender;
 	struct nlmsghdr *nlhdr;
 #if 0
 /* disabled at the moment */
@@ -256,6 +257,9 @@ ProcessInterfaceWatchNotify(int s)
 	iov.iov_len = sizeof(buffer);
 
 	memset(&hdr, 0, sizeof(hdr));
+	memset(&sender, 0, sizeof(sender));
+	hdr.msg_name = &sender;
+	hdr.msg_namelen = sizeof(sender);
 	hdr.msg_iov = &iov;
 	hdr.msg_iovlen = 1;
 
@@ -265,6 +269,9 @@ ProcessInterfaceWatchNotify(int s)
 		syslog(LOG_ERR, "recvmsg(s, &hdr, 0): %m");
 		return;
 	}
+	/* Only the kernel (nl_pid 0) may report address changes */
+	if (hdr.msg_namelen != sizeof(sender) || sender.nl_pid != 0)
+		return;
 	if (hdr.msg_flags & MSG_TRUNC) {
 		syslog(LOG_WARNING, "NETLINK message truncated len=%d", len);
 	}
