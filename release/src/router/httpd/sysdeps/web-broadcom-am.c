@@ -12,6 +12,14 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+
+/* The lease file is written by dnsmasq; only print the IP if it is one */
+static int lease_ip_valid(const char *ip)
+{
+	struct in_addr addr;
+
+	return inet_pton(AF_INET, ip, &addr) == 1;
+}
 #include <assert.h>
 #include <httpd.h>
 
@@ -564,6 +572,7 @@ sta_list:
 			while (line) {
 				if ( (sscanf(line,"%*s %17s %15s %32s %*s", macentry, ipentry, tmp) == 3) &&
 				     valid_dhcp_lease_fields(macentry, tmp) &&
+				     lease_ip_valid(ipentry) &&
 				     (!strcasecmp(macentry, ether_etoa((void *)&auth->ea[i], ea))) ) {
 					found += 2;
 					break;
@@ -741,6 +750,7 @@ sta_list:
 					while (line) {
 						if ( (sscanf(line,"%*s %17s %15s %32s %*s", macentry, ipentry, tmp) == 3) &&
 						     valid_dhcp_lease_fields(macentry, tmp) &&
+						     lease_ip_valid(ipentry) &&
 						     (!strcasecmp(macentry, ether_etoa((void *)&auth->ea[ii], ea))) ) {
 							found += 2;
 							break;
