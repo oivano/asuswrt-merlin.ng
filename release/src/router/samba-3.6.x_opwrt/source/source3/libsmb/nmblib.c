@@ -379,6 +379,10 @@ static bool parse_alloc_res_rec(char *inbuf,int *offset,int length,
 {
 	int i;
 
+	/* Each record needs at least 12 bytes: refuse counts the packet cannot hold */
+	if (count < 0 || *offset > length || count > (length - *offset) / 12)
+		return(False);
+
 	*recs = SMB_MALLOC_ARRAY(struct res_rec, count);
 	if (!*recs)
 		return(False);
