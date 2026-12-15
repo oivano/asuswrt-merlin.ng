@@ -272,6 +272,13 @@ for (const hook of ['udhcpc_wan', 'zcip', 'dhcp6c']) {
     assert.ok(!dhcp.includes(`"/tmp/${hook}"`), hook);
 }
 
+{
+    const lan = fs.readFileSync(path.join(root, 'release/src/router/rc/lan.c'), 'utf8');
+    assert.ok(!lan.includes('/tmp/udhcpc_lan'), 'udhcpc_lan hook must not live in /tmp');
+    assert.ok(lan.includes('"-s", "/usr/libexec/rc-hooks/udhcpc_lan"'), 'lan udhcpc uses rc-hooks');
+    assert.ok(install.includes('ln -sf /sbin/rc $(INSTALLDIR)/usr/libexec/rc-hooks/udhcpc_lan'), 'udhcpc_lan hook installed');
+}
+
 assert.match(dhcp, /nvram_set_int\(strcat_r\(prefix, "expires", tmp\), \(unsigned int\) uptime\(\) \+ in\);/);
 assert.doesNotMatch(dhcp, /\/tmp\/udhcpc[^"\s]*\.expires/);
 assert.doesNotMatch(dhcp, /\bexpires_lan\s*\(/);

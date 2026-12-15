@@ -2347,12 +2347,11 @@ gmac3_no_swbr:
 		char *dhcp_argv[] = { "udhcpc",
 					"-i", "br0",
 					"-p", "/var/run/udhcpc_lan.pid",
-					"-s", "/tmp/udhcpc_lan",
+					"-s", "/usr/libexec/rc-hooks/udhcpc_lan",
 					"-H", get_lan_hostname(),
 					NULL };
 		pid_t pid;
 
-		symlink("/sbin/rc", "/tmp/udhcpc_lan");
 
 #ifdef RTCONFIG_MODEM_BRIDGE
 		if(!(sw_mode() == SW_MODE_AP && nvram_get_int("modem_bridge")))
@@ -2800,7 +2799,6 @@ skip_br:
 		if (pids("udhcpc")) {
 			killall("udhcpc", SIGUSR2);
 			killall("udhcpc", SIGTERM);
-			unlink("/tmp/udhcpc_lan");
 		}
 	}
 
@@ -6990,11 +6988,10 @@ void start_lan_wlc(void)
 		char *dhcp_argv[] = { "udhcpc",
 					"-i", "br0",
 					"-p", "/var/run/udhcpc_lan.pid",
-					"-s", "/tmp/udhcpc_lan",
+					"-s", "/usr/libexec/rc-hooks/udhcpc_lan",
 					NULL };
 		pid_t pid;
 
-		symlink("/sbin/rc", "/tmp/udhcpc_lan");
 		_eval(dhcp_argv, NULL, 0, &pid);
 
 		update_lan_state(LAN_STATE_CONNECTING, 0);
@@ -7017,7 +7014,6 @@ void stop_lan_wlc(void)
 	if (pids("udhcpc")) {
 		killall("udhcpc", SIGUSR2);
 		killall("udhcpc", SIGTERM);
-		unlink("/tmp/udhcpc_lan");
 	}
 
 	dbg("%s %d\n", __FUNCTION__, __LINE__);
@@ -7051,7 +7047,6 @@ int reset_qtn(int restart)
 			{
 				killall("udhcpc", SIGUSR2);
 				killall("udhcpc", SIGTERM);
-				unlink("/tmp/udhcpc_lan");
 			}
 
 			wait_loop = 3;
@@ -7065,11 +7060,10 @@ int reset_qtn(int restart)
 			char *dhcp_argv[] = { "udhcpc",
 						"-i", "br0",
 						"-p", "/var/run/udhcpc_lan.pid",
-						"-s", "/tmp/udhcpc_lan",
+						"-s", "/usr/libexec/rc-hooks/udhcpc_lan",
 						NULL };
 			pid_t pid;
 
-			symlink("/sbin/rc", "/tmp/udhcpc_lan");
 			_eval(dhcp_argv, NULL, 0, &pid);
 		}
 	}
