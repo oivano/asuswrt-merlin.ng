@@ -2232,7 +2232,7 @@ NTSTATUS smb_fsctl(struct files_struct *fsp,
 
 		*out_len = (max_out_len >= 64) ? 64 : max_out_len;
 		/* Hmmm, will this cause problems if less data asked for? */
-		return_data = talloc_array(ctx, char, 64);
+		return_data = talloc_zero_array(ctx, char, 64);
 		if (return_data == NULL) {
 			return NT_STATUS_NO_MEMORY;
 		}
