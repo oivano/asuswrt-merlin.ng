@@ -113,6 +113,8 @@ static struct in6_addr server_addr = IN6ADDR_ANY_INIT;
 
 // Reconfigure key
 static uint8_t reconf_key[16];
+// Set only when the current server delivered a reconfigure key
+static bool reconf_key_valid = false;
 
 // client options
 static unsigned int client_options = 0;
@@ -734,7 +736,7 @@ static bool dhcpv6_response_is_valid(const void *buf, ssize_t len,
 			return false;
 
 	} else if (type == DHCPV6_MSG_UNKNOWN) {
-		if (!accept_reconfig || rep->msg_type != DHCPV6_MSG_RECONF)
+		if (!accept_reconfig || !reconf_key_valid || rep->msg_type != DHCPV6_MSG_RECONF)
 			return false;
 
 	} else if (rep->msg_type != DHCPV6_MSG_REPLY)
@@ -1149,7 +1151,10 @@ static int dhcpv6_handle_reply(enum dhcpv6_msg orig, _unused const int rc,
 					struct dhcpv6_auth_reconfigure *r = (void*)&odata[-4];
 					if (r->protocol == 3 && r->algorithm == 1 &&
 							r->reconf_type == 1)
+					{
 						memcpy(reconf_key, r->key, sizeof(r->key));
+						reconf_key_valid = true;
+					}
 				}
 			} else if (otype == DHCPV6_OPT_AFTR_NAME && olen > 3) {
 				size_t cur_len;
@@ -1593,6 +1598,9 @@ int dhcpv6_promote_server_cand(void)
 	odhcp6c_add_state(STATE_SERVER_ID, hdr, sizeof(hdr));
 	odhcp6c_add_state(STATE_SERVER_ID, cand->duid, cand->duid_len);
 	accept_reconfig = cand->wants_reconfigure;
+	/* A new server must deliver its own key before Reconfigure is trusted */
+	reconf_key_valid = false;
+	memset(reconf_key, 0, sizeof(reconf_key));
 
 	if (cand->ia_na_len) {
 		odhcp6c_add_state(STATE_IA_NA, cand->ia_na, cand->ia_na_len);
