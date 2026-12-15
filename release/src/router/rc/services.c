@@ -3389,10 +3389,22 @@ done:
 static int dnsmasq_blocklist_worker_lock(void)
 {
 	struct flock lock;
-	int fd = open("/var/lock/dnsmasq_blocklist", O_CREAT | O_RDWR, 0600);
+	struct stat st;
+	int fd = open("/var/lock/dnsmasq_blocklist",
+		      O_CREAT | O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
 
-	if (fd < 0)
+	if (fd < 0) {
+		if (errno == ELOOP)
+			logmessage("dnsmasq_blocklist", "refusing symlinked worker lock");
 		return -1;
+	}
+	/* /var/lock is world-writable: only trust a private root-owned file */
+	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+	    st.st_nlink != 1 || (st.st_mode & 077)) {
+		logmessage("dnsmasq_blocklist", "refusing unsafe worker lock");
+		close(fd);
+		return -1;
+	}
 	memset(&lock, 0, sizeof(lock));
 	lock.l_type = F_WRLCK;
 	lock.l_whence = SEEK_SET;
