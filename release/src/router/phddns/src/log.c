@@ -13,6 +13,9 @@
 #include "log.h"
 
 #define BUFSIZE		4096
+/* Keep the RAM-backed log small; server text is cut to one short line */
+#define LOG_MAX_SIZE	(128 * 1024)
+#define LOG_LINE_MAX	512
 
 #ifdef _WIN32
 #define snprintf	_snprintf
@@ -84,16 +87,31 @@ void log_close()
 
 void log_print(const char *fmt, ...)
 {
-	char buf[BUFSIZE];
-	
+	char line[LOG_LINE_MAX];
+	size_t used;
+	long size;
 	va_list args;
+
+	if (!logFile)
+		return;
+
 	va_start(args, fmt);
-
-	snprintf(buf, sizeof(buf), "%s| %s", logTime(), fmt);
-  if(logFile) {
-    vfprintf(logFile, buf, args);
-    fflush(logFile);
-  }
-
+	vsnprintf(line, sizeof(line), fmt, args);
 	va_end(args);
+	used = strlen(line);
+	if (used == sizeof(line) - 1 && line[used - 1] != '\n')
+		line[used - 1] = '\n';
+
+	if (logFile != stderr) {
+		fflush(logFile);
+		size = lseek(fileno(logFile), 0, SEEK_END);
+		if (size < 0 || size > LOG_MAX_SIZE) {
+			if (ftruncate(fileno(logFile), 0) != 0) {
+				log_close();
+				logFile = stderr;
+			}
+		}
+	}
+	fprintf(logFile, "%s| %s", logTime(), line);
+	fflush(logFile);
 }
