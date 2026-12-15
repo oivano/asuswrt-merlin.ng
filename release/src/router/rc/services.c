@@ -1322,7 +1322,8 @@ int build_temp_rootfs(const char *newroot)
 	if ((r = mount("/dev/ubi0_12", newroot, "ubifs", MS_NOATIME, "")) != 0)
 		return -1;
 #else
-	if ((r = mount("tmpfs", newroot, "tmpfs", MS_NOATIME, "")) != 0)
+	/* tmpfs defaults to 01777; the temp root must not be writable by others */
+	if ((r = mount("tmpfs", newroot, "tmpfs", MS_NOATIME, "mode=0755")) != 0)
 		return -1;
 #endif
 
