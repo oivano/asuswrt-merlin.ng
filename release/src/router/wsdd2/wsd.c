@@ -957,6 +957,9 @@ static int wsd_send_get_response(int fd,
  * Re-fill buffer with HTTP body.
  * Return MIME error code.
  */
+#define WSD_HTTP_HEADER_DEADLINE	3	/* seconds from accept */
+#define WSD_HTTP_HEADER_MAX		8192	/* bytes, all lines */
+
 static int wsd_parse_http_header(int fd, struct endpoint *ep,
 				char *buf, size_t len, size_t bsize)
 {
@@ -965,6 +968,8 @@ static int wsd_parse_http_header(int fd, struct endpoint *ep,
 	char *p = buf;
 	char *eol = strstr(p, "\r\n");
 	static size_t endpointlen;
+	time_t start = time(NULL);
+	size_t total = len;
 
 	if (!endpointlen)
 		endpointlen = strlen(wsd_endpoint);
@@ -1030,11 +1035,24 @@ again:
 	p = buf;
 
 	if (!eoh) {/* Have not reached end of header. */
-		ssize_t len2 = recv(fd, buf + len, bsize - len - 1, 0);
+		time_t now = time(NULL);
+		ssize_t len2;
+
+		/* Runs in the only event loop: bound the whole header. */
+		if (now < start || now - start >= WSD_HTTP_HEADER_DEADLINE) {
+			ep->errstr = __FUNCTION__ ": Header timeout";
+			return 408;
+		}
+		len2 = recv(fd, buf + len, bsize - len - 1, 0);
 
 		if (len2 <= 0) {
 			ep->errstr = __FUNCTION__ ": Data receiving error";
 			return 500;
+		}
+		total += len2;
+		if (total > WSD_HTTP_HEADER_MAX) {
+			ep->errstr = __FUNCTION__ ": Header too large";
+			return 400;
 		}
 		len += len2;
 		buf[len] = '\0';
