@@ -792,7 +792,8 @@ void do_upgrade_adsldrv(void)
 		eval("adslate", "waitadsl");
 		eval("adslate", "quitdrv");
 	}
-	eval("iptables", "-I", "INPUT", "-p", "udp", "-j", "ACCEPT");
+	/* only the modem's TFTP replies, not all UDP on every interface */
+	eval("iptables", "-I", "INPUT", "-i", "vlan2", "-s", ipaddr, "-p", "udp", "-j", "ACCEPT");
 	eval("ifconfig", "vlan2", "169.254.10.10");
 	eval("route", "add", "-host", ipaddr, "vlan2");
 	cprintf("Start to upgrade tc fw\n");
@@ -801,7 +802,7 @@ void do_upgrade_adsldrv(void)
 		cprintf("tftp failed\n");
 	else
 		cprintf("tftp done\n");
-	eval("iptables", "-D", "INPUT", "-p", "udp", "-j", "ACCEPT");
+	eval("iptables", "-D", "INPUT", "-i", "vlan2", "-s", ipaddr, "-p", "udp", "-j", "ACCEPT");
 
 done:
 	if (fwfd >= 0)
