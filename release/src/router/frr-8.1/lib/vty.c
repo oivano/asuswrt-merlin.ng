@@ -1638,6 +1638,8 @@ static struct vty *vty_new_init(int vty_sock)
 #define VTY_AUTH_DEADLINE	30	/* seconds to log in */
 #define VTY_AUTH_PENDING_MAX	8	/* remote sessions not yet logged in */
 
+static struct thread_master *vty_master;
+
 static int vty_auth_timeout(struct thread *thread)
 {
 	struct vty *vty = THREAD_ARG(thread);
