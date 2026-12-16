@@ -63,6 +63,7 @@ struct upnphttp {
 	char clientaddr_str[64];	/* used for syslog() output */
 	enum httpStates state;
 	time_t last_activity;
+	time_t accepted;	/* absolute deadline base, not refreshed */
 	char HttpVer[16];
 	/* request */
 	char * req_buf;
