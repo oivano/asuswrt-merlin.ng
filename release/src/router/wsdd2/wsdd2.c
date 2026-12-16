@@ -390,9 +390,11 @@ static int open_ep(struct endpoint **epp, struct service *sv,
 #endif
 
 #ifdef SO_BINDTODEVICE
-	if (!sv->mcast_addr &&
-			(ep->family == AF_INET || ep->family == AF_INET6)) {
+	/* Multicast sockets too: they are bound to INADDR_ANY, so without
+	 * this they take datagrams from every interface, WAN/IPTV included. */
+	if (ep->family == AF_INET || ep->family == AF_INET6) {
 		struct ifreq ifr;
+		memset(&ifr, 0, sizeof(ifr));
 		strncpy(ifr.ifr_name, ep->ifname, IFNAMSIZ-1);
 		if (setsockopt(ep->sock, SOL_SOCKET, SO_BINDTODEVICE,
 				&ifr, sizeof(ifr))) {
