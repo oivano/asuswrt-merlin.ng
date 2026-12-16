@@ -2266,6 +2266,7 @@ extern void stop_dnscrypt_proxy(void);
 #ifdef RTCONFIG_DNSMASQ_BLOCKLIST
 extern void update_dnsmasq_blocklist(void);
 extern void dnsmasq_blocklist_count(void);
+extern void dnsmasq_blocklist_log_check(void);
 #endif
 extern int ddns_updated_main(int argc, char *argv[]);
 #ifdef RTCONFIG_IPV6
