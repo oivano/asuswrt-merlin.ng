@@ -442,6 +442,7 @@ static void vty_auth(struct vty *vty, char *buf)
 	if (!fail) {
 		vty->fail = 0;
 		vty->node = next_node; /* Success ! */
+		THREAD_OFF(vty->t_auth_timeout);
 	} else {
 		vty->fail++;
 		if (vty->fail >= 3) {
@@ -1634,6 +1635,44 @@ static struct vty *vty_new_init(int vty_sock)
 	return vty;
 }
 
+#define VTY_AUTH_DEADLINE	30	/* seconds to log in */
+#define VTY_AUTH_PENDING_MAX	8	/* remote sessions not yet logged in */
+
+static int vty_auth_timeout(struct thread *thread)
+{
+	struct vty *vty = THREAD_ARG(thread);
+
+	buffer_reset(vty->lbuf);
+	buffer_reset(vty->obuf);
+	vty_out(vty, "\nLogin timed out.\n");
+	vty->status = VTY_CLOSE;
+	vty_close(vty);
+	return 0;
+}
+
+static unsigned int vty_auth_pending(void)
+{
+	unsigned int i, n = 0;
+	struct vty *v;
+
+	for (i = 0; i < vector_active(vtyvec); i++)
+		if ((v = vector_slot(vtyvec, i)) && v->type == VTY_TERM
+		    && v->node == AUTH_NODE)
+			n++;
+	return n;
+}
+
+static bool vty_prefix_is_loopback(const struct prefix *p)
+{
+	if (p->family == AF_INET)
+		return (ntohl(p->u.prefix4.s_addr) >> 24) == 127;
+	if (p->family == AF_INET6)
+		return IN6_IS_ADDR_LOOPBACK(&p->u.prefix6)
+		       || (IN6_IS_ADDR_V4MAPPED(&p->u.prefix6)
+			   && p->u.prefix6.s6_addr[12] == 127);
+	return false;
+}
+
 /* Create new vty structure. */
 static struct vty *vty_create(int vty_sock, union sockunion *su)
 {
@@ -1666,6 +1705,10 @@ static struct vty *vty_create(int vty_sock, union sockunion *su)
 			return NULL;
 		}
 	}
+
+	if (vty->node == AUTH_NODE)
+		thread_add_timer(vty_master, vty_auth_timeout, vty,
+				 VTY_AUTH_DEADLINE, &vty->t_auth_timeout);
 
 	/* Say hello to the world. */
 	vty_hello(vty);
@@ -1847,6 +1890,16 @@ static int vty_accept(struct thread *thread)
 
 			return 0;
 		}
+	}
+
+	/* Idle remote sessions at the password prompt must not use up the
+	 * daemon's descriptors; local vtysh/watchfrr stay unaffected. */
+	if (!no_password_check && !vty_prefix_is_loopback(&p)
+	    && vty_auth_pending() >= VTY_AUTH_PENDING_MAX) {
+		zlog_info("Vty connection from %pSU refused: too many pending logins",
+			  &su);
+		close(vty_sock);
+		return 0;
 	}
 
 	on = 1;
@@ -2206,6 +2259,7 @@ void vty_close(struct vty *vty)
 	THREAD_OFF(vty->t_read);
 	THREAD_OFF(vty->t_write);
 	THREAD_OFF(vty->t_timeout);
+	THREAD_OFF(vty->t_auth_timeout);
 
 	/* Flush buffer. */
 	buffer_flush_all(vty->obuf, vty->wfd);
