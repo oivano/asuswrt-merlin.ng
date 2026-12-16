@@ -1627,6 +1627,7 @@ static int copy_from_read_buf(struct tty_struct *tty,
 	int tail;
 	unsigned int generation;
 	unsigned long flags;
+	bool is_eof;
 
 	retval = 0;
 	spin_lock_irqsave(&tty->read_lock, flags);
@@ -1645,6 +1646,8 @@ static int copy_from_read_buf(struct tty_struct *tty,
 	else if (count > N_TTY_BUF_SIZE - tail)
 		count = N_TTY_BUF_SIZE - tail;
 	n = min(*nr, (size_t)count);
+	/* sample EOF from kernel memory, never back through the user pointer */
+	is_eof = n == 1 && tty->read_buf[tail] == EOF_CHAR(tty);
 	spin_unlock_irqrestore(&tty->read_lock, flags);
 	if (n) {
 		retval = copy_to_user(*b, &tty->read_buf[tail], n);
@@ -1658,7 +1661,7 @@ static int copy_from_read_buf(struct tty_struct *tty,
 			tty->read_cnt -= n;
 			/* Turn single EOF into zero-length read */
 			if (L_EXTPROC(tty) && tty->icanon && n == 1) {
-				if (!tty->read_cnt && (*b)[n-1] == EOF_CHAR(tty))
+				if (!tty->read_cnt && is_eof)
 					n--;
 			}
 		}
