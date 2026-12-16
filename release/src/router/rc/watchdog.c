@@ -7358,6 +7358,9 @@ void dnsmasq_check()
 	if(nvram_match("dhcp_logs", "1")) 
 		check_dnsmasq_logs("/tmp/dhcp.logs");
 #endif
+#ifdef RTCONFIG_DNSMASQ_BLOCKLIST
+	dnsmasq_blocklist_log_check();
+#endif
 
 	if (!pids("dnsmasq")) {
 #if defined(RTL_WTDOG)

@@ -149,6 +149,7 @@ upgrade_abort_invalid_spool(int stop_commit)
 
 #ifdef RTCONFIG_DNSMASQ_BLOCKLIST
 #define DNSMASQ_BLOCKLIST_LOG	"/var/log/dnsmasq_blocklist.log"
+#define DNSMASQ_BLOCKLIST_LOG_MAX	(256 * 1024)
 #define DNSMASQ_BLOCKLIST_EXTERNAL_BYTES	(10 * 1024 * 1024)
 #define DNSMASQ_BLOCKLIST_RUNTIME_NAME	"runtime.conf"
 #define DNSMASQ_BLOCKLIST_STAMP	"/tmp/.dnsmasq-blocklist.stamp"
@@ -3465,10 +3466,31 @@ void dnsmasq_blocklist_count(void)
 		"n=$(grep -c ' config .* is NXDOMAIN' " DNSMASQ_BLOCKLIST_LOG " 2>/dev/null || echo 0); "
 		"logger -t dnsmasq_blocklist \"$n domains blocked since last log rotation\"", NULL };
 
+	int fd;
+	struct stat st;
+
 	if (!nvram_get_int("dnsmasq_blocklist_logging"))
 		return;
 
 	_eval(argv, NULL, 0, NULL);
+
+	/* Start the next period empty; dnsmasq appends with O_APPEND. */
+	fd = open(DNSMASQ_BLOCKLIST_LOG, O_WRONLY | O_NOFOLLOW | O_NONBLOCK);
+	if (fd >= 0) {
+		if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0)
+			ftruncate(fd, 0);
+		close(fd);
+	}
+}
+
+/* Query logging writes one line per DNS query to tmpfs: cap it between the hourly counts */
+void dnsmasq_blocklist_log_check(void)
+{
+	struct stat st;
+
+	if (lstat(DNSMASQ_BLOCKLIST_LOG, &st) == 0 && S_ISREG(st.st_mode) &&
+	    st.st_size > DNSMASQ_BLOCKLIST_LOG_MAX)
+		dnsmasq_blocklist_count();
 }
 #endif
 
