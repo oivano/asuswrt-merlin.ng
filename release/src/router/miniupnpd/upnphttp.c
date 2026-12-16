@@ -135,6 +135,7 @@ New_upnphttp(int s)
 	memset(ret, 0, sizeof(struct upnphttp));
 	ret->socket = s;
 	ret->last_activity = time(NULL);
+	ret->accepted = ret->last_activity;
 	if(!set_non_blocking(s))
 		syslog(LOG_WARNING, "New_upnphttp::set_non_blocking(): %m");
 	return ret;

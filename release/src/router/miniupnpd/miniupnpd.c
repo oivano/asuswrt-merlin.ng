@@ -468,6 +468,8 @@ OpenAndConfHTTPSocket(unsigned short * port)
 #define MAX_HTTP_CONNECTIONS 64
 #define MAX_HTTP_CONNECTIONS_PER_PEER 8
 #define HTTP_IDLE_TIMEOUT 10
+/* whole request and response, from accept; received bytes do not extend it */
+#define HTTP_REQUEST_DEADLINE 20
 #define HTTP_ACCEPT_BACKOFF 1
 
 static time_t http_accept_backoff_until;
@@ -3409,6 +3411,11 @@ main(int argc, char * * argv)
 			if(e->socket >= 0 && e->state < EToDelete &&
 			   now >= e->last_activity && now - e->last_activity >= HTTP_IDLE_TIMEOUT) {
 				syslog(LOG_DEBUG, "closing idle HTTP connection from %s", e->clientaddr_str);
+				e->state = EToDelete;
+			}
+			if(e->socket >= 0 && e->state < EToDelete &&
+			   (now < e->accepted || now - e->accepted >= HTTP_REQUEST_DEADLINE)) {
+				syslog(LOG_DEBUG, "closing slow HTTP connection from %s", e->clientaddr_str);
 				e->state = EToDelete;
 			}
 			if(e->state >= EToDelete)
