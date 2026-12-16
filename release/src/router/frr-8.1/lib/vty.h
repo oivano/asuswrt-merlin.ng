@@ -191,6 +191,9 @@ struct vty {
 	unsigned long v_timeout;
 	struct thread *t_timeout;
 
+	/* Absolute login deadline, independent of exec-timeout */
+	struct thread *t_auth_timeout;
+
 	/* What address is this vty comming from. */
 	char address[SU_ADDRSTRLEN];
 
