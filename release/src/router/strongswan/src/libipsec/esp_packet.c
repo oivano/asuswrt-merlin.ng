@@ -186,7 +186,7 @@ static bool remove_padding(private_esp_packet_t *this, chunk_t plaintext)
 {
 	uint8_t next_header, pad_length;
 	bio_reader_t *reader;
-	chunk_t padding;
+	chunk_t padding, payload;
 
 	reader = bio_reader_create(plaintext);
 	if (!reader->read_uint8_end(reader, &next_header) ||
@@ -201,7 +201,14 @@ static bool remove_padding(private_esp_packet_t *this, chunk_t plaintext)
 		DBG1(DBG_ESP, "parsing ESP payload failed: invalid padding");
 		goto failed;
 	}
-	this->payload = ip_packet_create(reader->peek(reader));
+	payload = reader->peek(reader);
+	if (!payload.len)
+	{
+		/* trailer-only packet: ip_packet_create() would not own plaintext */
+		DBG1(DBG_ESP, "parsing ESP payload failed: empty payload");
+		goto failed;
+	}
+	this->payload = ip_packet_create(payload);
 	reader->destroy(reader);
 	if (!this->payload)
 	{
