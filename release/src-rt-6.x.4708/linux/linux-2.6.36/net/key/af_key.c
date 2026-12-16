@@ -396,6 +396,11 @@ static int verify_address_len(void *p)
 #endif
 	int len;
 
+	if (sp->sadb_address_len <
+	    DIV_ROUND_UP(sizeof(*sp) + offsetof(struct sockaddr, sa_family) +
+			 sizeof(addr->sa_family), sizeof(uint64_t)))
+		return -EINVAL;
+
 	switch (addr->sa_family) {
 	case AF_INET:
 		len = DIV_ROUND_UP(sizeof(*sp) + sizeof(*sin), sizeof(uint64_t));
@@ -485,6 +490,24 @@ static int present_and_same_family(struct sadb_address *src,
 	return 1;
 }
 
+static inline int sadb_key_len(const struct sadb_key *key)
+{
+	int key_bytes = DIV_ROUND_UP(key->sadb_key_bits, 8);
+
+	return DIV_ROUND_UP(sizeof(struct sadb_key) + key_bytes,
+			    sizeof(uint64_t));
+}
+
+static int verify_key_len(const void *p)
+{
+	const struct sadb_key *key = p;
+
+	if (sadb_key_len(key) > key->sadb_key_len)
+		return -EINVAL;
+
+	return 0;
+}
+
 static int parse_exthdrs(struct sk_buff *skb, struct sadb_msg *hdr, void **ext_hdrs)
 {
 	char *p = (char *) hdr;
@@ -496,6 +519,9 @@ static int parse_exthdrs(struct sk_buff *skb, struct sadb_msg *hdr, void **ext_h
 		struct sadb_ext *ehdr = (struct sadb_ext *) p;
 		uint16_t ext_type;
 		int ext_len;
+
+		if (len < sizeof(*ehdr))
+			return -EINVAL;
 
 		ext_len  = ehdr->sadb_ext_len;
 		ext_len *= sizeof(uint64_t);
@@ -520,6 +546,11 @@ static int parse_exthdrs(struct sk_buff *skb, struct sadb_msg *hdr, void **ext_h
 			}
 			if (ext_type == SADB_X_EXT_SEC_CTX) {
 				if (verify_sec_ctx_len(p))
+					return -EINVAL;
+			}
+			if (ext_type == SADB_EXT_KEY_AUTH ||
+			    ext_type == SADB_EXT_KEY_ENCRYPT) {
+				if (verify_key_len(p))
 					return -EINVAL;
 			}
 			ext_hdrs[ext_type-1] = p;
