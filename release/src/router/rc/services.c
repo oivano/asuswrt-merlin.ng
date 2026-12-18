@@ -3474,10 +3474,12 @@ void dnsmasq_blocklist_count(void)
 
 	_eval(argv, NULL, 0, NULL);
 
-	/* Start the next period empty; dnsmasq appends with O_APPEND. */
+	/* Start the next period empty; dnsmasq appends with O_APPEND.
+	 * dnsmasq chowns its log to user nobody, so the owner is not root;
+	 * /var/log is root-only, so a single-link regular file is its own. */
 	fd = open(DNSMASQ_BLOCKLIST_LOG, O_WRONLY | O_NOFOLLOW | O_NONBLOCK);
 	if (fd >= 0) {
-		if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0)
+		if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1)
 			ftruncate(fd, 0);
 		close(fd);
 	}
@@ -7502,9 +7504,49 @@ void stop_sysstate(void)
 		killall_tk("sysstate");
 }
 
+/* The prebuilt sysstate writes these fixed names as root with fopen(),
+ * following symlinks; make sure they are root's own before it runs. */
+static int sysstate_paths_prepare(void)
+{
+	static const char *files[] = {
+		"/tmp/cpuusage_statistics.json",
+		"/tmp/ramusage_statistics.json",
+		"/tmp/cputemp_statistics.json",
+		NULL
+	};
+	struct stat st;
+	int i, fd;
+
+	if (mkdir("/tmp/asusfbsvcs", 0700) < 0 && errno != EEXIST)
+		return 0;
+	if (lstat("/tmp/asusfbsvcs", &st) < 0 || !S_ISDIR(st.st_mode) ||
+	    st.st_uid != 0 || (st.st_mode & 022))
+		return 0;
+
+	for (i = 0; files[i]; i++) {
+		if (lstat(files[i], &st) == 0 &&
+		    !(S_ISREG(st.st_mode) && st.st_uid == 0 && st.st_nlink == 1))
+			unlink(files[i]);
+		fd = open(files[i], O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0644);
+		if (fd < 0)
+			return 0;
+		if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) ||
+		    st.st_uid != 0 || st.st_nlink != 1) {
+			close(fd);
+			return 0;
+		}
+		close(fd);
+	}
+	return 1;
+}
+
 void start_sysstate(void)
 {
 	stop_sysstate();
+	if (!sysstate_paths_prepare()) {
+		logmessage("sysstate", "unsafe /tmp paths, not starting");
+		return;
+	}
 	xstart("sysstate");
 }
 #endif
