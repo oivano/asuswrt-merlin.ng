@@ -96,8 +96,16 @@ static inline int __fat_get_block(struct inode *inode, sector_t iblock,
 	if (err)
 		return err;
 
-	BUG_ON(!phys);
-	BUG_ON(*max_blocks != mapped_blocks);
+	if (!phys) {
+		fat_fs_error(sb, "invalid FAT chain (i_pos %lld, iblock %llu)",
+			     MSDOS_I(inode)->i_pos, (unsigned long long)iblock);
+		return -EIO;
+	}
+	if (*max_blocks != mapped_blocks) {
+		fat_fs_error(sb, "unexpected cluster mapping (i_pos %lld)",
+			     MSDOS_I(inode)->i_pos);
+		return -EIO;
+	}
 	set_buffer_new(bh_result);
 	map_bh(bh_result, sb, phys);
 
@@ -1399,6 +1407,14 @@ int fat_fill_super(struct super_block *sb, void *data, int silent,
 
 	sbi->dir_per_block = sb->s_blocksize / sizeof(struct msdos_dir_entry);
 	sbi->dir_per_block_bits = ffs(sbi->dir_per_block) - 1;
+
+	if (!sbi->fat_length) {
+		/* upstream bc87302a093f: a FAT of length 0 overlaps everything */
+		if (!silent)
+			printk(KERN_ERR "FAT: bogus number of FAT sectors\n");
+		brelse(bh);
+		goto out_invalid;
+	}
 
 	sbi->dir_start = sbi->fat_start + sbi->fats * sbi->fat_length;
 	sbi->dir_entries = get_unaligned_le16(&b->dir_entries);
