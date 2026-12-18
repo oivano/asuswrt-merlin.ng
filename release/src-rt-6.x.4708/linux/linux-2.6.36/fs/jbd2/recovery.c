@@ -361,6 +361,7 @@ static int do_one_pass(journal_t *journal,
 	struct buffer_head *	bh;
 	unsigned int		sequence;
 	int			blocktype;
+	unsigned long		blocks_seen = 0, max_blocks;
 	int			tag_bytes = journal_tag_bytes(journal);
 	__u32			crc32_sum = ~0; /* Transactional Checksums */
 
@@ -371,6 +372,7 @@ static int do_one_pass(journal_t *journal,
 	 */
 
 	sb = journal->j_superblock;
+	max_blocks = journal->j_last - journal->j_first;
 	next_commit_ID = be32_to_cpu(sb->s_sequence);
 	next_log_block = be32_to_cpu(sb->s_start);
 
@@ -412,6 +414,14 @@ static int do_one_pass(journal_t *journal,
 		 * record. */
 
 		jbd_debug(3, "JBD: checking block %ld\n", next_log_block);
+		/* A valid log never revisits more blocks than the journal holds */
+		if (++blocks_seen > max_blocks + 1) {
+			printk(KERN_ERR "JBD2: journal scan did not terminate, "
+			       "log corrupt\n");
+			err = -EIO;
+			goto failed;
+		}
+
 		err = jread(&bh, journal, next_log_block);
 		if (err)
 			goto failed;
