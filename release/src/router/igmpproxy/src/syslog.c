@@ -42,6 +42,11 @@ void my_log( int Severity, int Errno, const char *FmtSt, ... )
 
     va_list ArgPt;
     unsigned Ln;
+
+    // Severity <= LOG_ERR still has to reach exit() below.
+    if (Severity > LogLevel && Severity > LOG_ERR)
+        return;
+
     va_start( ArgPt, FmtSt );
     Ln = vsnprintf( LogMsg, sizeof( LogMsg ), FmtSt, ArgPt );
     if( Errno > 0 )
