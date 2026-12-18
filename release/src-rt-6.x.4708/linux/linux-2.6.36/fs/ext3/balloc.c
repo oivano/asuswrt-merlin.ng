@@ -90,11 +90,15 @@ static int ext3_valid_block_bitmap(struct super_block *sb,
 	ext3_grpblk_t next_zero_bit;
 	ext3_fsblk_t bitmap_blk;
 	ext3_fsblk_t group_first_block;
+	unsigned int bitmap_bits = sb->s_blocksize * 8;
 
 	group_first_block = ext3_group_first_block_no(sb, block_group);
 
 	/* check whether block bitmap block number is set */
 	bitmap_blk = le32_to_cpu(desc->bg_block_bitmap);
+	if (bitmap_blk < group_first_block ||
+	    bitmap_blk - group_first_block >= bitmap_bits)
+		goto err_out;
 	offset = bitmap_blk - group_first_block;
 	if (!ext3_test_bit(offset, bh->b_data))
 		/* bad block bitmap */
@@ -102,6 +106,9 @@ static int ext3_valid_block_bitmap(struct super_block *sb,
 
 	/* check whether the inode bitmap block number is set */
 	bitmap_blk = le32_to_cpu(desc->bg_inode_bitmap);
+	if (bitmap_blk < group_first_block ||
+	    bitmap_blk - group_first_block >= bitmap_bits)
+		goto err_out;
 	offset = bitmap_blk - group_first_block;
 	if (!ext3_test_bit(offset, bh->b_data))
 		/* bad block bitmap */
@@ -109,7 +116,12 @@ static int ext3_valid_block_bitmap(struct super_block *sb,
 
 	/* check whether the inode table block number is set */
 	bitmap_blk = le32_to_cpu(desc->bg_inode_table);
+	if (bitmap_blk < group_first_block ||
+	    bitmap_blk - group_first_block >= bitmap_bits)
+		goto err_out;
 	offset = bitmap_blk - group_first_block;
+	if (EXT3_SB(sb)->s_itb_per_group > bitmap_bits - offset)
+		goto err_out;
 	next_zero_bit = ext3_find_next_zero_bit(bh->b_data,
 				offset + EXT3_SB(sb)->s_itb_per_group,
 				offset);
