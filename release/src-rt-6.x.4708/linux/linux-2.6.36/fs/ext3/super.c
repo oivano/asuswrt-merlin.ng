@@ -1423,7 +1423,10 @@ static void ext3_orphan_cleanup (struct super_block * sb,
 				 struct ext3_super_block * es)
 {
 	unsigned int s_flags = sb->s_flags;
+	unsigned int max_orphans = le32_to_cpu(es->s_inodes_count);
+	unsigned int nr_seen = 0;
 	int nr_orphans = 0, nr_truncates = 0;
+	int err = 0;
 #ifdef CONFIG_QUOTA
 	int i;
 #endif
@@ -1468,12 +1471,23 @@ static void ext3_orphan_cleanup (struct super_block * sb,
 
 	while (es->s_last_orphan) {
 		struct inode *inode;
+		__u32 ino;
 
-		inode = ext3_orphan_get(sb, le32_to_cpu(es->s_last_orphan));
+		if (nr_seen >= max_orphans ||
+		    (EXT3_SB(sb)->s_mount_state & EXT3_ERROR_FS)) {
+			ext3_msg(sb, KERN_ERR, "orphan list too long or "
+				 "filesystem error; aborting orphan recovery");
+			err = -EIO;
+			break;
+		}
+		ino = le32_to_cpu(es->s_last_orphan);
+
+		inode = ext3_orphan_get(sb, ino);
 		if (IS_ERR(inode)) {
 			es->s_last_orphan = 0;
 			break;
 		}
+		nr_seen++;
 
 		list_add(&EXT3_I(inode)->i_orphan, &EXT3_SB(sb)->s_orphan);
 		dquot_initialize(inode);
@@ -1494,6 +1508,20 @@ static void ext3_orphan_cleanup (struct super_block * sb,
 			nr_orphans++;
 		}
 		iput(inode);  /* The delete magic happens here! */
+		if (le32_to_cpu(es->s_last_orphan) == ino) {
+			ext3_msg(sb, KERN_ERR, "orphan list failed to advance "
+				 "at inode %u; aborting orphan recovery", ino);
+			err = -EIO;
+			break;
+		}
+	}
+	if (err) {
+		struct list_head *pos, *next;
+
+		mutex_lock(&EXT3_SB(sb)->s_orphan_lock);
+		list_for_each_safe(pos, next, &EXT3_SB(sb)->s_orphan)
+			list_del_init(pos);
+		mutex_unlock(&EXT3_SB(sb)->s_orphan_lock);
 	}
 
 #define PLURAL(x) (x), ((x)==1) ? "" : "s"
@@ -1933,6 +1961,14 @@ static int ext3_fill_super (struct super_block *sb, void *data, int silent)
 	    EXT3_HAS_COMPAT_FEATURE(sb, EXT3_FEATURE_COMPAT_HAS_JOURNAL)) {
 		if (ext3_load_journal(sb, es, journal_devnum))
 			goto failed_mount2;
+		/* the replay may have rewritten group descriptor blocks */
+		if (!ext3_check_descriptors(sb)) {
+			ext3_msg(sb, KERN_ERR, "error: group descriptors "
+				 "corrupted after journal replay");
+			journal_destroy(sbi->s_journal);
+			sbi->s_journal = NULL;
+			goto failed_mount2;
+		}
 	} else if (journal_inum) {
 		if (ext3_create_journal(sb, es, journal_inum))
 			goto failed_mount2;
