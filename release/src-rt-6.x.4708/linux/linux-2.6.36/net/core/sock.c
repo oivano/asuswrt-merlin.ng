@@ -1011,6 +1011,24 @@ static void sock_copy(struct sock *nsk, const struct sock *osk)
 #endif
 }
 
+/*
+ * Lockless lookups in SLAB_DESTROY_BY_RCU caches may still follow a freed
+ * socket's sk_node.next and (UDP hash2) skc_portaddr_node.next, so zeroing
+ * must leave both words alone.  Same effect as upstream fcbdf09d9652
+ * without adding clear_sk to struct proto.
+ */
+static void sk_prot_clear_nulls(struct sock *sk, unsigned int size)
+{
+	const size_t n1 = offsetof(struct sock, sk_node.next);
+	const size_t n2 = offsetof(struct sock,
+				   __sk_common.skc_portaddr_node.next);
+
+	BUILD_BUG_ON(n1 + sizeof(void *) > n2);
+	memset(sk, 0, n1);
+	memset((char *)sk + n1 + sizeof(void *), 0, n2 - n1 - sizeof(void *));
+	memset((char *)sk + n2 + sizeof(void *), 0, size - n2 - sizeof(void *));
+}
+
 static struct sock *sk_prot_alloc(struct proto *prot, gfp_t priority,
 		int family)
 {
@@ -1022,7 +1040,10 @@ static struct sock *sk_prot_alloc(struct proto *prot, gfp_t priority,
 		sk = kmem_cache_alloc(slab, priority & ~__GFP_ZERO);
 		if (!sk)
 			return sk;
-		if (priority & __GFP_ZERO) {
+		if ((priority & __GFP_ZERO) &&
+		    (prot->slab_flags & SLAB_DESTROY_BY_RCU)) {
+			sk_prot_clear_nulls(sk, prot->obj_size);
+		} else if (priority & __GFP_ZERO) {
 			/*
 			 * caches using SLAB_DESTROY_BY_RCU should let
 			 * sk_node.next un-modified. Special care is taken
