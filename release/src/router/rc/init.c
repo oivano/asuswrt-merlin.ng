@@ -19982,6 +19982,12 @@ static void sysinit(void)
 		_dprintf("Unable to reserve WAN detection log\n");
 	if (f_write("/tmp/usb.log", NULL, 0, 0, 0600) < 0)
 		_dprintf("Unable to reserve modem log\n");
+	/* The prebuilt web_hook.o turns on its debug logging (CAPTCHA strings to
+	 * /jffs, libasuslog's /tmp lock) when f_exists("/tmp/HTTPD_DEBUG"). A
+	 * root-owned directory there makes f_exists() false and cannot be
+	 * replaced by other users in sticky /tmp. */
+	if (mkdir("/tmp/HTTPD_DEBUG", 0755) < 0 && errno != EEXIST)
+		_dprintf("Unable to reserve /tmp/HTTPD_DEBUG\n");
 	if (!rc_firewall_rules_dir_prepare())
 		_dprintf("Unable to secure firewall rules directory\n");
 	if (!rc_qos_workdir_prepare())
