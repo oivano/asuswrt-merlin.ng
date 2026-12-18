@@ -352,6 +352,9 @@ dx_probe(const struct qstr *d_name, struct inode *dir,
 	struct buffer_head *bh;
 	struct dx_frame *frame = frame_in;
 	u32 hash;
+	/* blocks already on the lookup path: root is block 0 */
+	u32 blocks[2] = { 0, 0 }, block;
+	int level = 0, i;
 
 	frame->bh = NULL;
 	if (!(bh = ext4_bread (NULL,dir, 0, 0, err)))
@@ -446,8 +449,18 @@ dx_probe(const struct qstr *d_name, struct inode *dir,
 		frame->bh = bh;
 		frame->entries = entries;
 		frame->at = at;
+		block = dx_get_block(at);
+		for (i = 0; i <= level; i++) {
+			if (blocks[i] == block) {
+				ext4_warning(dir->i_sb, "dx entry: tree cycle block %u points back to block %u",
+					     blocks[level], block);
+				*err = ERR_BAD_DX_DIR;
+				goto fail2;
+			}
+		}
 		if (!indirect--) return frame;
-		if (!(bh = ext4_bread (NULL,dir, dx_get_block(at), 0, err)))
+		blocks[++level] = block;
+		if (!(bh = ext4_bread (NULL,dir, block, 0, err)))
 			goto fail2;
 		at = entries = ((struct dx_node *) bh->b_data)->entries;
 		if (dx_get_limit(entries) != dx_node_limit (dir)) {
