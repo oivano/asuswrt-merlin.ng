@@ -506,6 +506,8 @@ static int decode_seq(bitstr_t *bs, const struct field_t *f,
 	ext = (f->attr & EXT) ? get_bit(bs) : 0;
 
 	/* Get fields bitmap */
+	if (f->sz > 32)
+		return H323_ERROR_RANGE;
 	bmp = get_bitmap(bs, f->sz);
 	if (base)
 		*(unsigned int *)base = bmp;
@@ -556,6 +558,8 @@ static int decode_seq(bitstr_t *bs, const struct field_t *f,
 
 	/* Get the extension bitmap */
 	bmp2_len = get_bits(bs, 7) + 1;
+	if (bmp2_len > 32)
+		return H323_ERROR_RANGE;
 	CHECK_BOUND(bs, (bmp2_len + 7) >> 3);
 	bmp2 = get_bitmap(bs, bmp2_len);
 	bmp |= bmp2 >> f->sz;
@@ -849,8 +853,9 @@ int DecodeQ931(unsigned char *buf, size_t sz, Q931 *q931)
 	if (sz < 1)
 		return H323_ERROR_BOUND;
 	q931->MessageType = *p++;
+	sz--;
 	PRINT("MessageType = %02X\n", q931->MessageType);
-	if (*p & 0x80) {
+	if (sz && (*p & 0x80)) {
 		p++;
 		sz--;
 	}
@@ -864,7 +869,7 @@ int DecodeQ931(unsigned char *buf, size_t sz, Q931 *q931)
 			len = *p++ << 8;
 			len |= *p++;
 			sz -= 3;
-			if (sz < len)
+			if (len < 1 || sz < len)
 				break;
 			p++;
 			len--;
@@ -876,6 +881,7 @@ int DecodeQ931(unsigned char *buf, size_t sz, Q931 *q931)
 		if (sz < 1)
 			break;
 		len = *p++;
+		sz--;
 		if (sz < len)
 			break;
 		p += len;
