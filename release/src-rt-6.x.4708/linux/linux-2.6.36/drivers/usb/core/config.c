@@ -173,6 +173,14 @@ static int usb_parse_endpoint(struct device *ddev, int cfgno, int inum,
 		goto skip_to_next_endpoint_or_interface_descriptor;
 	}
 
+	/* Ignore blatantly wrong endpoint descriptors with 0 maxpacket */
+	if ((le16_to_cpu(d->wMaxPacketSize) & 0x07ff) == 0) {
+		dev_warn(ddev, "config %d interface %d altsetting %d endpoint "
+		    "0x%X has wMaxPacketSize 0, skipping\n",
+		    cfgno, inum, asnum, d->bEndpointAddress);
+		goto skip_to_next_endpoint_or_interface_descriptor;
+	}
+
 	/* Only store as many endpoints as we have room for */
 	if (ifp->desc.bNumEndpoints >= num_ep)
 		goto skip_to_next_endpoint_or_interface_descriptor;
@@ -242,6 +250,47 @@ static int usb_parse_endpoint(struct device *ddev, int cfgno, int inum,
 		endpoint->desc.bInterval = 1;
 		if (le16_to_cpu(endpoint->desc.wMaxPacketSize) > 8)
 			endpoint->desc.wMaxPacketSize = cpu_to_le16(8);
+	}
+
+	/* Validate the wMaxPacketSize field against the spec limit */
+	{
+		static const unsigned short low_max[4] = { 8, 0, 0, 8 };
+		static const unsigned short full_max[4] = { 64, 1023, 64, 64 };
+		static const unsigned short high_max[4] = { 64, 1024, 512, 1024 };
+		static const unsigned short super_max[4] = { 512, 1024, 1024, 1024 };
+		const unsigned short *maxes;
+		unsigned maxp = le16_to_cpu(endpoint->desc.wMaxPacketSize);
+		unsigned mult = 0;	/* additional transactions per microframe */
+
+		switch (to_usb_device(ddev)->speed) {
+		case USB_SPEED_LOW:
+			maxes = low_max;
+			break;
+		case USB_SPEED_FULL:
+			maxes = full_max;
+			break;
+		case USB_SPEED_SUPER:
+			maxes = super_max;
+			break;
+		case USB_SPEED_HIGH:
+			/* Bits 12..11 are allowed only for HS periodic endpoints */
+			if (usb_endpoint_xfer_int(&endpoint->desc) ||
+			    usb_endpoint_xfer_isoc(&endpoint->desc)) {
+				mult = maxp & 0x1800;
+				maxp &= ~0x1800;
+			}
+			/* fallthrough */
+		default:
+			maxes = high_max;
+			break;
+		}
+		j = maxes[usb_endpoint_type(&endpoint->desc)];
+		if (maxp > j) {
+			dev_warn(ddev, "config %d interface %d altsetting %d "
+			    "endpoint 0x%X has invalid maxpacket %d, setting to %d\n",
+			    cfgno, inum, asnum, d->bEndpointAddress, maxp, j);
+			endpoint->desc.wMaxPacketSize = cpu_to_le16(mult | j);
+		}
 	}
 
 	/*
