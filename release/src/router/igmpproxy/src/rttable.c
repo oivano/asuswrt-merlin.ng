@@ -531,10 +531,20 @@ int activateRoute(uint32_t group, uint32_t originAddr) {
                 addr = malloc(sizeof(*addr));
                 memset(addr, 0, sizeof(*addr));
             } else if(addr->addr != originAddr) {
+                struct MRouteDesc oldDesc;
+
                 my_log(LOG_WARNING, 0, "Too many origins for route %s; replacing %s with %s",
                     inetFmt(croute->group, s1),
                     inetFmt(addr->addr, s2),
                     inetFmt(originAddr, s3));
+
+                // The kernel would otherwise keep forwarding (old source, group)
+                // with nothing left in the table to ever remove it.
+                memset(&oldDesc, 0, sizeof(oldDesc));
+                oldDesc.McAdr.s_addr     = croute->group;
+                oldDesc.OriginAdr.s_addr = addr->addr;
+                oldDesc.InVif            = upStreamVif;
+                delMRoute(&oldDesc);
             }
 
             if(addr) {
@@ -583,6 +593,15 @@ void ageActiveRoutes() {
         }
     }
     logRouteTable("Age active routes");
+}
+
+/**
+*   Returns 1 if the group has a route with a listener on the given VIF.
+*/
+int routeHasListener(uint32_t group, unsigned vifIndex) {
+    struct RouteTable *croute = findRoute(group);
+
+    return croute != NULL && BIT_TST(croute->vifBits, vifIndex);
 }
 
 /**

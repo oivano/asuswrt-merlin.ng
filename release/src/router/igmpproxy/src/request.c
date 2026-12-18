@@ -147,6 +147,14 @@ void acceptLeaveMessage(uint32_t src, uint32_t group, unsigned int ingressIfinde
     if(sourceVif->state == IF_STATE_DOWNSTREAM) {
 
         GroupVifDesc   *gvDesc;
+
+        // Nothing to check for a group nobody on this VIF has joined.
+        if(!routeHasListener(group, sourceVif->index)) {
+            my_log(LOG_DEBUG, 0, "No listener for %s on this interface. Ignoring leave.",
+                inetFmt(group, s1));
+            return;
+        }
+
         gvDesc = (GroupVifDesc*) malloc(sizeof(GroupVifDesc));
         if (gvDesc == NULL) {
             my_log(LOG_WARNING, 0, "Malloc Failed for group leave query");
