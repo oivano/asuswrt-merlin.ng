@@ -3039,6 +3039,28 @@ static void write_conntrack_source_limits(FILE *fp)
 	fprintf(fp, "-A FORWARD -i br+ -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
 }
 
+/* Bound helper-created expectations by limiting LAN master flows per source.
+ * 0 disables the helper limit; unset defaults to 8. */
+static void write_helper_source_limits(FILE *fp)
+{
+	const char *value = nvram_safe_get("fw_lan_helper_connlimit");
+	int limit = *value ? atoi(value) : 8;
+
+	if (limit <= 0)
+		return;
+
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 69 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A INPUT -i br+ -p udp --dport 69 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 21 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 1723 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 5060 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 5060 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 1719 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 1720 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 554 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 554 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
+}
+
 static void write_drop_icmp_info_types(FILE *fp)
 {
 	int type;
@@ -3206,6 +3228,7 @@ start_default_filter(int lanunit)
 	fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", debug ? "ACCEPT" : "DROP");
 	write_drop_icmp_info_types(fp);
 	write_conntrack_source_limits(fp);
+	write_helper_source_limits(fp);
 
 	/* Specific IP access restriction */
 	write_access_restriction(fp, NULL);
@@ -4253,6 +4276,7 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", logdrop);
 		write_drop_icmp_info_types(fp);
 		write_conntrack_source_limits(fp);
+		write_helper_source_limits(fp);
 
 #ifdef RTCONFIG_SSH
 		write_ssh_wan_limits(fp, lan_if, 0);
@@ -5803,6 +5827,7 @@ TRACE_PT("writing Parental Control\n");
 		fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", logdrop);
 		write_drop_icmp_info_types(fp);
 		write_conntrack_source_limits(fp);
+		write_helper_source_limits(fp);
 
 #ifdef RTCONFIG_SSH
 		write_ssh_wan_limits(fp, lan_if, 0);
