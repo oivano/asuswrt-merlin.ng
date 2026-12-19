@@ -17,6 +17,7 @@
 #define SZ_MIN    32
 
 #define MAX_PROF_NUM 5
+#define MAX_IPSEC_SERVER_POOLS (MAX_PROF_NUM + 1)
 
 #define SZ_IP 4
 
@@ -246,6 +247,7 @@ typedef struct pki_ca_s{
 
 extern void rc_ipsec_config_init();
 extern int ipsec_firewall_profile_info(char gateways[MAX_PROF_NUM][SZ_128BUF], int *server_profile_active);
+extern int ipsec_firewall_server_pools(char pools[MAX_IPSEC_SERVER_POOLS][SZ_MIN]);
 
 #if defined(RTCONFIG_QUICKSEC)
 typedef struct qs_virtual_ip_s{

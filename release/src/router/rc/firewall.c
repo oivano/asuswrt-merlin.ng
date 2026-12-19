@@ -79,6 +79,49 @@ static int restore_filter_rules(const char *rule_path, int ipv6);
 static int log_restore_failure(const char *rule_path, const char *failed);
 
 #ifdef RTCONFIG_IPSEC
+static int ipsec_server_firewall_enabled(void)
+{
+	return nvram_get_int("ipsec_server_enable")
+#ifdef RTCONFIG_INSTANT_GUARD
+		|| nvram_get_int("ipsec_ig_enable")
+#endif
+		;
+}
+
+static void write_ipsec_server_client_rules(FILE *fp)
+{
+	char pools[MAX_IPSEC_SERVER_POOLS][SZ_MIN];
+	const char *matches[] = { "-m policy --dir in --pol ipsec", "-i ipsec+" };
+	struct in_addr lan, mask;
+	unsigned long hostmask;
+	int count, i, j, restricted;
+
+	if (!ipsec_server_firewall_enabled())
+		return;
+	restricted = nvram_match("ipsec_block_intranet", "1");
+	count = ipsec_firewall_server_pools(pools);
+	for (i = 0; i < count; i++) {
+		for (j = 0; j < 2; j++) {
+			if (restricted) {
+				fprintf(fp, "-A INPUT -s %s %s -p udp --dport 53 -j ACCEPT\n", pools[i], matches[j]);
+				fprintf(fp, "-A INPUT -s %s %s -p tcp --dport 53 -j ACCEPT\n", pools[i], matches[j]);
+				fprintf(fp, "-A INPUT -s %s %s -j DROP\n", pools[i], matches[j]);
+				fprintf(fp, "-A FORWARD -s %s %s -o br+ -j DROP\n", pools[i], matches[j]);
+				if (inet_pton(AF_INET, nvram_safe_get("lan_ipaddr"), &lan) == 1 &&
+				    inet_pton(AF_INET, nvram_safe_get("lan_netmask"), &mask) == 1) {
+					hostmask = ~ntohl(mask.s_addr) & 0xffffffffUL;
+					if (mask.s_addr && !(hostmask & (hostmask + 1)))
+						fprintf(fp, "-A FORWARD -s %s %s -d %s/%s -j DROP\n", pools[i], matches[j],
+							nvram_safe_get("lan_ipaddr"), nvram_safe_get("lan_netmask"));
+				}
+			} else {
+				fprintf(fp, "-A INPUT -s %s %s -j ACCEPT\n", pools[i], matches[j]);
+			}
+			fprintf(fp, "-A FORWARD -s %s %s -j ACCEPT\n", pools[i], matches[j]);
+		}
+	}
+}
+
 static void write_ipsec_input_rules(FILE *fp, FILE *fp_ipv6, const char *wan_if,
 		int write_ipv4, int write_ipv6, int ipv6_any_interface)
 {
@@ -3109,6 +3152,9 @@ start_default_filter(int lanunit)
 	fprintf(fp, "-A INPUT ! -i lo -p udp -m multiport --dports 37000,38000,39000,42000,43000,51000,59000 -j DROP\n");
 	write_guest_ipv4_input_rules(fp, nvram_safe_get("lan_ipaddr"));
 	write_guest_hairpin_drop_rule(fp, lan_if, BIT_GUEST_IPV4);
+#ifdef RTCONFIG_IPSEC
+	write_ipsec_server_client_rules(fp);
+#endif
 
 #if defined(RTCONFIG_SWITCH_QCA8075_QCA8337_PHY_AQR107_AR8035_QCA8033)
 	add_filter_rule_for_gpon_sfp_module(fp);
@@ -3983,6 +4029,9 @@ filter_setting(int wan_unit, char *lan_if, char *lan_ip, char *logaccept, char *
 
 #ifdef RTCONFIG_DSL_TCLINUX
 	fprintf(fp, "-A FORWARD -d 169.254.0.1/32 -j DROP\n");
+#endif
+#ifdef RTCONFIG_IPSEC
+	write_ipsec_server_client_rules(fp);
 #endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
@@ -5528,6 +5577,9 @@ filter_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)
 
 #ifdef RTCONFIG_DSL_TCLINUX
 	fprintf(fp, "-A FORWARD -d 169.254.0.1/32 -j DROP\n");
+#endif
+#ifdef RTCONFIG_IPSEC
+	write_ipsec_server_client_rules(fp);
 #endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
@@ -8203,6 +8255,10 @@ static int apply_filter_fallback(int ipv6)
 				fprintf(fp, "-A INPUT ! -i lo -p udp -m multiport --dports 37000,38000,39000,42000,43000,51000,59000 -j DROP\n");
 			fprintf(fp, "-A INPUT -m mark --mark %s/%s -j DROP\n", guest_mark, guest_mark);
 			fprintf(fp, "-A FORWARD -m mark --mark %s/%s -j DROP\n", guest_mark, guest_mark);
+#ifdef RTCONFIG_IPSEC
+			if (!ipv6)
+				write_ipsec_server_client_rules(fp);
+#endif
 			fprintf(fp, "-A INPUT -i lo -j ACCEPT\n-A FORWARD -i lo -o lo -j ACCEPT\n");
 			fprintf(fp, "-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT\n-A FORWARD -m state --state RELATED,ESTABLISHED -j ACCEPT\n");
 			if (valid_lan) {
@@ -8239,6 +8295,12 @@ static int apply_filter_fallback(int ipv6)
 		if (!ipv6)
 			input_policy |= eval(iptables, "-A", "INPUT", "!", "-i", "lo", "-p", "udp", "-m", "multiport", "--dports", "37000,38000,39000,42000,43000,51000,59000", "-j", "DROP");
 		input_policy |= eval(iptables, "-A", "INPUT", "-m", "mark", "--mark", guest_mask, "-j", "DROP");
+#ifdef RTCONFIG_IPSEC
+		if (!ipv6 && ipsec_server_firewall_enabled() && nvram_match("ipsec_block_intranet", "1")) {
+			input_policy |= eval(iptables, "-A", "INPUT", "-m", "policy", "--dir", "in", "--pol", "ipsec", "-j", "DROP");
+			input_policy |= eval(iptables, "-A", "INPUT", "-i", "ipsec+", "-j", "DROP");
+		}
+#endif
 		if (input_policy == 0) {
 			input_policy |= eval(iptables, "-A", "INPUT", "-i", "lo", "-j", "ACCEPT");
 			input_policy |= eval(iptables, "-A", "INPUT", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT");
@@ -8253,6 +8315,12 @@ static int apply_filter_fallback(int ipv6)
 			forward_policy |= eval(iptables, "-A", "FORWARD", "-d", "169.254.0.1/32", "-j", "DROP");
 #endif
 		forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "mark", "--mark", guest_mask, "-j", "DROP");
+#ifdef RTCONFIG_IPSEC
+		if (!ipv6 && ipsec_server_firewall_enabled() && nvram_match("ipsec_block_intranet", "1")) {
+			forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "policy", "--dir", "in", "--pol", "ipsec", "-j", "DROP");
+			forward_policy |= eval(iptables, "-A", "FORWARD", "-i", "ipsec+", "-j", "DROP");
+		}
+#endif
 		if (forward_policy == 0) {
 			forward_policy |= eval(iptables, "-A", "FORWARD", "-i", "lo", "-o", "lo", "-j", "ACCEPT");
 			forward_policy |= eval(iptables, "-A", "FORWARD", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT");
