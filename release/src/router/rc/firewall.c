@@ -7184,14 +7184,22 @@ mangle_setting(char *wan_if, char *wan_ip, char *lan_if, char *lan_ip, char *log
 	/* mark connect to bypass CTF */
 	if (nvram_match("ctf_disable", "0")) {
 #endif
-		/* mark 80 port connection */
+		/* Keep filtered TCP connections out of CTF. */
 		if (nvram_match("url_enable_x", "1") || nvram_match("keyword_enable_x", "1")) {
 #ifdef HND_ROUTER
 			if (nvram_match("fc_pt_war", "1"))
 #endif
-			eval("iptables", "-t", "mangle", "-A", "FORWARD",
-			     "-p", "tcp", "--dport", "80",
-			     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+			{
+				eval("iptables", "-t", "mangle", "-A", "FORWARD",
+				     "-p", "tcp",
+				     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+#ifdef RTCONFIG_IPV6
+				if (ipv6_enabled())
+					eval("ip6tables", "-t", "mangle", "-A", "FORWARD",
+					     "-p", "tcp",
+					     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+#endif
+			}
 		}
 
 		/* mark VTS loopback connections */
@@ -7440,14 +7448,22 @@ mangle_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)
 	/* mark connect to bypass CTF */
 	if (nvram_match("ctf_disable", "0")) {
 #endif
-		/* mark 80 port connection */
+		/* Keep filtered TCP connections out of CTF. */
 		if (nvram_match("url_enable_x", "1") || nvram_match("keyword_enable_x", "1")) {
 #ifdef HND_ROUTER
 			if (nvram_match("fc_pt_war", "1"))
 #endif
-			eval("iptables", "-t", "mangle", "-A", "FORWARD",
-			     "-p", "tcp", "--dport", "80",
-			     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+			{
+				eval("iptables", "-t", "mangle", "-A", "FORWARD",
+				     "-p", "tcp",
+				     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+#ifdef RTCONFIG_IPV6
+				if (ipv6_enabled())
+					eval("ip6tables", "-t", "mangle", "-A", "FORWARD",
+					     "-p", "tcp",
+					     "-m", "state", "--state", "NEW", "-j", "MARK", "--set-mark", "0x01/0x7");
+#endif
+			}
 		}
 
 		/* mark VTS loopback connections */
