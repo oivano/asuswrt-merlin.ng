@@ -20,6 +20,13 @@ assert.match(rtsp, /nf_nat_mangle_tcp_packet\(skb, ct, ctinfo,[\s\S]{0,80}tranof
 assert.match(rtsp, /nf_nat_mangle_tcp_packet\(skb, ct, ctinfo,[\s\S]{0,80}tranoff\+origoff/);
 assert.match(rtsp, /diff = \(int\)origlen-\(int\)rbuflen/);
 assert.match(rtsp, /if \(diff >= 0\)[\s\S]*?tranlen -= diff[\s\S]*?else[\s\S]*?tranlen \+= -diff/);
+assert.match(rtsp, /#define\s+RTSP_PORT_SEARCH_MAX_ATTEMPTS\s+64/);
+assert.equal((rtsp.match(/attempts < RTSP_PORT_SEARCH_MAX_ATTEMPTS/g) || []).length, 4,
+    'all four RTSP port-search loops are capped');
+assert.equal((rtsp.match(/ret != -EBUSY/g) || []).length, 4,
+    'all RTSP port-search loops stop on non-EBUSY errors');
+assert.equal((rtsp.match(/nf_ct_expect_related\(exp(?:2)?\)/g) || []).length, 4,
+    'port-search calls remain on the original and disconnected expectations');
 
 const tcpGuard = natHelper.indexOf('int __nf_nat_mangle_tcp_packet(');
 const tcpBody = natHelper.slice(tcpGuard, natHelper.indexOf('EXPORT_SYMBOL(__nf_nat_mangle_tcp_packet);', tcpGuard));

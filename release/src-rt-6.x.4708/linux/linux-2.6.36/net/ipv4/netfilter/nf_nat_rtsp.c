@@ -45,6 +45,7 @@
 #include <linux/netfilter_mime.h>
 
 #define MAX_PORTS       8
+#define RTSP_PORT_SEARCH_MAX_ATTEMPTS 64
 #define DSTACT_AUTO     0
 #define DSTACT_STRIP    1
 #define DSTACT_NONE     2
@@ -127,6 +128,8 @@ rtsp_mangle_tran(enum ip_conntrack_info ctinfo,
     u_int32_t   newip;
     u_int16_t   loport, hiport;
     uint        off = 0;
+    uint        attempts;
+    int         ret;
     int         diff;           /* Positive when bytes are removed */
 
     struct nf_conn *ct = exp->master;
@@ -167,15 +170,24 @@ rtsp_mangle_tran(enum ip_conntrack_info ctinfo,
     switch (prtspexp->pbtype)
     {
     case pb_single:
-        for (loport = prtspexp->loport; loport != 0; loport++) /* XXX: improper wrap? */
+        attempts = 0;
+        for (loport = prtspexp->loport; loport != 0 && attempts < RTSP_PORT_SEARCH_MAX_ATTEMPTS; loport++, attempts++) /* XXX: improper wrap? */
         {
             t->dst.u.udp.port = htons(loport);
-            if (nf_ct_expect_related(exp) == 0)
+            ret = nf_ct_expect_related(exp);
+            if (ret == 0)
             {
                 pr_debug("using port %hu\n", loport);
                 break;
             }
+            if (ret != -EBUSY)
+            {
+                loport = 0;
+                break;
+            }
         }
+        if (attempts >= RTSP_PORT_SEARCH_MAX_ATTEMPTS && ret != 0)
+            loport = 0;
         if (loport != 0)
         {
             rbuf1len = sprintf(rbuf1, "%hu", loport);
@@ -183,16 +195,25 @@ rtsp_mangle_tran(enum ip_conntrack_info ctinfo,
         }
         break;
     case pb_range:
-        for (loport = prtspexp->loport; loport != 0; loport += 2) /* XXX: improper wrap? */
+        attempts = 0;
+        for (loport = prtspexp->loport; loport != 0 && attempts < RTSP_PORT_SEARCH_MAX_ATTEMPTS; loport += 2, attempts++) /* XXX: improper wrap? */
         {
             t->dst.u.udp.port = htons(loport);
-            if (nf_ct_expect_related(exp) == 0)
+            ret = nf_ct_expect_related(exp);
+            if (ret == 0)
             {
                 hiport = loport + 1; //~exp->mask.dst.u.udp.port;
                 pr_debug("using ports %hu-%hu\n", loport, hiport);
                 break;
             }
+            if (ret != -EBUSY)
+            {
+                loport = 0;
+                break;
+            }
         }
+        if (attempts >= RTSP_PORT_SEARCH_MAX_ATTEMPTS && ret != 0)
+            loport = 0;
         if (loport != 0)
         {
             rbuf1len = sprintf(rbuf1, "%hu", loport);
@@ -202,16 +223,25 @@ rtsp_mangle_tran(enum ip_conntrack_info ctinfo,
     case pb_discon:
         if (nat_loport == 0)
         {
-            for (loport = prtspexp->loport; loport != 0; loport++) /* XXX: improper wrap? */
+            attempts = 0;
+            for (loport = prtspexp->loport; loport != 0 && attempts < RTSP_PORT_SEARCH_MAX_ATTEMPTS; loport++, attempts++) /* XXX: improper wrap? */
             {
                 t->dst.u.udp.port = htons(loport);
-                if (nf_ct_expect_related(exp) == 0)
+                ret = nf_ct_expect_related(exp);
+                if (ret == 0)
                 {
                     nat_loport = loport;
                     pr_debug("using port %hu (1 of 2)\n", loport);
                     break;
                 }
+                if (ret != -EBUSY)
+                {
+                    loport = 0;
+                    break;
+                }
             }
+            if (attempts >= RTSP_PORT_SEARCH_MAX_ATTEMPTS && ret != 0)
+                loport = 0;
 
             if (nat_loport != 0)
             {
@@ -231,16 +261,25 @@ rtsp_mangle_tran(enum ip_conntrack_info ctinfo,
                     exp2->helper = exp->helper;
                     exp2->flags = exp->flags;
 
-                    for (hiport = prtspexp->hiport; hiport != 0; hiport++) /* XXX: improper wrap? */
+                    attempts = 0;
+                    for (hiport = prtspexp->hiport; hiport != 0 && attempts < RTSP_PORT_SEARCH_MAX_ATTEMPTS; hiport++, attempts++) /* XXX: improper wrap? */
                     {
                         exp2->tuple.dst.u.udp.port = htons(hiport);
-                        if (nf_ct_expect_related(exp2) == 0)
+                        ret = nf_ct_expect_related(exp2);
+                        if (ret == 0)
                         {
                             nat_hiport = hiport;
                             pr_debug("using port %hu (2 of 2)\n", hiport);
                             break;
                         }
+                        if (ret != -EBUSY)
+                        {
+                            hiport = 0;
+                            break;
+                        }
                     }
+                    if (attempts >= RTSP_PORT_SEARCH_MAX_ATTEMPTS && ret != 0)
+                        hiport = 0;
                 }
 
                 if (nat_hiport == 0)
