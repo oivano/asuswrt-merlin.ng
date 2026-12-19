@@ -19558,6 +19558,7 @@ start_write_smb_conf();
 #endif /* RTCONFIG_SAMBASRV */
         } else if(0 == strcmp(script, "ipsec_stop")){
             rc_ipsec_set(IPSEC_STOP,PROF_SVR);
+			start_firewall(wan_primary_ifunit(), 0);
 #ifdef RTCONFIG_SAMBASRV
 start_write_smb_conf();
 #endif /* RTCONFIG_SAMBASRV */

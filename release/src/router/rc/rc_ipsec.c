@@ -970,6 +970,23 @@ int ipsec_firewall_profile_info(char gateways[MAX_PROF_NUM][SZ_128BUF], int *ser
 	return count;
 }
 
+int ipsec_firewall_server_pools(char pools[MAX_IPSEC_SERVER_POOLS][SZ_MIN])
+{
+	int i, count = 0;
+
+	pre_ipsec_prof_set();
+	for (i = 0; i < MAX_PROF_NUM; i++) {
+		ipsec_prof_t *profile = &prof[PROF_SVR][i];
+		if (profile->ipsec_conn_en != IPSEC_CONN_EN_DOWN &&
+		    profile->vpn_type == VPN_TYPE_HOST_NET &&
+		    ipsec_ipv4_prefix_valid(profile->virtual_subnet))
+			strlcpy(pools[count++], profile->virtual_subnet, SZ_MIN);
+	}
+	if (nvram_get_int("ipsec_server_ikev1_enable"))
+		strlcpy(pools[count++], "10.2.1.0/24", SZ_MIN);
+	return count;
+}
+
 int pre_ipsec_samba_prof_set()
 {
 	char buf[SZ_BUF];
@@ -1865,8 +1882,9 @@ void ipsec_conf_local_set(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
                 "  leftfirewall=%s\n  #interface=%s\n"
                 , (VPN_TYPE_HOST_NET == prof[prof_type][prof_idx].vpn_type) ?
                   "0.0.0.0/0" : prof[prof_type][prof_idx].local_subnet
-                , ((VPN_TYPE_NET_NET_CLI == prof[prof_type][prof_idx].vpn_type) || 
-                   (prof[prof_type][prof_idx].traversal == 1)) ? "yes" : "no"
+                , (VPN_TYPE_HOST_NET != prof[prof_type][prof_idx].vpn_type &&
+                   ((VPN_TYPE_NET_NET_CLI == prof[prof_type][prof_idx].vpn_type) ||
+                    (prof[prof_type][prof_idx].traversal == 1))) ? "yes" : "no"
                 , prof[prof_type][prof_idx].local_public_interface
            );
     }
