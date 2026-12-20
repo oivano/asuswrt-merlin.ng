@@ -3104,6 +3104,23 @@ static void write_helper_source_limits(FILE *fp)
 	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 554 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 32 -j DROP\n", limit);
 }
 
+#ifdef RTCONFIG_IPV6
+static void write_helper_source_limits6(FILE *fp)
+{
+	const char *value = nvram_safe_get("fw_lan_helper_connlimit");
+	int limit = *value ? atoi(value) : 8;
+
+	if (limit <= 0)
+		return;
+
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 69 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 64 -j DROP\n", limit);
+	fprintf(fp, "-A INPUT -i br+ -p udp --dport 69 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 64 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 21 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 64 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p udp --dport 5060 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 64 -j DROP\n", limit);
+	fprintf(fp, "-A FORWARD -i br+ -p tcp --dport 5060 -m state --state NEW -m connlimit --connlimit-above %d --connlimit-mask 64 -j DROP\n", limit);
+}
+#endif
+
 static void write_drop_icmp_info_types(FILE *fp)
 {
 	int type;
@@ -3356,6 +3373,7 @@ start_default_filter(int lanunit)
 		write_guest_ipv6_input_rules(fp);
 		fprintf(fp, "-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT\n");
 		fprintf(fp, "-A INPUT -m state --state INVALID -j %s\n", debug ? "ACCEPT" : "DROP");
+		write_helper_source_limits6(fp);
 		write_access_restriction_ipv6(fp);
 		fprintf(fp, "-A INPUT -i %s -m state --state NEW -j ACCEPT\n", lan_if);
 		fprintf(fp, "-A INPUT -i %s -m state --state NEW -j ACCEPT\n", "lo");
@@ -4088,6 +4106,7 @@ filter_setting(int wan_unit, char *lan_if, char *lan_ip, char *logaccept, char *
 		    ":logaccept - [0:0]\n"
 		    ":logdrop - [0:0]\n",
 		nvram_match("ipv6_fw_enable", "1") ? "DROP" : "ACCEPT");
+		write_helper_source_limits6(fp_ipv6);
 		write_guest_hairpin_drop_rule(fp_ipv6, lan_if, BIT_GUEST_IPV6);
 #ifdef RTCONFIG_NFS
 		fprintf(fp_ipv6, "-A INPUT ! -i lo -p tcp --dport %s -j DROP\n", NFS_STATD_PORT);
@@ -5635,6 +5654,7 @@ filter_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)
 		    ":logaccept - [0:0]\n"
 		    ":logdrop - [0:0]\n",
 		nvram_match("ipv6_fw_enable", "1") ? "DROP" : "ACCEPT");
+		write_helper_source_limits6(fp_ipv6);
 		write_guest_hairpin_drop_rule(fp_ipv6, lan_if, BIT_GUEST_IPV6);
 #ifdef RTCONFIG_NFS
 		fprintf(fp_ipv6, "-A INPUT ! -i lo -p tcp --dport %s -j DROP\n", NFS_STATD_PORT);
