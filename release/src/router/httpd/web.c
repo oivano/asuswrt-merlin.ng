@@ -22126,7 +22126,27 @@ do_auto_guestnetwork_cgi(char *url, FILE *stream)
 	band_num = num_of_wl_if();
 	macp = get_2g_hwaddr();
 	ether_atoe(macp, mac_binary);
-	gen_guestnetwork_pass(key, sizeof(key));
+	{
+		static const char cs[] = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+		unsigned char sample;
+		size_t i, n = 16;
+		int rfd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+
+		if (rfd < 0)
+			goto guest_key_failed;
+
+		for (i = 0; i < n; i++) {
+			do {
+				if (read(rfd, &sample, 1) != 1) {
+					close(rfd);
+					goto guest_key_failed;
+				}
+			} while (sample >= 224);
+			key[i] = cs[sample % (sizeof(cs) - 1)];
+		}
+		close(rfd);
+		key[n] = '\0';
+	}
 
 	foreach(word, nvram_safe_get("wl_ifnames"), next) {
 
@@ -22197,6 +22217,14 @@ do_auto_guestnetwork_cgi(char *url, FILE *stream)
 #endif
 	nvram_commit();
 	notify_rc("restart_wireless");
+	return;
+
+guest_key_failed:
+	websWrite(stream, "{\"auto_guestnetwork\":null,\"error\":\"random_source_failed\"}\n");
+	if(res)
+		json_object_put(res);
+	if(root)
+		json_object_put(root);
 }
 
 void
