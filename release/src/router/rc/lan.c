@@ -5803,9 +5803,6 @@ void guest_arp_filter_refresh(void)
 	}
 
 	for (i = 0; i < active_count; ++i) {
-		if (guest_arp_binding_find(old_bindings, old_count,
-			active_ifnames[i], "-", "-") >= 0)
-			continue;
 		while (GUEST_ARP_EBTABLES("-D", "INPUT", "-i", active_ifnames[i], "-p", "arp",
 			"-j", "DROP") == 0)
 			;
@@ -5835,9 +5832,6 @@ void guest_arp_filter_refresh(void)
 	for (i = 0; i < current_count; ++i) {
 		guest_arp_binding_t *binding = &current_bindings[i];
 		if (!strcmp(binding->mac, "-") && !strcmp(binding->ip, "-"))
-			continue;
-		if (guest_arp_binding_find(old_bindings, old_count, binding->ifname,
-			binding->mac, binding->ip) >= 0)
 			continue;
 		while (GUEST_ARP_EBTABLES("-D", "INPUT", "-i", binding->ifname,
 			"-s", binding->mac, "-p", "arp", "--arp-mac-src", binding->mac,
