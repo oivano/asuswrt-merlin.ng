@@ -3098,6 +3098,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	int prof_i = 0, is_duplicate = 0;
 	int director_changed;
 	int director_rules_changed = 0;
+	int kernel_mode_changed = 0;
 	char tmpStr[20];
 	char director_snapshot[8192] = {0};
 /* moved to firewall
@@ -3191,9 +3192,17 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		modprobe("authenc");
 		modprobe("cbc");
 
+		/* switching between kernel XFRM and libipsec needs a charon restart */
+		{
+			static int pre_kernel_mode = -1;
+			int cur_kernel_mode = ipsec_kernel_mode();
+
+			kernel_mode_changed = (pre_kernel_mode >= 0 && pre_kernel_mode != cur_kernel_mode);
+			pre_kernel_mode = cur_kernel_mode;
+		}
 		/* ipsec must be restart if strongswan.conf changed, or it will not apply the new settings. */
 		if((TRUE == ipsec_start_en) && (IPSEC_INIT != conn_status)&&
-			(director_changed ||
+			(director_changed || kernel_mode_changed ||
 			 (0 != strcmp(pre_samba_prof.dns1, samba_prof.dns1) || 0 != strcmp(pre_samba_prof.dns2, samba_prof.dns2) ||
 				0 != strcmp(pre_samba_prof.nbios1, samba_prof.nbios1) || 0 != strcmp(pre_samba_prof.nbios2, samba_prof.nbios2)))){
 			pre_samba_prof = samba_prof;
