@@ -313,6 +313,17 @@ static int _ipsec_director_selective_unit(void)
 	return nvram_match(key, "director") ? unit : 0;
 }
 
+/*
+ * ipsec_kernel_mode=1: ESP in the kernel (XFRM) instead of userspace
+ * libipsec through ipsec0. Kernel policies are not interface-bound, so the
+ * per-client VPN Director selection cannot be honoured; fall back to
+ * libipsec whenever it is in use.
+ */
+static int ipsec_kernel_mode(void)
+{
+	return nvram_get_int("ipsec_kernel_mode") && !_ipsec_director_selective_unit();
+}
+
 static void _ipsec_director_config_snapshot(char *current, size_t size)
 {
 	char key[40];
@@ -1050,7 +1061,7 @@ void rc_strongswan_conf_set()
 	FILE *fp;
 	char *user;
 	const char *install_table_rule;
-	int rc;
+	int rc, kernel_mode;
 
 	fp = fopen("/etc/strongswan.conf", "w");
 	if (fp == NULL)
@@ -1090,13 +1101,28 @@ void rc_strongswan_conf_set()
 		nvram_get_int("ipsec_threads_num") ? : 16,
 		nvram_safe_get("lan_ifname"),
 		nvram_get_int("ipsec_log_level") ? : 1);
+	kernel_mode = ipsec_kernel_mode();
+	if (nvram_get_int("ipsec_kernel_mode") && !kernel_mode)
+		logmessage("rc_ipsec", "kernel IPsec mode not used: VPN Director per-client rules need libipsec");
+	/* bypass-lan keeps LAN<->LAN (and router<->LAN) traffic out of kernel
+	 * policies such as a 0.0.0.0/0 tunnel; libipsec does not need it. */
 	fprintf(fp,
 		"\tplugins {\n"
 		"\t\tkernel-netlink {\n"
 		"\t\t\tinstall_routing_table_rule = %s\n"
 		"\t\t}\n"
+		"\t\tkernel-libipsec {\n"
+		"\t\t\tload = %s\n"
+		"\t\t}\n"
+		"\t\tbypass-lan {\n"
+		"\t\t\tload = %s\n"
+		"\t\t\tinterfaces_use = %s\n"
+		"\t\t}\n"
 		"\t}\n",
-		install_table_rule);
+		install_table_rule,
+		kernel_mode ? "no" : "yes",
+		kernel_mode ? "yes" : "no",
+		nvram_safe_get("lan_ifname"));
 
 	rc = pre_ipsec_samba_prof_set();
 	if (rc != 0) {
@@ -3116,6 +3142,9 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		modprobe("tun");
 		modprobe("xfrm4_tunnel");
 		modprobe("xfrm_user");
+		/* kernel ESP transforms, e.g. authenc(hmac(sha1),cbc(aes)) */
+		modprobe("authenc");
+		modprobe("cbc");
 
 		/* ipsec must be restart if strongswan.conf changed, or it will not apply the new settings. */
 		if((TRUE == ipsec_start_en) && (IPSEC_INIT != conn_status)&&
@@ -4101,6 +4130,103 @@ done:
 	file_unlock(lock);
 }
 
+/*
+ * Kernel mode, host-to-net client: the kernel policy only covers the virtual
+ * IP, so LAN traffic for the peer network is SNATed to it (XFRM is looked up
+ * again after NAT) and kept out of the CTF fast path, which would bypass XFRM.
+ * The rules also go into the IPsec rules file so that a firewall restart
+ * reapplies them.
+ */
+#define IPSEC_KCLI_RULES 3
+
+static int _ipsec_kernel_cli_argv(int rule, const char *op, char **argv,
+		char *lan_class, const char *lan_ifname, const char *wan_if,
+		const char *peer, const char *vip)
+{
+	int n = 0;
+
+	argv[n++] = "iptables";
+	argv[n++] = "-t";
+	argv[n++] = rule ? "mangle" : "nat";
+	argv[n++] = (char *)op;
+	if (rule == 0) {
+		argv[n++] = "POSTROUTING";
+		argv[n++] = "-s"; argv[n++] = lan_class;
+		if (peer) { argv[n++] = "-d"; argv[n++] = (char *)peer; }
+		argv[n++] = "-o"; argv[n++] = (char *)wan_if;
+		argv[n++] = "-j"; argv[n++] = "SNAT";
+		argv[n++] = "--to-source"; argv[n++] = (char *)vip;
+	} else {
+		argv[n++] = "FORWARD";
+		argv[n++] = "-i"; argv[n++] = (char *)(rule == 1 ? lan_ifname : wan_if);
+		argv[n++] = "-o"; argv[n++] = (char *)(rule == 1 ? wan_if : lan_ifname);
+		if (peer) { argv[n++] = rule == 1 ? "-d" : "-s"; argv[n++] = (char *)peer; }
+		argv[n++] = "-j"; argv[n++] = "MARK";
+		argv[n++] = "--set-mark"; argv[n++] = "0x01/0x7";
+	}
+	argv[n] = NULL;
+	return n;
+}
+
+static void _ipsec_kernel_cli_rules(const char *wan_if, const char *peer_net,
+		const char *vip, int add)
+{
+	char lan_class[32] = {0}, line[256], expr[160];
+	char *argv[24];
+	const char *lan_ifname = nvram_safe_get("lan_ifname");
+	const char *peer = NULL;
+	FILE *fp = NULL;
+	int rule, i, n;
+
+	ip2class(nvram_safe_get("lan_ipaddr"), nvram_safe_get("lan_netmask"), lan_class);
+	if (!*lan_class || !*lan_ifname || !wan_if || !*wan_if || !vip ||
+	    !_ipsec_valid_route_host(vip))
+		return;
+	if (peer_net && *peer_net && strcmp(peer_net, "0.0.0.0/0")) {
+		if (!_ipsec_valid_ipv4_prefix(peer_net))
+			return;
+		peer = peer_net;
+	}
+
+	if (add)
+		fp = ipsec_script_open(FILE_PATH_IPSEC_IPTABLES_RULE, 1);
+	for (rule = 0; rule < IPSEC_KCLI_RULES; rule++) {
+		n = _ipsec_kernel_cli_argv(rule, "-D", argv, lan_class, lan_ifname, wan_if, peer, vip);
+		for (i = 0; i < 4 && _eval(argv, NULL, 0, NULL) == 0; i++)
+			;
+		if (!add)
+			continue;
+		/* rules file: delete then insert, like the other entries there */
+		if (fp) {
+			for (i = 0; i < 2; i++) {
+				int j;
+
+				argv[3] = i ? "-I" : "-D";
+				line[0] = '\0';
+				for (j = 0; j < n; j++) {
+					strlcat(line, argv[j], sizeof(line));
+					strlcat(line, j + 1 < n ? " " : "", sizeof(line));
+				}
+				fprintf(fp, "%s\n", line);
+			}
+		}
+		argv[3] = "-I";
+		_eval(argv, NULL, 0, NULL);
+	}
+	if (fp)
+		fclose(fp);
+
+	if (!add) {
+		/* drop this tunnel's lines from the rules file */
+		snprintf(expr, sizeof(expr), "/--to-source %s$/d", vip);
+		eval("sed", "-i", expr, FILE_PATH_IPSEC_IPTABLES_RULE);
+		snprintf(expr, sizeof(expr), "/FORWARD -i %s -o %s.*--set-mark 0x01\\/0x7$/d", lan_ifname, wan_if);
+		eval("sed", "-i", expr, FILE_PATH_IPSEC_IPTABLES_RULE);
+		snprintf(expr, sizeof(expr), "/FORWARD -i %s -o %s.*--set-mark 0x01\\/0x7$/d", wan_if, lan_ifname);
+		eval("sed", "-i", expr, FILE_PATH_IPSEC_IPTABLES_RULE);
+	}
+}
+
 static void _ipsec_updown_host_net_cli(int unit)
 {
 	char vif[IFNAMSIZ] = {0};
@@ -4152,6 +4278,9 @@ static void _ipsec_updown_host_net_cli(int unit)
 		_ipsec_tune_rpf_for_vti(lan_ifname, vif);
 		// always keep LAN destinations local before rule 220 catch-all
 		_ipsec_lan_bypass_rule_set();
+		// kernel mode: LAN reaches the peer through SNAT to the virtual IP
+		if (ipsec_kernel_mode() && !v6)
+			_ipsec_kernel_cli_rules(wan_if, peer_net, my_ip4, 1);
 		// nat
 		eval("iptables", "-t", "nat", "-A", "POSTROUTING", "-o", vif, "!", "-s", my_ip4, "-j", "MASQUERADE");
 		// allow LAN clients to traverse the route-based IPsec interface
@@ -4302,6 +4431,8 @@ static void _ipsec_updown_host_net_cli(int unit)
 	else {	//down
 		eval("ip", "link", "del", vif);
 		_ipsec_lan_bypass_rule_del();
+		if (!v6)
+			_ipsec_kernel_cli_rules(wan_if, peer_net, my_ip4, 0);
 		// nat
 		eval("iptables", "-t", "nat", "-D", "POSTROUTING", "-o", vif, "!", "-s", my_ip4, "-j", "MASQUERADE");
 		if (*lan_ifname) {

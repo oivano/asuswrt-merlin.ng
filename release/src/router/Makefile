@@ -2384,8 +2384,8 @@ endif
 #	@rm -rf $(TARGETDIR)/lib/modules/*/kernel/drivers/hid || true
 	@cp -f $(TARGETDIR)/lib/modules/*/kernel/drivers/net/bcm57*.*o $(PLATFORMDIR)/extras/ || true
 	@mv $(TARGETDIR)/lib/modules/*/kernel/drivers/net/ppp_deflate.*o $(PLATFORMDIR)/extras/ || true
-	@mv $(TARGETDIR)/lib/modules/*/kernel/crypto/* $(PLATFORMDIR)/extras/ || true
-	@rm -rf $(TARGETDIR)/lib/modules/*/kernel/crypto || true
+	$(if $(RTCONFIG_IPSEC),@cp -f,@mv) $(TARGETDIR)/lib/modules/*/kernel/crypto/* $(PLATFORMDIR)/extras/ || true
+	$(if $(RTCONFIG_IPSEC),,@rm -rf $(TARGETDIR)/lib/modules/*/kernel/crypto || true)
 
 	$(if $(NEED_EX_NLS),@cp -f,@mv) $(TARGETDIR)/lib/modules/*/kernel/fs/nls_cp9*.*o $(PLATFORMDIR)/extras/ || true
 	$(if $(NEED_EX_NLS),@cp -f,@mv) $(TARGETDIR)/lib/modules/*/kernel/fs/nls_cp1251.*o $(PLATFORMDIR)/extras/ || true
@@ -6546,13 +6546,13 @@ strongswan/Makefile: strongswan/configure
 	--disable-gmp --enable-openssl --enable-aes --enable-curve25519 --enable-fips-prf --enable-hmac --enable-md5 \
 	--enable-agent --enable-stroke --enable-ikev1 --enable-md4  \
 	--enable-eap-identity --enable-eap-md5 --enable-eap-mschapv2 --enable-eap-tls --enable-eap-peap \
-	--enable-cmd --enable-libipsec --enable-kernel-libipsec \
+	--enable-cmd --enable-libipsec --enable-kernel-libipsec --enable-bypass-lan \
 	--enable-shared --disable-static \
 	--with-ipsecdir=/usr/lib/ipsec \
 	--with-strongswan-conf=/etc/strongswan.conf \
 	--with-user=admin \
 	$(if $(filter $(BRCM_CHIP),4912),--enable-kernel-pfkey,) \
-	CFLAGS="-O0 -Wall -Wno-format -Wno-format-security -Wno-pointer-sign \
+	CFLAGS="-O2 -Wall -Wno-format -Wno-format-security -Wno-pointer-sign \
 		-I$(TOP)/openssl/include -I$(STAGEDIR)/usr/include $(EXTRACFLAGS) $(NETWORK_DAEMON_HARDEN_CFLAGS) \
 		$(if $(RTCONFIG_HND_ROUTER),-DHND_ROUTER,)" \
 	LDFLAGS="-L$(TOP)/openssl -L$(STAGEDIR)/usr/lib $(EXTRALDFLAGS) $(NETWORK_DAEMON_HARDEN_LDFLAGS)" \
