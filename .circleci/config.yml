@@ -7,6 +7,26 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Verify release tag signature
+          shell: /bin/bash
+          command: |
+            # Stable release tags must be signed by the key in RELEASE-KEY.asc.
+            # Runs before .git is removed below; other builds skip this step.
+            set -euo pipefail
+            if [ -z "${CIRCLE_TAG:-}" ] || ! echo "$CIRCLE_TAG" | grep -Eq '^[0-9]+.*ion$'; then
+              echo "Not a stable release tag; skipping signature check."
+              exit 0
+            fi
+            [ -f RELEASE-KEY.asc ] || { echo "RELEASE-KEY.asc missing: commit the release public key first."; exit 1; }
+            command -v gpg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq gnupg; }
+            export GNUPGHOME="$(mktemp -d)"
+            chmod 700 "$GNUPGHOME"
+            gpg --batch --import RELEASE-KEY.asc
+            git fetch -q --force origin "refs/tags/$CIRCLE_TAG:refs/tags/$CIRCLE_TAG" || true
+            [ "$(git cat-file -t "refs/tags/$CIRCLE_TAG")" = tag ] || { echo "$CIRCLE_TAG is not an annotated, signed tag."; exit 1; }
+            git tag -v "$CIRCLE_TAG"
+            rm -rf "$GNUPGHOME"
+      - run:
           name: Get code
           shell: /bin/bash
           command: |
@@ -225,6 +245,25 @@ jobs:
           at: workspace
       - run: ls workspace/release
       - run:
+          name: "Sign release files"
+          command: |
+            # Needs the release-signing context: GPG_SIGNING_KEY (base64 of the
+            # armored secret signing subkey), GPG_PASSPHRASE and GPG_KEY_ID.
+            set -eu
+            command -v gpg >/dev/null || apk add --no-cache gnupg
+            export GNUPGHOME="$(mktemp -d)"
+            chmod 700 "$GNUPGHOME"
+            echo "$GPG_SIGNING_KEY" | base64 -d | gpg --batch --import
+            cd workspace/release
+            sha256sum *.trx > SHA256SUMS
+            for f in SHA256SUMS *.trx; do
+              echo "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+                --passphrase-fd 0 --local-user "$GPG_KEY_ID" \
+                --armor --detach-sign --output "$f.asc" "$f"
+            done
+            gpg --verify SHA256SUMS.asc SHA256SUMS
+            rm -rf "$GNUPGHOME"
+      - run:
           name: "Publish Release on Github"
           command: |
             echo "Uploading release..."
@@ -283,6 +322,7 @@ workflows:
           requires:
             - request-testing
       - publish-github-release:
+          context: release-signing
           filters:
             tags:
               only: /[0-9]+.*ion+/
