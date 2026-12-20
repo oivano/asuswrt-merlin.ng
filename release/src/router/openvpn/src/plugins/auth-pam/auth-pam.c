@@ -231,8 +231,10 @@ static int
 auth_attempt_prepare(const char *username, const char *remote, int *created)
 {
     struct auth_attempt_entry *entry = auth_attempt_get(username, remote, 0);
+    struct auth_attempt_entry *oldest = NULL;
     const char *tracked_username;
     char source[INET6_ADDRSTRLEN];
+    time_t now;
     int source_entries = 0;
     int i;
 
@@ -262,10 +264,33 @@ auth_attempt_prepare(const char *username, const char *remote, int *created)
     entry = auth_attempt_get(tracked_username, remote, 1);
     if (!entry)
     {
-        plugin_log(PLOG_WARN, MODULE,
-                   "OpenVPN authentication refused because attempt tracking is full for source %s",
-                   remote);
-        return 0;
+        now = time(NULL);
+        for (i = 0; i < AUTH_ATTEMPT_SOURCES; ++i)
+        {
+            struct auth_attempt_entry *candidate = &auth_attempts[i];
+            if (candidate->attempts >= AUTH_ATTEMPT_LIMIT
+                && now >= candidate->last_attempt
+                && now - candidate->last_attempt < AUTH_ATTEMPT_WINDOW)
+            {
+                continue;
+            }
+            if (!oldest || candidate->last_attempt < oldest->last_attempt)
+            {
+                oldest = candidate;
+            }
+        }
+        if (oldest)
+        {
+            memset(oldest, 0, sizeof(*oldest));
+            entry = auth_attempt_get(tracked_username, remote, 1);
+        }
+        if (!entry)
+        {
+            plugin_log(PLOG_WARN, MODULE,
+                       "OpenVPN authentication refused because attempt tracking is full for source %s",
+                       remote);
+            return 0;
+        }
     }
     *created = 1;
     return 1;
