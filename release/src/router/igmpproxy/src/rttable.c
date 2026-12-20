@@ -365,9 +365,23 @@ int insertRoute(uint32_t group, int ifx, uint32_t source) {
         struct RouteTable*  newroute;
 
         if (routeCount() >= MAX_ROUTE_ENTRIES) {
-            my_log(LOG_INFO, 0, "Route table limit (%d) reached. Ignoring %s.",
-                MAX_ROUTE_ENTRIES, inetFmt(group, s1));
-            return 0;
+            struct RouteTable *victim = NULL, *route;
+
+            // Make room for a real downstream join by dropping an upcall-only route.
+            if (ifx >= 0)
+                for (route = routing_table; route; route = route->nextroute)
+                    if (route->vifBits == 0) {
+                        victim = route;
+                        break;
+                    }
+
+            if (victim == NULL) {
+                my_log(LOG_INFO, 0, "Route table limit (%d) reached. Ignoring %s.",
+                    MAX_ROUTE_ENTRIES, inetFmt(group, s1));
+                return 0;
+            }
+
+            removeRoute(victim);
         }
 
         my_log(LOG_DEBUG, 0, "No existing route for %s. Create new.",
