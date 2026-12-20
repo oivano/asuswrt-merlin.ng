@@ -684,12 +684,12 @@ write_client_custom(FILE *fp, const char *custom)
 			end = line + strlen(line);
 		if (!client_custom_line_is_unsafe(line, end - line))
 			fwrite(line, 1, end - line, fp);
-		if (*end == '\n') {
-			fputc('\n', fp);
-			line = end + 1;
-		}
-		else
+		/* always terminate: the options written after this must not be
+		 * glued to a last custom line that has no trailing newline */
+		fputc('\n', fp);
+		if (*end != '\n')
 			break;
+		line = end + 1;
 	}
 }
 
