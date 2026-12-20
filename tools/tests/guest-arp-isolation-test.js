@@ -59,6 +59,18 @@ assert.match(interfaceRuleRepair, /GUEST_ARP_EBTABLES\("-A", GUEST_ARP_SOURCE_CH
 assert.match(interfaceRuleRepair, /GUEST_ARP_EBTABLES\("-I", "INPUT"/);
 assert.match(interfaceRuleRepair,
 	/GUEST_ARP_EBTABLES\("-I", GUEST_ARP_SOURCE_CHAIN, "1", "-i", active_ifnames\[i\],[\s\S]*?"--ip-dport", "67", "-j", "ACCEPT"\) != 0 \|\|\s*GUEST_ARP_EBTABLES\("-I", GUEST_ARP_SOURCE_CHAIN, "1", "-i", active_ifnames\[i\],[\s\S]*?"-p", "ipv4", "-j", "mark", "--mark-or", BIT_GUEST_IPV4,[\s\S]*?"--mark-target", "CONTINUE"\) != 0 \|\|\s*GUEST_ARP_EBTABLES\("-A", GUEST_ARP_SOURCE_CHAIN, "-i", active_ifnames\[i\],[\s\S]*?"-p", "ipv4", "-j", "DROP"\) != 0/);
+const activeLoops = [...arpRefresh.matchAll(/for \(i = 0; i < active_count; \+\+i\)[\s\S]*?\n\t\}/g)].map(match => match[0]);
+const bindingLoops = [...arpRefresh.matchAll(/for \(i = 0; i < current_count; \+\+i\)[\s\S]*?\n\t\}/g)].map(match => match[0]);
+const arpInterfaceRepair = activeLoops.find(loop => loop.includes('"-p", "arp"'));
+const arpBindingRepair = bindingLoops.find(loop => loop.includes('"--arp-mac-src"'));
+assert.ok(arpInterfaceRepair && arpBindingRepair);
+assert.doesNotMatch(arpInterfaceRepair, /old_bindings/);
+assert.doesNotMatch(arpBindingRepair, /old_bindings/);
+assert.match(arpInterfaceRepair,
+	/while \(GUEST_ARP_EBTABLES\("-D", "INPUT", "-i", active_ifnames\[i\], "-p", "arp",\s*"-j", "DROP"\) == 0\)[\s\S]*?while \(GUEST_ARP_EBTABLES\("-D", "INPUT", "-i", active_ifnames\[i\], "-p", "arp",\s*"--arp-ip-src", "0\.0\.0\.0", "-j", "ACCEPT"\) == 0\)[\s\S]*?GUEST_ARP_EBTABLES\("-I", "INPUT", "1", "-i", active_ifnames\[i\], "-p", "arp",\s*"-j", "DROP"\) != 0 \|\|[\s\S]*?GUEST_ARP_EBTABLES\("-I", "INPUT", "1", "-i", active_ifnames\[i\], "-p", "arp",\s*"--arp-ip-src", "0\.0\.0\.0", "-j", "ACCEPT"\) != 0/);
+assert.match(arpBindingRepair,
+	/while \(GUEST_ARP_EBTABLES\("-D", "INPUT", "-i", binding->ifname,[\s\S]*?"--arp-mac-src", binding->mac,[\s\S]*?"--arp-ip-src", binding->ip, "-j", "ACCEPT"\) == 0\)[\s\S]*?GUEST_ARP_EBTABLES\("-I", "INPUT", "1", "-i", binding->ifname,[\s\S]*?"--arp-mac-src", binding->mac,[\s\S]*?"--arp-ip-src", binding->ip, "-j", "ACCEPT"\) != 0/);
+assert.ok(arpRefresh.indexOf(arpInterfaceRepair) < arpRefresh.indexOf(arpBindingRepair));
 assert.match(lan, /"--ip6-icmp-type", "neighbour-solicitation"/);
 assert.match(lan, /"--ip6-icmp-type", "neighbour-advertisement"/);
 assert.match(lan, /GUEST_ARP_EBTABLES\("-D", "INPUT", "-i", cleanup_ifnames\[i\], "-p", "IPv6"[\s\S]*?"neighbour-solicitation"/);
@@ -171,7 +183,7 @@ for (const filterStart of [primaryFilterStart, dualWanFilterStart]) {
 	assert.ok(guestV4Drop < firstV4Forward);
 	assert.ok(guestV6Drop < firstV6Forward);
 }
-const defaultFilter = firewall.match(/start_default_filter\(int lanunit\)[\s\S]*?evalRet = eval\("iptables-restore", FIREWALL_RULES\("filter\.default"\)\);/)[0];
+const defaultFilter = firewall.match(/start_default_filter\(int lanunit\)[\s\S]*?evalRet = restore_filter_rules\(FIREWALL_RULES\("filter\.default"\), 0\);/)[0];
 const defaultGuestInput = defaultFilter.indexOf('write_guest_ipv4_input_rules(fp, nvram_safe_get("lan_ipaddr"));');
 const defaultGuestHairpin = defaultFilter.indexOf('write_guest_hairpin_drop_rule(fp, lan_if, BIT_GUEST_IPV4);');
 const defaultInputAccept = defaultFilter.indexOf('-A INPUT -i %s -m state --state NEW -j ACCEPT');
