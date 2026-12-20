@@ -1143,14 +1143,14 @@ void ovpn_setup_server_fw(ovpn_sconf_t *sconf, int unit) {
 	if (sconf->push_lan == OVPN_CLT_ACCESS_WAN) {
 		fprintf(fp, "iptables -I OVPNSF -i %s ! -d %s/%d -j ACCEPT\n",
 		             sconf->if_name, sconf->lan_ipaddr,  convert_subnet_mask_to_cidr(sconf->lan_netmask));
-		fprintf(fp, "iptables -I OVPNSF -o %s ! -s %s/%d -j ACCEPT\n",
+		fprintf(fp, "iptables -I OVPNSF -o %s ! -s %s/%d -m state --state RELATED,ESTABLISHED -j ACCEPT\n",
                              sconf->if_name, sconf->lan_ipaddr,  convert_subnet_mask_to_cidr(sconf->lan_netmask));
 
 #ifdef RTCONFIG_IPV6
 		if (ipv6_enabled() && sconf->ipv6_enable == 1) {
 			fprintf(fp, "ip6tables -I OVPNSF -i %s ! -d %s/%d -j ACCEPT\n",
 			             sconf->if_name, nvram_safe_get(ipv6_nvname("ipv6_prefix")), nvram_get_int(ipv6_nvname("ipv6_prefix_length")));
-			fprintf(fp, "ip6tables -I OVPNSF -o %s ! -s %s/%d -j ACCEPT\n",
+			fprintf(fp, "ip6tables -I OVPNSF -o %s ! -s %s/%d -m state --state RELATED,ESTABLISHED -j ACCEPT\n",
                                      sconf->if_name, nvram_safe_get(ipv6_nvname("ipv6_prefix")), nvram_get_int(ipv6_nvname("ipv6_prefix_length")));
 		}
 #endif
@@ -1208,12 +1208,14 @@ void ovpn_setup_server_fw(ovpn_sconf_t *sconf, int unit) {
 	} else {	// WAN + LAN
 		fprintf(fp, "iptables -I OVPNSI -i %s -j ACCEPT\n", sconf->if_name);
 		fprintf(fp, "iptables -I OVPNSF -i %s -j ACCEPT\n", sconf->if_name);
-		fprintf(fp, "iptables -I OVPNSF -o %s -j ACCEPT\n", sconf->if_name);
+		fprintf(fp, "iptables -I OVPNSF -i %s -o %s -j ACCEPT\n", nvram_safe_get("lan_ifname"), sconf->if_name);
+		fprintf(fp, "iptables -I OVPNSF -o %s -m state --state RELATED,ESTABLISHED -j ACCEPT\n", sconf->if_name);
 #ifdef RTCONFIG_IPV6
 		if (ipv6_enabled() && sconf->ipv6_enable == 1) {
 			fprintf(fp, "ip6tables -I OVPNSI -i %s -j ACCEPT\n", sconf->if_name);
 			fprintf(fp, "ip6tables -I OVPNSF -i %s -j ACCEPT\n", sconf->if_name);
-			fprintf(fp, "ip6tables -I OVPNSF -o %s -j ACCEPT\n", sconf->if_name);
+			fprintf(fp, "ip6tables -I OVPNSF -i %s -o %s -j ACCEPT\n", nvram_safe_get("lan_ifname"), sconf->if_name);
+			fprintf(fp, "ip6tables -I OVPNSF -o %s -m state --state RELATED,ESTABLISHED -j ACCEPT\n", sconf->if_name);
 		}
 #endif
 	}
