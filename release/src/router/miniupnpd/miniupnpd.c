@@ -533,6 +533,9 @@ ProcessIncomingHTTP(int shttpl, const char * protocol, struct upnphttp *head)
 	else
 	{
 		struct upnphttp * tmp = 0;
+		struct upnphttp * entry;
+		struct upnphttp * oldest = NULL;
+		int active = 0;
 		char addr_str[64];
 
 		sockaddr_to_string((struct sockaddr *)&clientname, addr_str, sizeof(addr_str));
@@ -556,11 +559,25 @@ ProcessIncomingHTTP(int shttpl, const char * protocol, struct upnphttp *head)
 				close(shttp);
 				return NULL;
 			}
+			for(entry = head; entry != NULL; entry = entry->entries.le_next) {
+				if(entry->socket < 0 || entry->state >= EToDelete)
+					continue;
+				active++;
+				if(entry->state == EWaitingForHttpRequest &&
+				   (oldest == NULL || entry->accepted < oldest->accepted))
+					oldest = entry;
+			}
+			if(active >= MAX_HTTP_CONNECTIONS && oldest == NULL) {
+				close(shttp);
+				return NULL;
+			}
 			/* Create a new upnphttp object and add it to
 			 * the active upnphttp object list */
 			tmp = New_upnphttp(shttp);
 			if(tmp)
 			{
+				if(active >= MAX_HTTP_CONNECTIONS)
+					oldest->state = EToDelete;
 #ifdef ENABLE_IPV6
 				if(clientname.ss_family == AF_INET)
 				{
@@ -2378,7 +2395,6 @@ main(int argc, char * * argv)
 	struct timeval timeout, timeofday, lasttimeofday = {0, 0};
 	int current_notify_interval;	/* with random variation */
 	int max_fd = -1;
-	int active_http_connections = 0;
 	time_t now;
 #ifdef USE_MINIUPNPDCTL
 	int sctl = -1;
@@ -2983,12 +2999,6 @@ main(int argc, char * * argv)
 		/* select open sockets (SSDP, HTTP listen, and all HTTP soap sockets) */
 		FD_ZERO(&readset);
 		FD_ZERO(&writeset);
-		active_http_connections = 0;
-		for(e = upnphttphead.lh_first; e != NULL; e = e->entries.le_next) {
-			if(e->socket >= 0 && e->state < EToDelete)
-				active_http_connections++;
-		}
-
 		if (sudp >= 0)
 		{
 			FD_SET(sudp, &readset);
@@ -3001,14 +3011,14 @@ main(int argc, char * * argv)
 			}
 #endif
 		}
-		if (shttpl >= 0 && active_http_connections < MAX_HTTP_CONNECTIONS &&
+		if (shttpl >= 0 &&
 		    time(NULL) >= http_accept_backoff_until)
 		{
 			FD_SET(shttpl, &readset);
 			max_fd = MAX( max_fd, shttpl);
 		}
 #if defined(V6SOCKETS_ARE_V6ONLY) && defined(ENABLE_IPV6)
-		if (shttpl_v4 >= 0 && active_http_connections < MAX_HTTP_CONNECTIONS &&
+		if (shttpl_v4 >= 0 &&
 		    time(NULL) >= http_accept_backoff_until)
 		{
 			FD_SET(shttpl_v4, &readset);
@@ -3016,14 +3026,14 @@ main(int argc, char * * argv)
 		}
 #endif
 #ifdef ENABLE_HTTPS
-		if (shttpsl >= 0 && active_http_connections < MAX_HTTP_CONNECTIONS &&
+		if (shttpsl >= 0 &&
 		    time(NULL) >= http_accept_backoff_until)
 		{
 			FD_SET(shttpsl, &readset);
 			max_fd = MAX( max_fd, shttpsl);
 		}
 #if defined(V6SOCKETS_ARE_V6ONLY) && defined(ENABLE_IPV6)
-		if (shttpsl_v4 >= 0 && active_http_connections < MAX_HTTP_CONNECTIONS &&
+		if (shttpsl_v4 >= 0 &&
 		    time(NULL) >= http_accept_backoff_until)
 		{
 			FD_SET(shttpsl_v4, &readset);

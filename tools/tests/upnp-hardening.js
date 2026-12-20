@@ -314,6 +314,57 @@ assert(services.includes('"/etc/upnp/upnp.leases"'));
 assert(!services.includes('"/tmp/upnp.leases"'));
 assert.match(miniupnpd, /umask\(077\);[\s\S]*?#ifndef NO_BACKGROUND_NO_PIDFILE[\s\S]*?daemon\(0, 0\)/);
 
+{
+	const start = miniupnpd.indexOf('ProcessIncomingHTTP(int shttpl');
+	const end = miniupnpd.indexOf('\n\treturn NULL;\n}', start);
+	assert(start >= 0 && end > start);
+	const accept = miniupnpd.slice(start, end);
+	const peerLimit = accept.indexOf('count_peer_http_connections(head');
+	const scan = accept.indexOf('for(entry = head;');
+	const reject = accept.indexOf('if(active >= MAX_HTTP_CONNECTIONS && oldest == NULL)');
+	const allocate = accept.indexOf('tmp = New_upnphttp(shttp)');
+	const evict = accept.indexOf('oldest->state = EToDelete');
+	assert(peerLimit >= 0 && peerLimit < scan && scan < reject && reject < allocate && allocate < evict);
+	assert(accept.includes('entry->socket < 0 || entry->state >= EToDelete'));
+	assert(accept.includes('entry->state == EWaitingForHttpRequest'));
+	assert(accept.includes('entry->accepted < oldest->accepted'));
+	assert.match(accept.slice(reject, allocate), /close\(shttp\);\s*return NULL;/);
+	assert(accept.slice(allocate, evict).includes('if(active >= MAX_HTTP_CONNECTIONS)'));
+	for (const listener of ['shttpl', 'shttpl_v4', 'shttpsl', 'shttpsl_v4']) {
+		const condition = miniupnpd.match(new RegExp(`if \\(${listener} >= 0 &&[^\\{]*\\)\\s*\\{`));
+		assert(condition, `${listener} must be polled`);
+		assert(condition[0].includes('http_accept_backoff_until'));
+		assert(!condition[0].includes('MAX_HTTP_CONNECTIONS'));
+	}
+
+	function admit(entries, peer, accepted) {
+		const active = entries.filter(entry => !entry.deleted);
+		if (active.filter(entry => entry.peer === peer).length >= 8) return false;
+		if (active.length >= 64) {
+			const waiting = active.filter(entry => entry.state === 'waiting');
+			if (!waiting.length) return false;
+			waiting.reduce((oldest, entry) => entry.accepted < oldest.accepted ? entry : oldest).deleted = true;
+		}
+		entries.push({ peer, accepted, state: 'waiting' });
+		return true;
+	}
+
+	const entries = Array.from({ length: 64 }, (_, index) => ({
+		peer: Math.floor(index / 8), accepted: index, state: 'waiting'
+	}));
+	assert(!admit(entries, 0, 64));
+	assert(admit(entries, 8, 64));
+	assert(entries[0].deleted);
+	for (let index = 0; index < 100; index++) {
+		admit(entries, index % 8, 65 + index);
+		assert(entries.filter(entry => !entry.deleted).length <= 64);
+	}
+	assert(admit(entries, 9, 165));
+	const busy = Array.from({ length: 64 }, (_, index) => ({ peer: index, accepted: index, state: 'sending' }));
+	assert(!admit(busy, 65, 65));
+	assert.equal(busy.filter(entry => !entry.deleted).length, 64);
+}
+
 const serializer = arrays.slice(arrays.indexOf('static int websWriteJsonString('), arrays.indexOf('\n#include "httpd.h"'));
 assert.match(serializer, /case '<': ret \+= websWrite\(wp, "\\\\u003c"\)/);
 assert.match(serializer, /case '>': ret \+= websWrite\(wp, "\\\\u003e"\)/);
