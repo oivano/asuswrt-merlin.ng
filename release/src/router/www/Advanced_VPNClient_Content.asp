@@ -1952,8 +1952,10 @@ function save_ipsec_profile_panel() {
 			return false;
 		}
 
-		if($('input:checkbox[name=ipsec_hash_p2]:checked').length == 0) {
-			alert("Please choose at least one Phase 2 Hash.");/*untranslated*/
+		/* AES-GCM and ChaCha20-Poly1305 (values >= 32) carry their own integrity */
+		if($('input:checkbox[name=ipsec_encryption_p2]:checked').filter(function(){ return parseInt(this.value, 10) < 32; }).length > 0 &&
+		   $('input:checkbox[name=ipsec_hash_p2]:checked').length == 0) {
+			alert("Please choose at least one Phase 2 Hash for the non-GCM ciphers.");/*untranslated*/
 			return false;
 		}
 
@@ -2690,6 +2692,9 @@ function changePFS() {
 									<label><input type="checkbox" name="ipsec_encryption_p1" value="4">AES128</label>
 									<label><input type="checkbox" name="ipsec_encryption_p1" value="8">AES192</label>
 									<label><input type="checkbox" name="ipsec_encryption_p1" value="16">AES256 <span class="security_badge badge_recommended"></span></label>
+									<label title="AES-128-GCM, 16-byte ICV (aes128gcm16)"><input type="checkbox" name="ipsec_encryption_p1" value="32">AES128-GCM <span class="security_badge badge_modern"></span></label>
+									<label title="AES-256-GCM, 16-byte ICV (aes256gcm16)"><input type="checkbox" name="ipsec_encryption_p1" value="64">AES256-GCM <span class="security_badge badge_modern"></span></label>
+									<label title="ChaCha20-Poly1305"><input type="checkbox" name="ipsec_encryption_p1" value="128">ChaCha20-Poly1305 <span class="security_badge badge_modern"></span></label>
 								</div>
 							</td>
 						</tr>
@@ -2803,6 +2808,9 @@ function changePFS() {
 									<label><input type="checkbox" name="ipsec_encryption_p2" value="4">AES128</label>
 									<label><input type="checkbox" name="ipsec_encryption_p2" value="8">AES192</label>
 									<label><input type="checkbox" name="ipsec_encryption_p2" value="16">AES256 <span class="security_badge badge_recommended"></span></label>
+									<label title="AES-128-GCM, 16-byte ICV (aes128gcm16)"><input type="checkbox" name="ipsec_encryption_p2" value="32">AES128-GCM <span class="security_badge badge_modern"></span></label>
+									<label title="AES-256-GCM, 16-byte ICV (aes256gcm16)"><input type="checkbox" name="ipsec_encryption_p2" value="64">AES256-GCM <span class="security_badge badge_modern"></span></label>
+									<label title="ChaCha20-Poly1305"><input type="checkbox" name="ipsec_encryption_p2" value="128">ChaCha20-Poly1305 <span class="security_badge badge_modern"></span></label>
 								</div>
 							</td>
 						</tr>
