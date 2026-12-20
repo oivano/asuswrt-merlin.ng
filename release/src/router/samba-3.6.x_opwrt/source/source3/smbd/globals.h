@@ -475,6 +475,7 @@ struct smbd_server_connection {
 		bool got_session;
 	} nbt;
 	bool using_smb2;
+	bool smb1_negotiated;
 	int trans_num;
 
 	/*

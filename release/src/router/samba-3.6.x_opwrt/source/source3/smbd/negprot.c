@@ -701,11 +701,15 @@ void reply_negprot(struct smb_request *req)
 		fstrcpy(remote_proto,supported_protocols[protocol].short_name);
 		reload_services(sconn->msg_ctx, sconn->sock, True);
 		supported_protocols[protocol].proto_reply_fn(req, choice);
+		sconn->smb1_negotiated = true;
 		DEBUG(3,("Selected protocol %s\n",supported_protocols[protocol].proto_name));
 	} else {
 		DEBUG(0,("No protocol supported !\n"));
 		reply_outbuf(req, 1, 0);
 		SSVAL(req->outbuf, smb_vwv0, choice);
+		srv_send_smb(sconn, (char *)req->outbuf, false, 0, false, NULL);
+		TALLOC_FREE(req->outbuf);
+		exit_server_cleanly("no acceptable protocol offered");
 	}
 
 	DEBUG( 5, ( "negprot index=%d\n", choice ) );
