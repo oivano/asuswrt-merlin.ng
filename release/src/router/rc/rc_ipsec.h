@@ -11,7 +11,7 @@
 /* Max IKE/ESP proposal string:
  * ENCRYPTION_TYPE_MAX_NUM(5) x HASH_TYPE_MAX_NUM(5) x DH_GROUP_MAX_NUM(22)
  * x max_entry_len(28) = ~15400 bytes; rounded up to next power of two. */
-#define IKE_PROPOSAL_BUF_SZ 16384
+#define IKE_PROPOSAL_BUF_SZ 32768
 #define SZ_64BUF  64
 #define SZ_4BUF   4
 #define SZ_MIN    32
@@ -114,6 +114,10 @@ typedef enum encryption_type_s{
     ENCRYPTION_TYPE_AES128,
     ENCRYPTION_TYPE_AES192,
     ENCRYPTION_TYPE_AES256,
+    /* AEAD: no separate integrity algorithm (GUI bits 32, 64, 128) */
+    ENCRYPTION_TYPE_AES128GCM16,
+    ENCRYPTION_TYPE_AES256GCM16,
+    ENCRYPTION_TYPE_CHACHA20POLY1305,
     ENCRYPTION_TYPE_MAX_NUM, /*do not remove it*/
 }encryption_type_t;   /*mapping to ike*/
 

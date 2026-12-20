@@ -240,7 +240,15 @@ char encryp[ENCRYPTION_TYPE_MAX_NUM][SZ_MIN] = {
     {"aes128"},
     {"aes192"},
     {"aes256"},
+    {"aes128gcm16"},
+    {"aes256gcm16"},
+    {"chacha20poly1305"},
 };
+
+static int ipsec_encr_is_aead(int i)
+{
+	return i >= ENCRYPTION_TYPE_AES128GCM16 && i < ENCRYPTION_TYPE_MAX_NUM;
+}
 
 /*hash default is sha1*/
 char hash[HASH_TYPE_MAX_NUM][SZ_MIN] = {
@@ -2040,33 +2048,70 @@ char* get_ike_esp_bit_convert(char *str, int size, int maxNum, int n, int type)
 	}
 	return str;
 }
-char* get_ike_esp_bit_convert1(char *str, int size, int n1, int n2, int n3)
+static void ipsec_proposal_append(char *str, int size, const char *entry)
+{
+	size_t curLen = strlen(str), entryLen = strlen(entry);
+
+	if(curLen + entryLen + 1 < (size_t)size)
+		strcat(str, entry);
+}
+
+/*
+ * Build an ike= or esp= proposal list from the GUI bitmasks.
+ * Classic ciphers: cipher-integrity[-dh]. AEAD ciphers carry their own
+ * integrity: for IKE the hash selection becomes the PRF (cipher-prfX-dh),
+ * for ESP it is ignored (cipher[-dh]).
+ */
+char* get_ike_esp_bit_convert1(char *str, int size, int n1, int n2, int n3, int esp)
 {
 	int i,j,k;
-	char tmpStr[SZ_MIN];
-	size_t curLen, entryLen;
+	char tmpStr[SZ_64BUF];
 	memset(str, 0, size);
 	memset(tmpStr, 0, sizeof(tmpStr));
 	for(i = 0; i < ENCRYPTION_TYPE_MAX_NUM; i++){
+		if(!((n1 >> i) & 0x1))
+			continue;
+		if(ipsec_encr_is_aead(i)){
+			if(esp){
+				if(n3 != 0){
+					for(k = 0; k < DH_GROUP_MAX_NUM; k++){
+						if((n3 >> k) & 0x1){
+							snprintf(tmpStr, sizeof(tmpStr), ",%s-%s", encryp[i], dh_group[k]);
+							ipsec_proposal_append(str, size, tmpStr);
+						}
+					}
+				}
+				else{
+					snprintf(tmpStr, sizeof(tmpStr), ",%s", encryp[i]);
+					ipsec_proposal_append(str, size, tmpStr);
+				}
+				continue;
+			}
+			for(j = 0; j < HASH_TYPE_MAX_NUM; j++){
+				if(!((n2 >> j) & 0x1))
+					continue;
+				for(k = 0; k < DH_GROUP_MAX_NUM; k++){
+					if((n3 >> k) & 0x1){
+						snprintf(tmpStr, sizeof(tmpStr), ",%s-prf%s-%s", encryp[i], hash[j], dh_group[k]);
+						ipsec_proposal_append(str, size, tmpStr);
+					}
+				}
+			}
+			continue;
+		}
 		for(j = 0; j < HASH_TYPE_MAX_NUM; j++){
 			if(n3 !=0){
 				for(k = 0; k < DH_GROUP_MAX_NUM; k++){
 					if(((n1 >> i) & 0x1) && ((n2 >> j) & 0x1) && ((n3 >> k) & 0x1)){
 						snprintf(tmpStr, sizeof(tmpStr), ",%s-%s-%s", encryp[i], hash[j], dh_group[k]);
-						curLen = strlen(str);
-						entryLen = strlen(tmpStr);
-						if(curLen + entryLen + 1 < (size_t)size)
-							strcat(str, tmpStr);
+						ipsec_proposal_append(str, size, tmpStr);
 					}
 				}
 			}
 			else{
 				if(((n1 >> i) & 0x1) && ((n2 >> j) & 0x1)){
 					snprintf(tmpStr, sizeof(tmpStr), ",%s-%s", encryp[i], hash[j]);
-					curLen = strlen(str);
-					entryLen = strlen(tmpStr);
-					if(curLen + entryLen + 1 < (size_t)size)
-						strcat(str, tmpStr);
+					ipsec_proposal_append(str, size, tmpStr);
 				}
 			}
 		}
@@ -2079,7 +2124,7 @@ void ipsec_conf_phase1_set(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
 	char str[IKE_PROPOSAL_BUF_SZ];
 	memset(str, 0, sizeof(str));
     fprintf(fp, "  ikelifetime=%d\n", prof[prof_type][prof_idx].keylife_p1);
-	fprintf(fp, "  ike=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), prof[prof_type][prof_idx].encryption_p1_ext, prof[prof_type][prof_idx].hash_p1_ext, prof[prof_type][prof_idx].dh_group) + 1);
+	fprintf(fp, "  ike=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), prof[prof_type][prof_idx].encryption_p1_ext, prof[prof_type][prof_idx].hash_p1_ext, prof[prof_type][prof_idx].dh_group, 0) + 1);
 	//fprintf(fp, "  ike=%s", get_ike_esp_bit_convert(str, sizeof(str), ENCRYPTION_TYPE_MAX_NUM, prof[prof_type][prof_idx].encryption_p1_ext, FLAG_IKE_ENCRYPT) + 1);
 	//fprintf(fp, "%s", get_ike_esp_bit_convert(str, sizeof(str), HASH_TYPE_MAX_NUM, prof[prof_type][prof_idx].hash_p1_ext, FLAG_ESP_HASH));
 	//fprintf(fp, "%s\n", get_ike_esp_bit_convert(str, sizeof(str), DH_GROUP_MAX_NUM, prof[prof_type][prof_idx].dh_group, FLAG_DH_GROUP));
@@ -2108,7 +2153,7 @@ void ipsec_conf_phase2_set(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
 {
 	char str[IKE_PROPOSAL_BUF_SZ];
     fprintf(fp, "  keylife=%d\n", prof[prof_type][prof_idx].keylife_p2);
-	fprintf(fp, "  esp=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), prof[prof_type][prof_idx].encryption_p2_ext, prof[prof_type][prof_idx].hash_p2_ext, prof[prof_type][prof_idx].pfs_group) + 1);
+	fprintf(fp, "  esp=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), prof[prof_type][prof_idx].encryption_p2_ext, prof[prof_type][prof_idx].hash_p2_ext, prof[prof_type][prof_idx].pfs_group, 1) + 1);
 	//fprintf(fp, "  esp=%s", get_ike_esp_bit_convert(str, sizeof(str), ENCRYPTION_TYPE_MAX_NUM, prof[prof_type][prof_idx].encryption_p2_ext, FLAG_IKE_ENCRYPT) + 1);
 	//fprintf(fp, "%s\n", get_ike_esp_bit_convert(str, sizeof(str), HASH_TYPE_MAX_NUM, prof[prof_type][prof_idx].hash_p2_ext, FLAG_ESP_HASH));
 
