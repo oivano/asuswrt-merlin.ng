@@ -6284,8 +6284,44 @@ void restart_fbwifi_register()
 }
 #endif
 
+static void disable_legacy_guestnetwork_keys(void)
+{
+	static const char *words[] = {
+		"black", "red", "blue", "white", "yellow", "monday",
+		"tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+	};
+	char prefix[32], key_name[48], enabled_name[48], weak_key[32];
+	int unit, subunit, i, j, weak, changed = 0;
+
+	for (unit = 0; unit < 4; unit++) {
+		for (subunit = 1; subunit <= 3; subunit++) {
+			snprintf(prefix, sizeof(prefix), "wl%d.%d", unit, subunit);
+			snprintf(key_name, sizeof(key_name), "%s_wpa_psk", prefix);
+			weak = 0;
+
+			for (i = 0; i < 12 && !weak; i++) {
+				for (j = 0; j < 12; j++) {
+					snprintf(weak_key, sizeof(weak_key), "%s%s", words[i], words[j]);
+					if (nvram_match(key_name, weak_key)) {
+						weak = 1;
+						break;
+					}
+				}
+			}
+			if (weak) {
+				snprintf(enabled_name, sizeof(enabled_name), "%s_bss_enabled", prefix);
+				nvram_set(enabled_name, "0");
+				changed = 1;
+			}
+		}
+	}
+	if (changed)
+		nvram_commit();
+}
+
 void restart_wireless(void)
 {
+	disable_legacy_guestnetwork_keys();
 #ifdef RTCONFIG_WIRELESSREPEATER
 	char domain_mapping[64];
 #endif
