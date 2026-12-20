@@ -604,6 +604,12 @@ int routeHasListener(uint32_t group, unsigned vifIndex) {
     return croute != NULL && BIT_TST(croute->vifBits, vifIndex);
 }
 
+int routeInLastMemberCheck(uint32_t group) {
+    struct RouteTable *croute = findRoute(group);
+
+    return croute != NULL && croute->upstrState == ROUTESTATE_CHECK_LAST_MEMBER;
+}
+
 /**
 *   Should be called when a leave message is recieved, to
 *   mark a route for the last member probe state.

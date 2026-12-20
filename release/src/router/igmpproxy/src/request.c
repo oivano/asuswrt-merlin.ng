@@ -155,6 +155,10 @@ void acceptLeaveMessage(uint32_t src, uint32_t group, unsigned int ingressIfinde
             return;
         }
 
+        // A last-member check is already running for this group.
+        if(routeInLastMemberCheck(group))
+            return;
+
         gvDesc = (GroupVifDesc*) malloc(sizeof(GroupVifDesc));
         if (gvDesc == NULL) {
             my_log(LOG_WARNING, 0, "Malloc Failed for group leave query");

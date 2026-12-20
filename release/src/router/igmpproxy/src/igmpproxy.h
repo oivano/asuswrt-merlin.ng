@@ -256,6 +256,7 @@ int insertRoute(uint32_t group, int ifx, uint32_t source);
 int activateRoute(uint32_t group, uint32_t originAddr);
 void ageActiveRoutes();
 int routeHasListener(uint32_t group, unsigned vifIndex);
+int routeInLastMemberCheck(uint32_t group);
 void setRouteLastMemberMode(uint32_t group);
 int lastMemberGroupAge(uint32_t group);
 

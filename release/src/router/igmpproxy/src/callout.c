@@ -275,6 +275,9 @@ int timer_clearTimer(int  timer_id) {
 static void debugQueue() {
     struct timeOutQueue  *ptr;
 
+    if (LogLevel < LOG_DEBUG)
+        return;
+
     for (ptr = queue; ptr; ptr = ptr->next) {
             my_log(LOG_DEBUG, 0, "(Id:%d, Time:%d) ", ptr->id, ptr->time);
     }
