@@ -250,7 +250,6 @@ var ipsec_profile_client_3 = decodeURIComponent('<% nvram_char_to_ascii("","ipse
 var ipsec_profile_client_4 = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_4"); %>');
 var ipsec_profile_client_5 = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_5"); %>');
 var ipsec_profile_client_1_ext = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_1_ext"); %>');
-var ipsec_kernel_mode_orig = ('<% nvram_get("ipsec_kernel_mode"); %>' == "1") ? "1" : "0";
 var ipsec_profile_client_2_ext = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_2_ext"); %>');
 var ipsec_profile_client_3_ext = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_3_ext"); %>');
 var ipsec_profile_client_4_ext = decodeURIComponent('<% nvram_char_to_ascii("","ipsec_profile_client_4_ext"); %>');
@@ -1489,7 +1488,6 @@ function initialIPSecProfile() {
 	$('input:checkbox[name=ipsec_hash_p2]').prop("checked", true);
 	settingRadioItemCheck(document.ipsec_form.ipsec_pfs, "1");
 	changePFS();
-	settingRadioItemCheck(document.ipsec_form.ipsec_kernel_mode, ipsec_kernel_mode_orig);
 	$('input:checkbox[name=ipsec_pfs_group]').prop("checked", true);
 }
 function editIPSecProfile(mode) {
@@ -1713,7 +1711,6 @@ function UpdatePSecProfile(array, array_ext) {
 		}
 	}
 	changePFS();
-	settingRadioItemCheck(document.ipsec_form.ipsec_kernel_mode, ipsec_kernel_mode_orig);
 }
 function getRadioItemCheck(obj) {
 	var checkValue = "";
@@ -1968,13 +1965,6 @@ function save_ipsec_profile_panel() {
 			return false;
 		}
 
-		/* the router kernel has no GCM / ChaCha20-Poly1305 for ESP */
-		if(getRadioItemCheck(document.ipsec_form.ipsec_kernel_mode) == "1" &&
-		   $('input:checkbox[name=ipsec_encryption_p2]:checked').filter(function(){ return parseInt(this.value, 10) >= 32; }).length > 0) {
-			alert("The Kernel data path supports only AES-CBC and 3DES in Phase 2. Untick AES-GCM / ChaCha20-Poly1305, or choose the Userspace data path.");/*untranslated*/
-			return false;
-		}
-
 		/* AES-GCM and ChaCha20-Poly1305 (values >= 32) carry their own integrity */
 		if($('input:checkbox[name=ipsec_encryption_p2]:checked').filter(function(){ return parseInt(this.value, 10) < 32; }).length > 0 &&
 		   $('input:checkbox[name=ipsec_hash_p2]:checked').length == 0) {
@@ -2126,7 +2116,6 @@ function save_ipsec_profile_panel() {
 		document.getElementById(document.ipsec_form.ipsec_profile_item.value + "_ext").value = result_ext;
 
 		document.ipsec_form.submit();
-		ipsec_kernel_mode_orig = getRadioItemCheck(document.ipsec_form.ipsec_kernel_mode);
 
 		switch(profile_idx) {
 			case 1 :
@@ -2692,24 +2681,6 @@ function changePFS() {
 						<td colspan="2">Advanced Settings - <#vpn_ipsec_Phase_1_Negotiations#></td>
 					</tr>
 					</thead>
-						<tr id="tr_adv_kernel_mode">
-							<th>Data path<!--untranslated--></th>
-							<td>
-								<input type="radio" name="ipsec_kernel_mode" id="ipsec_kernel_mode_1" class="input" value="1">
-								<label for="ipsec_kernel_mode_1">Kernel (fast)<!--untranslated--></label>
-								<input type="radio" name="ipsec_kernel_mode" id="ipsec_kernel_mode_0" class="input" value="0" checked>
-								<label for="ipsec_kernel_mode_0">Userspace (libipsec)<!--untranslated--></label>
-								<div style="margin-top:4px;color:#FFCC00;">
-									Applies to all IPsec client profiles.
-									Kernel: encryption in the Linux kernel, several times faster on this router;
-									Phase 2 must use AES-CBC (no AES-GCM / ChaCha20-Poly1305).
-									It does not work together with VPN Director: when a profile routes
-									selected clients only (VPN Director), the router falls back to Userspace
-									and the whole local subnet would otherwise use the tunnel.
-									Takes effect when the IPsec client reconnects.<!--untranslated-->
-								</div>
-							</td>
-						</tr>
 								<tr id="tr_adv_ike_version">
 							<th><#vpn_ipsec_IKE_Version#></th>
 							<td>
