@@ -4658,6 +4658,51 @@ static void _get_my_ip_by_subnet(const char* subnet, char *ip, size_t len, int v
 	pclose(fp);
 }
 
+/* "a.b.c.d/len" -> address and dotted netmask */
+static int _ipsec_prefix_mask(const char *prefix, char *addr, char *mask)
+{
+	char host[INET_ADDRSTRLEN];
+	struct in_addr in, netmask;
+	int len;
+	char tail;
+
+	if (!prefix || sscanf(prefix, "%15[0-9.]/%d%c", host, &len, &tail) != 2 ||
+	    len < 0 || len > 32 || inet_pton(AF_INET, host, &in) != 1)
+		return 0;
+	netmask.s_addr = len ? htonl(0xffffffffU << (32 - len)) : 0;
+	in.s_addr &= netmask.s_addr;
+	if (!inet_ntop(AF_INET, &in, addr, INET_ADDRSTRLEN) ||
+	    !inet_ntop(AF_INET, &netmask, mask, INET_ADDRSTRLEN))
+		return 0;
+	return 1;
+}
+
+/*
+ * A flow from the local subnet that started before the tunnel was up was
+ * masqueraded to the WAN address, and NAT is decided once per flow: it keeps
+ * that binding, no longer matches the IPsec policy and never reaches the
+ * tunnel. Long-lived UDP flows with fixed ports (BFD, for one) refresh their
+ * entry for ever. Drop such source-NAT entries when the tunnel comes up so
+ * the next packet creates a fresh one.
+ */
+static void _ipsec_flush_stale_snat(const char *my_net, const char *peer_net)
+{
+	char src[INET_ADDRSTRLEN], src_mask[INET_ADDRSTRLEN];
+	char dst[INET_ADDRSTRLEN], dst_mask[INET_ADDRSTRLEN];
+	char *argv[] = { "conntrack", "-D", "-s", src, "--mask-src", src_mask,
+		"--src-nat", NULL, NULL, NULL, NULL, NULL };
+
+	if (!_ipsec_prefix_mask(my_net, src, src_mask))
+		return;
+	if (_ipsec_prefix_mask(peer_net, dst, dst_mask) && strcmp(dst_mask, "0.0.0.0")) {
+		argv[7] = "-d";
+		argv[8] = dst;
+		argv[9] = "--mask-dst";
+		argv[10] = dst_mask;
+	}
+	_eval(argv, ">/dev/null", 0, NULL);
+}
+
 static void _ipsec_updown_net_net(int unit, int vpn_type)
 {
 	char *verb = safe_getenv("PLUTO_VERB");
@@ -4686,6 +4731,8 @@ static void _ipsec_updown_net_net(int unit, int vpn_type)
 			eval("ip", "route", "add", peer_net, "via", wan_gateway, "dev", wan_if, "proto", "static", "src", my_srcip);
 		else
 			logmessage("ipsec_route", "skip peer route add: invalid peer prefix '%s'", peer_net);
+		if (!v6)
+			_ipsec_flush_stale_snat(my_net, peer_net);
 		_ipsec_lan_exclude_route_set("220");
 		logmessage("ipsec_route", "ipsec up: policy table 220 with LAN exclusion enforced");
 		_ipsec_log_policy_table("220", "ipsec_route");
