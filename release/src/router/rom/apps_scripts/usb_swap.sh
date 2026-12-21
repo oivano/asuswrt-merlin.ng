@@ -178,7 +178,12 @@ if [ "$SWAP_ENABLE" != 1 ]; then
 		if is_active "$SWAP_PATH"; then
 			swapoff "$SWAP_PATH" || fail "cannot deactivate swap; keeping file"
 		fi
-		rm -f "$SWAP_FILE" || fail "cannot remove swap file"
+		# Unmount and reboot only deactivate the swap; the file is kept so
+		# the next mount does not rewrite the whole allocation. It is removed
+		# once swap is turned off in the settings.
+		if [ "$(nvram get apps_swap_enable)" != 1 ]; then
+			rm -f "$SWAP_FILE" || fail "cannot remove swap file"
+		fi
 	fi
 	exit 0
 fi

@@ -66,7 +66,7 @@ const { spawnSync } = require('node:child_process');
 const command = path.basename(process.argv[1]), args = process.argv.slice(2);
 const env = process.env;
 if (command === 'nvram') {
-    const values = { apps_swap_file: env.SWAP_NAME || '.swap', apps_swap_enable: env.SWAP_ENABLE || '1',
+    const values = { apps_swap_file: env.SWAP_NAME || '.swap', apps_swap_enable: env.NVRAM_SWAP_ENABLE || '1',
         apps_swap_threshold: env.THRESHOLD || '', apps_swap_size: env.SWAP_SIZE || '2000',
         apps_install_folder: 'asusware.arm', rc_support: 'bcmhnd' };
     console.log(values[args[1]] || '');
@@ -131,7 +131,7 @@ function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, 
     const result = spawnSync('/bin/sh', [script, ...(fstab ? ['--activate', env.FSTAB_PATH || target]
         : useDefault ? [directory] : [directory, disable ? '0' : '1'])], {
         encoding: 'utf8', env: { ...process.env, PATH: bin + ':' + process.env.PATH,
-            CALL_LOG: log, PARENT_PATH: temporary, SWAP_ENABLE: defaultSwapEnable,
+            CALL_LOG: log, PARENT_PATH: temporary, NVRAM_SWAP_ENABLE: defaultSwapEnable,
             ACTIVE_SWAP: env.ACTIVE_LEGACY ? path.join(directory,
                 env.ACTIVE_LEGACY === 'app' ? 'asusware.arm/.swap' : '.swap')
                 : env.ACTIVE_OLD_PRIVATE ? path.join(privateDirectory, '.swap')
@@ -275,8 +275,14 @@ try {
     assert.ok(!removalFailure.calls.some(call => ['dd', 'mkswap', 'swapon'].includes(call[0])));
     for (const filename of ['../escape', '-option', 'bad/name', 'bad\nname', '*'])
         run('invalid-' + cases, { env: { SWAP_NAME: filename } });
-    const stopped = run('disable', { disable: true, success: true,
+    // unmount/reboot: swap stays enabled in the settings, the file is kept
+    const unmounted = run('disable', { disable: true, success: true,
         setup: target => fs.writeFileSync(target, 'existing') });
+    assert.ok(unmounted.calls.some(call => call[0] === 'swapoff'));
+    assert.equal(fs.readFileSync(unmounted.target, 'utf8'), 'existing');
+    assert.ok(!unmounted.calls.some(call => call[0] === 'rm'));
+    const stopped = run('disable-in-settings', { disable: true, success: true,
+        env: { NVRAM_SWAP_ENABLE: '0' }, setup: target => fs.writeFileSync(target, 'existing') });
     assert.ok(!fs.existsSync(stopped.target));
     const failedStop = run('failed-swapoff', { disable: true, env: { FAIL_COMMAND: 'swapoff' },
         setup: target => fs.writeFileSync(target, 'existing') });
