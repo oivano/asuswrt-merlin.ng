@@ -197,10 +197,14 @@ fi
 
 SWAP_THRESHOLD=$(nvram get apps_swap_threshold)
 SWAP_SIZE=$(nvram get apps_swap_size)
-mem_size=$(free | sed '1,3d' | awk '{print $4}')
+# Memory still available in KiB: "available" when free reports it
+# (busybox 1.36: total used free shared buff/cache available), else "free".
+mem_size=$(free | awk '$1 == "Mem:" { print ($7 != "" ? $7 : $4); exit }')
 case "$SWAP_SIZE" in ''|*[!0-9]*) fail "invalid swap size" ;; esac
 case "$SWAP_THRESHOLD" in *[!0-9]*) fail "invalid swap threshold" ;; esac
-if [ "$EXISTING_ONLY" != 1 ] && [ -n "$SWAP_THRESHOLD" ] && [ "$mem_size" -ge "$SWAP_THRESHOLD" ]; then
+case "$mem_size" in ''|*[!0-9]*) mem_size= ;; esac
+if [ "$EXISTING_ONLY" != 1 ] && [ -n "$SWAP_THRESHOLD" ] && [ -n "$mem_size" ] &&
+   [ "$mem_size" -ge "$SWAP_THRESHOLD" ]; then
 	exit 0
 fi
 

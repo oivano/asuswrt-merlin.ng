@@ -87,7 +87,8 @@ if (command === 'nvram') {
     }
     console.log(fields.join(' '));
 } else if (command === 'free') {
-    console.log('header\\nmem\\nbuffers\\nswap 0 0 0');
+    console.log(env.FREE_OUTPUT || '              total        used        free      shared  buff/cache   available\\n' +
+        'Mem:         255000      150000       20000           0       85000       90000\\nSwap:             0           0           0');
 } else if (command === 'df') {
     console.log('Filesystem 1K-blocks Used Available Use% Mounted\\ndisk 10000 0 ' + (env.SPACE || '9000') + ' 0% .');
 } else if (command === 'awk') {
@@ -116,7 +117,7 @@ for (const command of ['nvram', 'ls', 'free', 'df', 'awk', 'chown', 'chmod', 'dd
 
 let cases = 0;
 function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, disable = false,
-    fstab = false, privateDirectoryExists = true, reuse = false, useDefault = false } = {}) {
+    fstab = false, privateDirectoryExists = true, reuse = false, useDefault = false, belowThreshold = false } = {}) {
     const disabled = disable || (useDefault && defaultSwapEnable !== '1');
     const directory = path.join(temporary, name);
     const privateDirectory = path.join(directory, '.asus-swap');
@@ -140,7 +141,8 @@ function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, 
     assert.ifError(result.error);
     assert.equal(result.status === 0, success, name + ': ' + result.stderr);
     const calls = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    const activates = success && !disabled && !env.ALREADY_ACTIVE && !env.THRESHOLD;
+    const skipped = env.THRESHOLD && !belowThreshold;
+    const activates = success && !disabled && !env.ALREADY_ACTIVE && !skipped;
     assert.equal(calls.some(call => call[0] === 'swapon'), activates, name);
     if (activates) {
         assert.equal(fs.statSync(target).mode & 0o777, 0o600, name);
@@ -150,7 +152,7 @@ function run(name, { mode = 0o755, setup = () => {}, env = {}, success = false, 
         assert.equal(calls[activation][1], target);
         assert.ok(calls.slice(0, activation).some(call => call[0] === 'mkswap'), name);
     }
-    if (success && !disabled && !env.THRESHOLD) {
+    if (success && !disabled && !skipped) {
         assert.equal(fs.statSync(privateDirectory).mode & 0o777, 0o700, name);
         assert.equal(fs.statSync(target).mode & 0o777, 0o600, name);
     }
@@ -191,6 +193,16 @@ try {
     run('bad-size', { env: { SWAP_SIZE: 'invalid' } });
     run('bad-threshold', { env: { THRESHOLD: 'invalid' } });
     run('threshold-skip', { success: true, env: { THRESHOLD: '0' } });
+    // available memory (90000 KiB) at or above the threshold: no swap
+    run('threshold-available-skip', { success: true, env: { THRESHOLD: '90000' } });
+    // available memory below the threshold: swap is created
+    run('threshold-low-memory', { success: true, belowThreshold: true, env: { THRESHOLD: '90001' } });
+    // older free without an "available" column falls back to "free"
+    run('threshold-old-free', { success: true, belowThreshold: true, env: { THRESHOLD: '30000',
+        FREE_OUTPUT: '             total       used       free     shared    buffers\nMem:        255000     235000      20000          0      10000\n-/+ buffers:     225000      30000\nSwap:            0          0          0' } });
+    // unparsable free output never skips swap
+    run('threshold-unknown-memory', { success: true, belowThreshold: true, env: { THRESHOLD: '1',
+        FREE_OUTPUT: 'garbage' } });
     for (const mode of [0o777, 0o775, 0o757, 0o1777]) run('writable-root-' + mode, { mode, success: true });
     run('existing', { success: true, setup: target => fs.writeFileSync(target, 'existing', { mode: 0o666 }) });
     run('symlink', { setup: target => fs.symlinkSync('/nonexistent', target) });
