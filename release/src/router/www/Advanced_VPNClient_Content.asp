@@ -2536,6 +2536,8 @@ function changePFS() {
 	<input type="hidden" name="ipsec_profile_client_3_ext" id="ipsec_profile_client_3_ext" value="">
 	<input type="hidden" name="ipsec_profile_client_4_ext" id="ipsec_profile_client_4_ext" value="">
 	<input type="hidden" name="ipsec_profile_client_5_ext" id="ipsec_profile_client_5_ext" value="">
+	<!-- client profiles always use tunnel mode -->
+	<input type="hidden" name="ipsec_transport" value="tunnel">
 	<div id="openvpnc_setting_ipsec" class="contentM_qis pop_div_bg" style="box-shadow: 1px 5px 10px #000;">
 	<table class="QISform_wireless" border=0 align="center" cellpadding="5" cellspacing="0">
 		<tr style="height:32px;">
@@ -2660,16 +2662,6 @@ function changePFS() {
 							<input type="text" class="input_6_table" name="ipsec_remote_port" maxlength="5" value="0" onKeyPress="return validator.isNumber(this,event)" autocomplete="off" autocorrect="off" autocapitalize="off">
 							<span style="color:#FC0">(0-65535)</span>
 						</td>
-					</tr>
-					<tr id="tr_net_transport">
-					<th><#DSL_Mode#> *</th>
-					<td>
-						<select name="ipsec_transport" class="input_option">
-							<option value="tunnel">Tunnel (Site-to-Site/Road Warrior)</option>
-							<option value="transport">Transport (Host-to-Host)</option>
-						</select>
-						<span style="color:#FC0;margin-left:10px;">Tunnel mode encapsulates entire IP packet (most common). Transport mode only encrypts payload.</span>
-					</td>
 					</tr>
 				</table>
 				<!-- Network table end-->
