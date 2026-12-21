@@ -321,15 +321,53 @@ static int _ipsec_director_selective_unit(void)
 	return nvram_match(key, "director") ? unit : 0;
 }
 
+/* Phase 2 encryption bits: AES-GCM / ChaCha20-Poly1305 (32/64/128) have no
+ * ESP transform in the router kernel, which only offers the CBC ciphers
+ * (bits 1-16) with HMAC. */
+#define IPSEC_ESP_AEAD_BITS	0xE0
+#define IPSEC_ESP_CBC_BITS	0x1F
+
+/* An enabled profile that offers only AEAD ciphers in Phase 2. Profiles that
+ * also offer a CBC cipher keep the kernel path: the AEAD ciphers are left out
+ * of their ESP proposal (ipsec_conf_phase2_set). */
+static int _ipsec_esp_aead_only(void)
+{
+	int type, i;
+
+	for (type = PROF_CLI; type < PROF_ALL; type++) {
+		for (i = 0; i < MAX_PROF_NUM; i++) {
+			if (prof[type][i].ipsec_conn_en == IPSEC_CONN_EN_UP &&
+			    (prof[type][i].encryption_p2_ext & IPSEC_ESP_AEAD_BITS) &&
+			    !(prof[type][i].encryption_p2_ext & IPSEC_ESP_CBC_BITS))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 /*
- * ipsec_kernel_mode=1: ESP in the kernel (XFRM) instead of userspace
- * libipsec through ipsec0. Kernel policies are not interface-bound, so the
- * per-client VPN Director selection cannot be honoured; fall back to
- * libipsec whenever it is in use.
+ * The ESP data path is chosen automatically: kernel XFRM, several times
+ * faster, unless something needs userspace libipsec through ipsec0:
+ *  - VPN Director per-client routing: kernel policies are not
+ *    interface-bound, so the per-client selection cannot be honoured;
+ *  - a profile offering only AES-GCM / ChaCha20-Poly1305 in Phase 2.
+ * nvram ipsec_datapath=libipsec forces userspace for troubleshooting.
+ * Returns why libipsec is needed, or NULL for the kernel data path.
  */
+static const char *_ipsec_libipsec_reason(void)
+{
+	if (nvram_match("ipsec_datapath", "libipsec"))
+		return "ipsec_datapath=libipsec";
+	if (_ipsec_director_selective_unit())
+		return "VPN Director per-client rules";
+	if (_ipsec_esp_aead_only())
+		return "only AES-GCM/ChaCha20-Poly1305 in Phase 2";
+	return NULL;
+}
+
 static int ipsec_kernel_mode(void)
 {
-	return nvram_get_int("ipsec_kernel_mode") && !_ipsec_director_selective_unit();
+	return _ipsec_libipsec_reason() == NULL;
 }
 
 static void _ipsec_director_config_snapshot(char *current, size_t size)
@@ -1069,6 +1107,7 @@ void rc_strongswan_conf_set()
 	FILE *fp;
 	char *user;
 	const char *install_table_rule;
+	const char *libipsec_reason;
 	int rc, kernel_mode;
 
 	fp = fopen("/etc/strongswan.conf", "w");
@@ -1109,9 +1148,12 @@ void rc_strongswan_conf_set()
 		nvram_get_int("ipsec_threads_num") ? : 16,
 		nvram_safe_get("lan_ifname"),
 		nvram_get_int("ipsec_log_level") ? : 1);
-	kernel_mode = ipsec_kernel_mode();
-	if (nvram_get_int("ipsec_kernel_mode") && !kernel_mode)
-		logmessage("rc_ipsec", "kernel IPsec mode not used: VPN Director per-client rules need libipsec");
+	libipsec_reason = _ipsec_libipsec_reason();
+	kernel_mode = !libipsec_reason;
+	if (libipsec_reason)
+		logmessage("rc_ipsec", "ESP data path: userspace libipsec (%s)", libipsec_reason);
+	else
+		logmessage("rc_ipsec", "ESP data path: kernel");
 	/* bypass-lan keeps LAN<->LAN (and router<->LAN) traffic out of kernel
 	 * policies such as a 0.0.0.0/0 tunnel; libipsec does not need it. */
 	fprintf(fp,
@@ -2152,8 +2194,13 @@ void ipsec_conf_phase1_set(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
 void ipsec_conf_phase2_set(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
 {
 	char str[IKE_PROPOSAL_BUF_SZ];
+	int encryption = prof[prof_type][prof_idx].encryption_p2_ext;
+
+	/* kernel data path: no AEAD ESP transforms, offer the CBC ciphers only */
+	if ((encryption & IPSEC_ESP_CBC_BITS) && ipsec_kernel_mode())
+		encryption &= IPSEC_ESP_CBC_BITS;
     fprintf(fp, "  keylife=%d\n", prof[prof_type][prof_idx].keylife_p2);
-	fprintf(fp, "  esp=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), prof[prof_type][prof_idx].encryption_p2_ext, prof[prof_type][prof_idx].hash_p2_ext, prof[prof_type][prof_idx].pfs_group, 1) + 1);
+	fprintf(fp, "  esp=%s!\n", get_ike_esp_bit_convert1(str, sizeof(str), encryption, prof[prof_type][prof_idx].hash_p2_ext, prof[prof_type][prof_idx].pfs_group, 1) + 1);
 	//fprintf(fp, "  esp=%s", get_ike_esp_bit_convert(str, sizeof(str), ENCRYPTION_TYPE_MAX_NUM, prof[prof_type][prof_idx].encryption_p2_ext, FLAG_IKE_ENCRYPT) + 1);
 	//fprintf(fp, "%s\n", get_ike_esp_bit_convert(str, sizeof(str), HASH_TYPE_MAX_NUM, prof[prof_type][prof_idx].hash_p2_ext, FLAG_ESP_HASH));
 
