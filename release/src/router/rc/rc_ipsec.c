@@ -748,6 +748,11 @@ void ipsec_prof_fill(int prof_idx, char *p_data, ipsec_prof_type_t prof_type)
     /*tunnel type: transport or tunnel*/
     p_tmp = &(prof[prof_type][prof_idx].tun_type[0]);
 	ipsec_profile_str_parse(p_end, p_tmp, sizeof(prof[prof_type][prof_idx].tun_type), &i);
+	/* Client profiles carry LAN subnets through the tunnel: transport mode
+	 * cannot do that and libipsec does not implement it. Older profiles may
+	 * still say "transport". */
+	if (prof_type == PROF_CLI)
+		strlcpy(p_tmp, "tunnel", sizeof(prof[prof_type][prof_idx].tun_type));
     p_end += i;
     /*virtual ip en */
     p_tmp = &(prof[prof_type][prof_idx].virtual_ip_en[0]);
