@@ -3186,11 +3186,21 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		 * built its rules; keep them in the IPsec rules file as well, which
 		 * is replayed on every firewall restart. Without the NAT exemption,
 		 * kernel-mode (XFRM) traffic from the router itself is masqueraded
-		 * to the WAN address, stops matching the policy and leaves in clear. */
-		fprintf(fp1, "iptables -t nat -D POSTROUTING -m policy --dir out --pol ipsec -j ACCEPT\n");
-		fprintf(fp1, "iptables -t nat -I POSTROUTING -m policy --dir out --pol ipsec -j ACCEPT\n");
-		fprintf(fp1, "iptables -D INPUT -m policy --dir in --pol ipsec -m state --state NEW -j ACCEPT\n");
-		fprintf(fp1, "iptables -I INPUT -m policy --dir in --pol ipsec -m state --state NEW -j ACCEPT\n");
+		 * to the WAN address, stops matching the policy and leaves in clear.
+		 * "--mode tunnel" keeps these rules distinct from the firewall's own,
+		 * so the -D lines never remove those. */
+		fprintf(fp1, "iptables -t nat -D POSTROUTING -m policy --dir out --pol ipsec --mode tunnel -j ACCEPT\n");
+		fprintf(fp1, "iptables -t nat -I POSTROUTING -m policy --dir out --pol ipsec --mode tunnel -j ACCEPT\n");
+		fprintf(fp1, "iptables -D INPUT -m policy --dir in --pol ipsec --mode tunnel -m state --state NEW -j ACCEPT\n");
+		/* An accept at the top of INPUT would precede the IPsec server's
+		 * per-pool client restrictions (ipsec_block_intranet). With the server
+		 * enabled the firewall already has this accept, after those rules. */
+		if (!nvram_get_int("ipsec_server_enable")
+#ifdef RTCONFIG_INSTANT_GUARD
+		    && !nvram_get_int("ipsec_ig_enable")
+#endif
+		   )
+			fprintf(fp1, "iptables -I INPUT -m policy --dir in --pol ipsec --mode tunnel -m state --state NEW -j ACCEPT\n");
 
 		modprobe("ah4");
 		modprobe("esp4");
