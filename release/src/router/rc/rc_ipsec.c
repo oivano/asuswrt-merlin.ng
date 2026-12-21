@@ -1229,10 +1229,52 @@ void rc_ipsec_pki_gen_exec(uint32_t idx)
     return;
 }
 
+/*
+ * State a charon leaves behind when it dies or is killed instead of shutting
+ * down: its pid files (starter then refuses to start a new one), the routes
+ * it installed in table 220 (a "default ... src <LAN address>" route makes the
+ * router send its own traffic from the LAN address, which the killswitch
+ * rejects and which otherwise leaves the WAN untunnelled), and kernel XFRM
+ * policies and SAs (in kernel mode a stale policy for the local subnet
+ * swallows LAN traffic into an SA nobody serves). Only run once no charon is
+ * left: all of it belongs to charon, which reinstalls what it needs.
+ */
+static void _ipsec_write_charon_cleanup(FILE *fp)
+{
+	fprintf(fp,
+		"rm -f /var/run/charon.* /var/run/starter.*\n"
+		"ip route flush table 220 >/dev/null 2>&1\n"
+		"ip xfrm policy flush >/dev/null 2>&1\n"
+		"ip xfrm state flush >/dev/null 2>&1\n");
+}
+
+/* Stop charon for good: "ipsec stop", then wait for charon and starter to
+ * exit (starter itself gives charon ~8 s before SIGKILL), kill what is left,
+ * and clean up. A restart that starts while the old charon still runs is how
+ * two charon processes end up side by side. */
+static void _ipsec_write_charon_stop(FILE *fp)
+{
+	fprintf(fp,
+		"ipsec stop > /dev/null 2>&1\n"
+		"n=0\n"
+		"while { pidof charon || pidof starter; } >/dev/null 2>&1 && [ $n -lt 10 ]; do sleep 1; n=$((n+1)); done\n"
+		"killall -9 charon starter >/dev/null 2>&1\n");
+	_ipsec_write_charon_cleanup(fp);
+}
+
+static void _ipsec_write_charon_start(FILE *fp)
+{
+	/* leftovers of a charon that crashed or was killed outside rc */
+	fprintf(fp, "if ! pidof charon >/dev/null 2>&1; then\n");
+	_ipsec_write_charon_cleanup(fp);
+	fprintf(fp, "fi\n");
+	fprintf(fp, "ipsec start > /dev/null 2>&1\n");
+}
+
 void rc_ipsec_start(FILE *fp)
 {
     if(NULL != fp){
-        fprintf(fp,"ipsec start > /dev/null 2>&1 \n");
+        _ipsec_write_charon_start(fp);
 #if defined(RTCONFIG_QUICKSEC)
 		fprintf(fp, "quicksecpm -f /tmp/quicksecpm.xml -O /tmp/quicksecpm.log -d\n");
 #endif
@@ -1262,9 +1304,11 @@ void rc_ipsec_down(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
 void rc_ipsec_restart(FILE *fp)
 {
     if(NULL != fp){
-        /*to do this command after ipsec reload command has been exec*/
-        fprintf(fp, "ipsec restart > /dev/null 2>&1\n"
-        		"sleep 3 > /dev/null 2>&1\n");
+        /* stop and start explicitly: "ipsec restart" starts the new charon
+         * whether or not the old one is gone */
+        _ipsec_write_charon_stop(fp);
+        _ipsec_write_charon_start(fp);
+        fprintf(fp, "sleep 3 > /dev/null 2>&1\n");
     }
     return;
 }
@@ -1297,10 +1341,7 @@ void rc_ipsec_stop(FILE *fp)
 {
     if(NULL != fp){
         /*Disabled ipsec*/
-        fprintf(fp, "ipsec stop > /dev/null 2>&1\n"
-				"killall charon\n"
-				"rm -f /var/run/charon.*\n"
-        		"sleep 1 > /dev/null 2>&1\n");
+        _ipsec_write_charon_stop(fp);
 #if defined(RTCONFIG_QUICKSEC)
 		//fprintf(fp, "killall quicksecpm\n");
 #endif
@@ -3203,7 +3244,8 @@ static int _ipsec_killswitch_ifname_valid(const char *ifname)
  * place before a tunnel first comes up and also stop running flows when it
  * goes down. Traffic from a profile's local subnet to its remote subnet that
  * would leave a WAN interface unencrypted (no IPsec policy matched) is
- * rejected, forwarded and router-originated alike. While the tunnel is up
+ * rejected, forwarded and router-originated alike (the router's own DNS,
+ * TCP/UDP port 53, excepted). While the tunnel is up
  * the kernel data path encrypts that traffic and libipsec sends it through
  * ipsec0, so the rules only take effect when the tunnel is down. IKE/ESP
  * from the router use the WAN address and are not affected.
@@ -3213,7 +3255,7 @@ void ipsec_write_killswitch_rules(FILE *fp)
 	char local[SZ_128BUF], remote[SZ_128BUF], remotes[SZ_128BUF], name[32];
 	char wans[WAN_UNIT_MAX][IFNAMSIZ];
 	char *lnext, *rnext, *l, *r;
-	const char *chains[] = { "FORWARD", "OUTPUT" };
+	const char *router_protos[] = { "-p tcp ! --dport 53", "-p udp ! --dport 53", "-p icmp" };
 	int unit, nwan = 0, w, c, dup;
 
 	for (unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; unit++) {
@@ -3250,10 +3292,16 @@ void ipsec_write_killswitch_rules(FILE *fp)
 					continue;
 				if (len)
 					snprintf(dst, sizeof(dst), " -d %s", net);
-				for (w = 0; w < nwan; w++)
-					for (c = 0; c < 2; c++)
-						fprintf(fp, "-A %s -s %s%s -o %s -m policy --dir out --pol none -j REJECT\n",
-							chains[c], src, dst, wans[w]);
+				for (w = 0; w < nwan; w++) {
+					fprintf(fp, "-A FORWARD -s %s%s -o %s -m policy --dir out --pol none -j REJECT\n",
+						src, dst, wans[w]);
+					/* The router's own resolver must keep working, or a
+					 * gateway given by name can never be reached again:
+					 * DNS is left out of the router rules. */
+					for (c = 0; c < 3; c++)
+						fprintf(fp, "-A OUTPUT -s %s%s -o %s %s -m policy --dir out --pol none -j REJECT\n",
+							src, dst, wans[w], router_protos[c]);
+				}
 			}
 		}
 	}
