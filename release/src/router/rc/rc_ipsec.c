@@ -3134,6 +3134,153 @@ static void rc_strongswan_plugin_set()
 static int _ipsec_director_rules_update(int unit);
 #endif
 
+/* "a.b.c.d/len" (host bits allowed, as profiles store e.g. 192.168.1.1/24)
+ * -> "network/len"; *len_out gets the prefix length. */
+static int _ipsec_killswitch_prefix(const char *in, char *out, size_t size, int *len_out)
+{
+	char host[INET_ADDRSTRLEN], net[INET_ADDRSTRLEN], tail;
+	struct in_addr address;
+	int len;
+
+	if (sscanf(in, "%15[0-9.]/%d%c", host, &len, &tail) != 2 || len < 0 || len > 32 ||
+	    inet_pton(AF_INET, host, &address) != 1)
+		return 0;
+	address.s_addr &= len ? htonl(0xffffffffU << (32 - len)) : 0;
+	if (!inet_ntop(AF_INET, &address, net, sizeof(net)))
+		return 0;
+	snprintf(out, size, "%s/%d", net, len);
+	*len_out = len;
+	return 1;
+}
+
+/*
+ * Killswitch of client profile <unit> (1-based): enabled in nvram, a
+ * net-to-net client that is set to connect, in "Redirect all" mode. With
+ * VPN Director, clients that are not routed through the tunnel use the WAN
+ * legitimately, so no killswitch applies. Copies the profile's local and
+ * remote subnet lists (comma separated). prof[] is parsed into and restored,
+ * so callers outside the IPsec code (the firewall) see no side effect.
+ */
+static int _ipsec_killswitch_profile(int unit, char *local, size_t local_size,
+		char *remote, size_t remote_size)
+{
+	char name[40], buf[SZ_BUF];
+	struct ipsec_prof_s saved;
+	int active;
+
+	snprintf(name, sizeof(name), "ipsec_client%d_killswitch", unit);
+	if (!nvram_match(name, "1"))
+		return 0;
+	snprintf(name, sizeof(name), "ipsec_client%d_routing_mode", unit);
+	if (nvram_match(name, "director"))
+		return 0;
+	snprintf(name, sizeof(name), "ipsec_profile_client_%d", unit);
+	strlcpy(buf, nvram_safe_get(name), sizeof(buf));
+	if (!*buf)
+		return 0;
+
+	memcpy(&saved, &prof[PROF_CLI][unit - 1], sizeof(saved));
+	ipsec_prof_fill(unit - 1, buf, PROF_CLI);
+	active = prof[PROF_CLI][unit - 1].vpn_type == VPN_TYPE_NET_NET_CLI &&
+		 prof[PROF_CLI][unit - 1].ipsec_conn_en == IPSEC_CONN_EN_UP;
+	strlcpy(local, prof[PROF_CLI][unit - 1].local_subnet, local_size);
+	strlcpy(remote, prof[PROF_CLI][unit - 1].remote_subnet, remote_size);
+	memcpy(&prof[PROF_CLI][unit - 1], &saved, sizeof(saved));
+	return active;
+}
+
+static int _ipsec_killswitch_ifname_valid(const char *ifname)
+{
+	size_t len = strlen(ifname);
+
+	return len > 0 && len < IFNAMSIZ &&
+	       strspn(ifname, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == len;
+}
+
+/*
+ * Filter-table rules (iptables-restore syntax) for every active killswitch.
+ * The firewall writes them before its ESTABLISHED accept, so they are in
+ * place before a tunnel first comes up and also stop running flows when it
+ * goes down. Traffic from a profile's local subnet to its remote subnet that
+ * would leave a WAN interface unencrypted (no IPsec policy matched) is
+ * rejected, forwarded and router-originated alike. While the tunnel is up
+ * the kernel data path encrypts that traffic and libipsec sends it through
+ * ipsec0, so the rules only take effect when the tunnel is down. IKE/ESP
+ * from the router use the WAN address and are not affected.
+ */
+void ipsec_write_killswitch_rules(FILE *fp)
+{
+	char local[SZ_128BUF], remote[SZ_128BUF], remotes[SZ_128BUF], name[32];
+	char wans[WAN_UNIT_MAX][IFNAMSIZ];
+	char *lnext, *rnext, *l, *r;
+	const char *chains[] = { "FORWARD", "OUTPUT" };
+	int unit, nwan = 0, w, c, dup;
+
+	for (unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; unit++) {
+		const char *ifname;
+
+		snprintf(name, sizeof(name), "wan%d_gw_ifname", unit);
+		ifname = nvram_safe_get(name);
+		if (!_ipsec_killswitch_ifname_valid(ifname))
+			continue;
+		for (dup = 0, w = 0; w < nwan; w++)
+			dup |= !strcmp(wans[w], ifname);
+		if (!dup)
+			strlcpy(wans[nwan++], ifname, sizeof(wans[0]));
+	}
+	if (!nwan)
+		return;
+
+	for (unit = 1; unit <= MAX_PROF_NUM; unit++) {
+		if (!_ipsec_killswitch_profile(unit, local, sizeof(local), remote, sizeof(remote)))
+			continue;
+		lnext = local;
+		while ((l = strsep(&lnext, ",")) != NULL) {
+			char src[INET_ADDRSTRLEN + 4];
+			int len;
+
+			if (!_ipsec_killswitch_prefix(l, src, sizeof(src), &len) || !len)
+				continue;
+			strlcpy(remotes, remote, sizeof(remotes));
+			rnext = remotes;
+			while ((r = strsep(&rnext, ",")) != NULL) {
+				char net[INET_ADDRSTRLEN + 4], dst[INET_ADDRSTRLEN + 8] = "";
+
+				if (!_ipsec_killswitch_prefix(r, net, sizeof(net), &len))
+					continue;
+				if (len)
+					snprintf(dst, sizeof(dst), " -d %s", net);
+				for (w = 0; w < nwan; w++)
+					for (c = 0; c < 2; c++)
+						fprintf(fp, "-A %s -s %s%s -o %s -m policy --dir out --pol none -j REJECT\n",
+							chains[c], src, dst, wans[w]);
+			}
+		}
+	}
+}
+
+/* Restart the firewall when the set of active killswitches changes: saving,
+ * starting or stopping a client profile only reaches rc_ipsec_set. */
+static void _ipsec_killswitch_sync(void)
+{
+	static char previous[MAX_PROF_NUM * (2 * SZ_128BUF + 8)];
+	static int known;
+	char current[sizeof(previous)], local[SZ_128BUF], remote[SZ_128BUF], item[2 * SZ_128BUF + 8];
+	int unit;
+
+	current[0] = '\0';
+	for (unit = 1; unit <= MAX_PROF_NUM; unit++) {
+		if (!_ipsec_killswitch_profile(unit, local, sizeof(local), remote, sizeof(remote)))
+			continue;
+		snprintf(item, sizeof(item), "%d|%s|%s;", unit, local, remote);
+		strlcat(current, item, sizeof(current));
+	}
+	if (known && strcmp(current, previous))
+		start_firewall(wan_primary_ifunit(), 0);
+	strlcpy(previous, current, sizeof(previous));
+	known = 1;
+}
+
 void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 {
     static bool ipsec_start_en = FALSE;
@@ -3537,6 +3684,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		logmessage("ipsec", "Unable to save VPN Director runtime state");
 	DBG(("rc_ipsec_down_stat<<<< CLI: 0x%x, SVR: 0x%x\n", cur_bitmap_en_p[PROF_CLI],cur_bitmap_en_p[PROF_SVR]));
 	run_ipsec_firewall_scripts();
+	_ipsec_killswitch_sync();
 #ifdef RTCONFIG_UPNPC_NEW
 	add_upnp_port(UPNPC_TYPE_UDP);
 #endif /* RTCONFIG_UPNPC_NEW */

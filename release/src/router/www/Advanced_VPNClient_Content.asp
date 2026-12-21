@@ -1432,7 +1432,12 @@ function gen_subnet_del(_type) {
 	subnet_input_obj.onclick = function() { del_subnet_item(this, _type);};
 	return subnet_input_obj;
 }
+function ipsec_killswitch_field() {
+	var unit = document.ipsec_form.ipsec_profile_item.value.split("_")[3];
+	return document.ipsec_form["ipsec_client" + unit + "_killswitch"];
+}
 function initialIPSecProfile() {
+	document.ipsec_form.ipsec_killswitch_ui.checked = false;
 	if(ipsec_profile_client_1 == "")
 		document.ipsec_form.ipsec_profile_item.value = "ipsec_profile_client_1";
 	else if(ipsec_profile_client_2 == "")
@@ -1664,6 +1669,7 @@ function UpdatePSecProfile(array, array_ext) {
 		document.ipsec_form.ipsec_transport.value = "tunnel"; // Default to tunnel
 	}
 
+	document.ipsec_form.ipsec_killswitch_ui.checked = (ipsec_killswitch_field() && ipsec_killswitch_field().value == "1");
 	settingRadioItemCheck(document.ipsec_form.ipsec_ike, array[17]);
 	changeIKEVersion();
 	document.ipsec_form.ipsec_keylife_p1.value = array[23];
@@ -2114,6 +2120,8 @@ function save_ipsec_profile_panel() {
 
 		document.getElementById(document.ipsec_form.ipsec_profile_item.value).value = result;
 		document.getElementById(document.ipsec_form.ipsec_profile_item.value + "_ext").value = result_ext;
+		if (ipsec_killswitch_field())
+			ipsec_killswitch_field().value = document.ipsec_form.ipsec_killswitch_ui.checked ? "1" : "0";
 
 		document.ipsec_form.submit();
 
@@ -2538,6 +2546,11 @@ function changePFS() {
 	<input type="hidden" name="ipsec_profile_client_5_ext" id="ipsec_profile_client_5_ext" value="">
 	<!-- client profiles always use tunnel mode -->
 	<input type="hidden" name="ipsec_transport" value="tunnel">
+	<input type="hidden" name="ipsec_client1_killswitch" value="<% nvram_get("ipsec_client1_killswitch"); %>">
+	<input type="hidden" name="ipsec_client2_killswitch" value="<% nvram_get("ipsec_client2_killswitch"); %>">
+	<input type="hidden" name="ipsec_client3_killswitch" value="<% nvram_get("ipsec_client3_killswitch"); %>">
+	<input type="hidden" name="ipsec_client4_killswitch" value="<% nvram_get("ipsec_client4_killswitch"); %>">
+	<input type="hidden" name="ipsec_client5_killswitch" value="<% nvram_get("ipsec_client5_killswitch"); %>">
 	<div id="openvpnc_setting_ipsec" class="contentM_qis pop_div_bg" style="box-shadow: 1px 5px 10px #000;">
 	<table class="QISform_wireless" border=0 align="center" cellpadding="5" cellspacing="0">
 		<tr style="height:32px;">
@@ -2661,6 +2674,13 @@ function changePFS() {
 						<td>
 							<input type="text" class="input_6_table" name="ipsec_remote_port" maxlength="5" value="0" onKeyPress="return validator.isNumber(this,event)" autocomplete="off" autocorrect="off" autocapitalize="off">
 							<span style="color:#FC0">(0-65535)</span>
+						</td>
+					</tr>
+					<tr id="tr_net_killswitch">
+						<th>Killswitch<!--untranslated--></th>
+						<td>
+							<input type="checkbox" name="ipsec_killswitch_ui" id="ipsec_killswitch_ui" class="input">
+							<label for="ipsec_killswitch_ui">Block traffic to the remote subnet if the tunnel is down<!--untranslated--></label>
 						</td>
 					</tr>
 				</table>
