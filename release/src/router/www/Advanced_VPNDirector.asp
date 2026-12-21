@@ -189,7 +189,10 @@ function show_ipsec_director_modes() {
 			.css({"text-align": "left", "padding-left": "10px"})
 			.text(profile.active ? "Connecting" : "Disconnected");
 		row.append(statusCell);
-		row.append($('<td>').css({"text-align": "left", "padding-left": "10px"}).append(select));
+		var modeCell = $('<td>').css({"text-align": "left", "padding-left": "10px"}).append(select);
+		if (profile.killswitch)
+			modeCell.append($('<span>').addClass("hint-color").text(" + killswitch"));
+		row.append(modeCell);
 		var action = $('<span>').attr("id", "ipsec_action_" + unit)
 			.css({"text-decoration": "underline", "cursor": "pointer"})
 			.text(profile.active ? "Stop Client" : "Start Client")

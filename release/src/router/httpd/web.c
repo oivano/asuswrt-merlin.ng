@@ -18128,6 +18128,8 @@ do_get_ipsec_director_profiles_cgi(char *url, FILE *stream)
 		snprintf(mode_key, sizeof(mode_key), "ipsec_client%d_routing_mode", i);
 		json_object_object_add(item, "mode", json_object_new_string(
 			nvram_match(mode_key, "director") ? "director" : "full"));
+		snprintf(mode_key, sizeof(mode_key), "ipsec_client%d_killswitch", i);
+		json_object_object_add(item, "killswitch", json_object_new_boolean(nvram_match(mode_key, "1")));
 		json_object_array_add(profiles, item);
 	}
 	websWrite(stream, "%s", json_object_to_json_string_ext(profiles, JSON_C_TO_STRING_PLAIN));

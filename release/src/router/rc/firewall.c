@@ -3171,6 +3171,7 @@ start_default_filter(int lanunit)
 	write_guest_hairpin_drop_rule(fp, lan_if, BIT_GUEST_IPV4);
 #ifdef RTCONFIG_IPSEC
 	write_ipsec_server_client_rules(fp);
+	ipsec_write_killswitch_rules(fp);
 #endif
 
 #if defined(RTCONFIG_SWITCH_QCA8075_QCA8337_PHY_AQR107_AR8035_QCA8033)
@@ -4050,6 +4051,7 @@ filter_setting(int wan_unit, char *lan_if, char *lan_ip, char *logaccept, char *
 #endif
 #ifdef RTCONFIG_IPSEC
 	write_ipsec_server_client_rules(fp);
+	ipsec_write_killswitch_rules(fp);
 #endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
@@ -5599,6 +5601,7 @@ filter_setting2(char *lan_if, char *lan_ip, char *logaccept, char *logdrop)
 #endif
 #ifdef RTCONFIG_IPSEC
 	write_ipsec_server_client_rules(fp);
+	ipsec_write_killswitch_rules(fp);
 #endif
 
 #ifdef RTCONFIG_PROTECTION_SERVER
@@ -8278,6 +8281,8 @@ static int apply_filter_fallback(int ipv6)
 #ifdef RTCONFIG_IPSEC
 			if (!ipv6)
 				write_ipsec_server_client_rules(fp);
+			if (!ipv6)
+				ipsec_write_killswitch_rules(fp);
 #endif
 			fprintf(fp, "-A INPUT -i lo -j ACCEPT\n-A FORWARD -i lo -o lo -j ACCEPT\n");
 			fprintf(fp, "-A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT\n-A FORWARD -m state --state RELATED,ESTABLISHED -j ACCEPT\n");

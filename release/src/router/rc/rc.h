@@ -1659,6 +1659,7 @@ extern void rc_ipsec_nvram_convert_check(void);
 extern void rc_ipsec_config_init(void);
 extern int rc_ipsec_client_profile_enabled(void);
 extern void run_ipsec_firewall_scripts(void);
+extern void ipsec_write_killswitch_rules(FILE *fp);
 extern int ipsec_updown_main(int argc, char *argv[]);
 #endif
 
