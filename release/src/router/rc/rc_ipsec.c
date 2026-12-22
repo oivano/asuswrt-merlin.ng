@@ -3438,6 +3438,22 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		 * so the -D lines never remove those. */
 		fprintf(fp1, "iptables -t nat -D POSTROUTING -m policy --dir out --pol ipsec --mode tunnel -j ACCEPT\n");
 		fprintf(fp1, "iptables -t nat -I POSTROUTING -m policy --dir out --pol ipsec --mode tunnel -j ACCEPT\n");
+		/* TCP through a tunnel: ESP(-in-UDP) adds up to ~80 bytes, so a full
+		 * 1460 MSS fragments the outer packets. No other rule clamps it for an
+		 * Ethernet WAN (the generic clamp exists only with PPPoE/PPTP/L2TP or
+		 * jumbo frames on), and jumbo LAN hosts offer 8960. Kernel data path:
+		 * policy match; libipsec: the ipsec0 interface. */
+		{
+			static const char *ipsec_mss_match[] = {
+				"-m policy --pol ipsec --dir out", "-m policy --pol ipsec --dir in",
+				"-o ipsec+", "-i ipsec+" };
+			int m;
+
+			for (m = 0; m < 4; m++) {
+				fprintf(fp1, "iptables -t mangle -D FORWARD %s -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:65535 -j TCPMSS --set-mss 1360\n", ipsec_mss_match[m]);
+				fprintf(fp1, "iptables -t mangle -I FORWARD %s -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:65535 -j TCPMSS --set-mss 1360\n", ipsec_mss_match[m]);
+			}
+		}
 		fprintf(fp1, "iptables -D INPUT -m policy --dir in --pol ipsec --mode tunnel -m state --state NEW -j ACCEPT\n");
 		/* An accept at the top of INPUT would precede the IPsec server's
 		 * per-pool client restrictions (ipsec_block_intranet). With the server
@@ -3552,11 +3568,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 								}
 #endif
 							}
-							/* to fix host-to-net some android device can't access some website. ex. www.sogi.com.tw */
-							fprintf(fp1, "iptables -t mangle -D FORWARD -m policy --pol ipsec --dir in -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:1536 -j TCPMSS --set-mss 1360\n");
-							fprintf(fp1, "iptables -t mangle -D FORWARD -m policy --pol ipsec --dir out -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:1536 -j TCPMSS --set-mss 1360\n");
-							fprintf(fp1, "iptables -t mangle -A FORWARD -m policy --pol ipsec --dir in -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:1536 -j TCPMSS --set-mss 1360\n");
-							fprintf(fp1, "iptables -t mangle -A FORWARD -m policy --pol ipsec --dir out -p tcp -m tcp --tcp-flags SYN,RST SYN -m tcpmss --mss 1361:1536 -j TCPMSS --set-mss 1360\n");
+							/* MSS clamp for all tunnels: see the IPsec rules above */
 						}
 						else{
 							/* Net to Net */

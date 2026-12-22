@@ -341,6 +341,7 @@ static int et_start(struct sk_buff *skb, struct net_device *dev);
 static void et_sendnext(et_info_t *et);
 static struct net_device_stats *et_get_stats(struct net_device *dev);
 static int et_set_mac_address(struct net_device *dev, void *addr);
+static int et_change_mtu(struct net_device *dev, int new_mtu);
 static void et_set_multicast_list(struct net_device *dev);
 static void _et_watchdog(struct net_device *data);
 static void et_watchdog(ulong data);
@@ -388,6 +389,7 @@ static const struct net_device_ops et_netdev_ops = {
 	.ndo_start_xmit = et_start,
 	.ndo_get_stats = et_get_stats,
 	.ndo_set_mac_address = et_set_mac_address,
+	.ndo_change_mtu = et_change_mtu,
 	.ndo_set_multicast_list = et_set_multicast_list,
 	.ndo_do_ioctl = et_ioctl,
 };
@@ -2193,6 +2195,24 @@ et_set_mac_address(struct net_device *dev, void *addr)
 	bcopy(sa->sa_data, dev->dev_addr, ETHER_ADDR_LEN);
 	bcopy(dev->dev_addr, &et->etc->cur_etheraddr, ETHER_ADDR_LEN);
 
+	return 0;
+}
+
+/*
+ * The MAC takes frames of at most ETHER_MAX_LEN + 32 bytes (rxmaxlength in
+ * etcgmac.c/etc47xx.c, and the chiptx length check), FCS and one VLAN tag
+ * included. Without this check the kernel accepted any MTU (e.g. 9000 with
+ * jumbo frames on), and larger frames were then dropped without a trace.
+ * The limit still leaves room for PPPoE MRU/MTU 1500 (RFC 4638, MTU + 8).
+ */
+#define ET_MAX_MTU	(ETHER_MAX_LEN + 32 - ETHER_HDR_LEN - ETHER_CRC_LEN - VLAN_TAG_LEN)
+
+static int
+et_change_mtu(struct net_device *dev, int new_mtu)
+{
+	if (new_mtu < 68 || new_mtu > ET_MAX_MTU)
+		return -EINVAL;
+	dev->mtu = new_mtu;
 	return 0;
 }
 
