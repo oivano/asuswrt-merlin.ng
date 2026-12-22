@@ -238,6 +238,9 @@ function initial(){
 
 	if(no_jumbo_frame_support)
 		$("#jumbo_tr").hide();
+	/* older Broadcom (et/GMAC) routers: the CPU port takes 1500-byte frames */
+	else if(!hnd_support && !qca_support && !lantiq_support)
+		$("#jumbo_lan_only_hint").show();
 }
 
 function applyRule(){
@@ -391,6 +394,7 @@ function check_bonding_policy(obj){
 														<option class="content_input_fd" value="0" <% nvram_match("jumbo_frame_enable", "0","selected"); %>><#WLANConfig11b_WirelessCtrl_buttonname#></option>
 														<option class="content_input_fd" value="1" <% nvram_match("jumbo_frame_enable", "1","selected"); %>><#WLANConfig11b_WirelessCtrl_button1name#></option>
 													</select>
+													<div id="jumbo_lan_only_hint" style="display:none;margin-top:4px;color:#FFCC00;">Applies to traffic between wired LAN ports only; the router itself, Wi-Fi and the WAN stay at 1500 bytes.<!--untranslated--></div>
 												</td>
 											</tr>
 
