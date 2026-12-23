@@ -2634,8 +2634,8 @@ TRACE_PT("3g begin with %s.\n", wan_ifname);
 		 || nvram_get_int("ipsec_ig_enable")
 #endif
 		) {
-		wait_ntp_repeat(WAIT_FOR_NTP_READY_TIME, WAIT_FOR_NTP_READY_LOOP); //wait for ntp_ready, for rc_ipsec_config_init().
-		rc_ipsec_config_init();
+		/* starts once the clock is set, see rc_ipsec_clock_set() */
+		rc_ipsec_wan_start();
 		start_dnsmasq();
 	}
 #endif
@@ -4221,8 +4221,8 @@ NOIP:
 		 || nvram_get_int("ipsec_ig_enable")
 #endif
 		) {
-		wait_ntp_repeat(WAIT_FOR_NTP_READY_TIME, WAIT_FOR_NTP_READY_LOOP); //wait for ntp_ready, for rc_ipsec_config_init().
-		rc_ipsec_config_init();
+		/* starts once the clock is set, see rc_ipsec_clock_set() */
+		rc_ipsec_wan_start();
 		start_dnsmasq();
 	}
 #endif
