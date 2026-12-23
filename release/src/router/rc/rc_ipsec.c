@@ -1121,6 +1121,18 @@ void rc_ipsec_secrets_init()
 }
 */
 
+/*
+ * make_before_break = no: an IKEv2 reauthentication (every ikelifetime) then
+ * takes the old SAs down before the new ones come up. strongSwan 6 defaults
+ * to the opposite order, and the tunnel "down" hook (ipsec_updown) that runs
+ * after the new tunnel's "up" removes what both share: the LAN route in
+ * table 220, the peer route and the VPN Director policy. LAN traffic then
+ * fails until the tunnel is restarted.
+ *
+ * retry_initiate_interval: a gateway given by name that cannot be resolved
+ * when the tunnel is initiated (DNS not up yet after boot or a WAN change)
+ * otherwise ends the attempt for good ("initiate aborted").
+ */
 void rc_strongswan_conf_set()
 {
 	FILE *fp;
@@ -1145,6 +1157,8 @@ void rc_strongswan_conf_set()
 		"	user = %s\n"
 		"	threads = %d\n"
 		"	send_vendor_id = yes\n"
+		"	make_before_break = no\n"
+		"	retry_initiate_interval = 30\n"
 		"	ikesa_limit = 1024\n"
 		"	init_limit_half_open = 1000\n"
 		"	ikesa_table_size = 256\n"
@@ -1451,9 +1465,10 @@ void rc_ipsec_restart(FILE *fp)
 void rc_ipsec_reload(FILE *fp)
 {
     if(NULL != fp){
-        /* to do this command after ipsec config has been modified */
-        /* and ipsec pthread has already run                       */
-        fprintf(fp, "ipsec reload > /dev/null 2>&1\n"
+        /* apply ipsec.conf changes: "update" (SIGHUP) adds, replaces or
+         * removes only the conns that changed; "reload" deleted and re-added
+         * every conn and re-initiated each auto=start one on every call */
+        fprintf(fp, "ipsec update > /dev/null 2>&1\n"
         		"sleep 1 > /dev/null 2>&1\n");
     }
 #if defined(RTCONFIG_QUICKSEC)
@@ -3480,15 +3495,17 @@ void ipsec_write_killswitch_rules(FILE *fp)
  * firewall installed: saving, starting or stopping a client profile only
  * reaches rc_ipsec_set, possibly in a process that never saw the earlier
  * state, so compare with what ipsec_write_killswitch_rules() recorded. */
-static void _ipsec_killswitch_sync(void)
+static int _ipsec_killswitch_sync(void)
 {
 	char current[IPSEC_KILLSWITCH_SIG_SZ], installed[IPSEC_KILLSWITCH_SIG_SZ];
 
 	_ipsec_killswitch_signature(current, sizeof(current));
 	if (f_read_string(IPSEC_KILLSWITCH_STATE, installed, sizeof(installed)) < 0)
 		installed[0] = '\0';
-	if (strcmp(current, installed))
-		start_firewall(wan_primary_ifunit(), 0);
+	if (!strcmp(current, installed))
+		return 0;
+	start_firewall(wan_primary_ifunit(), 0);
+	return 1;
 }
 
 /*
@@ -3518,7 +3535,7 @@ static int _ipsec_enabled(void)
 /* WAN (re)connected: start or reconfigure IPsec, once the clock is set */
 void rc_ipsec_wan_start(void)
 {
-	char cmd[160];
+	char cmd[256];
 	char *argv[] = { "sh", "-c", cmd, NULL };
 	pid_t pid;
 
@@ -3529,7 +3546,12 @@ void rc_ipsec_wan_start(void)
 			return;
 		f_write_string(IPSEC_WAIT_CLOCK, "", 0, 0600);
 		logmessage("ipsec", "waiting for the clock (NTP) before starting IPsec, at most %d s", IPSEC_CLOCK_FALLBACK);
-		snprintf(cmd, sizeof(cmd), "sleep %d; [ \"$(nvram get ntp_ready)\" = 1 ] || service ipsec_clock_set",
+		/* until the clock is set or the fallback time is over; then start
+		 * IPsec if nothing did: rc drops an event ("skip the event") when
+		 * it is busy for long, ipsec_clock_set from ntpd included */
+		snprintf(cmd, sizeof(cmd),
+			"n=0; while [ $n -lt %d ] && [ \"$(nvram get ntp_ready)\" != 1 ]; do sleep 5; n=$((n+5)); done; "
+			"sleep 10; pidof charon >/dev/null || service ipsec_clock_set",
 			IPSEC_CLOCK_FALLBACK);
 		/* in the background: eval() waits, and the caller holds up
 		 * udhcpc_wan (and start_ntpd behind it) meanwhile */
@@ -3573,7 +3595,24 @@ void rc_ipsec_clock_set(void)
 	ipsec_run_script(FILE_PATH_IPSEC_PRIVATE_DIR "/ipsec_clock.sh");
 }
 
+static void _rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type);
+
+/*
+ * rc_ipsec_set() runs in rc (service events, the NTP hook) and in the WAN
+ * up/down handlers, each its own process. It rewrites the IPsec config,
+ * script and rules files and runs them: one at a time, or one process runs
+ * a file the other has just emptied.
+ */
 void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
+{
+	int lock = file_lock("ipsec-set");
+
+	_rc_ipsec_set(conn_status, prof_type);
+	if (lock >= 0)
+		file_unlock(lock);
+}
+
+static void _rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 {
     static bool ipsec_start_en = FALSE;
     static bool ipsec_init_done = FALSE;
@@ -3593,6 +3632,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	/* charon state before this call's script runs (it runs at the end) */
 	int charon_was_running = pids("charon") ? 1 : 0;
 	int charon_started = 0;	/* by this call's script */
+	int clock_hold;
 	char tmpStr[20];
 	char director_snapshot[8192] = {0};
 /* moved to firewall
@@ -3630,7 +3670,9 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		return;
 	}
 
-	if ((fp1 = ipsec_script_open(FILE_PATH_IPSEC_IPTABLES_RULE, 0)) == NULL){
+	/* written aside and renamed when complete: the firewall replays this
+	 * file on every restart, also while it is being rewritten here */
+	if ((fp1 = ipsec_script_open(FILE_PATH_IPSEC_IPTABLES_RULE ".new", 0)) == NULL){
 		DBG(("OPEN %s FAIL!!\n", FILE_PATH_IPSEC_IPTABLES_RULE));
 		fclose(fp);
 		return;
@@ -3638,7 +3680,11 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		
 //#if 0
 		charon_start_written = 0;
-		if(FALSE == ipsec_start_en){
+		/* a settings change (e.g. VPN Director routing at boot) does not
+		 * start charon before NTP: WAN up / the clock set start it then,
+		 * and SAs made before the clock jump expire at it */
+		clock_hold = (conn_status == IPSEC_SET && !nvram_get_int("ntp_ready"));
+		if(FALSE == ipsec_start_en && !clock_hold){
 		if (!pids("charon"))
 			rc_ipsec_start(fp);
         ipsec_start_en = TRUE;
@@ -3646,7 +3692,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		/* ipsec_start_en only drops when every profile is disabled, so a
 		 * charon that died (clock restart, crash, kill) was never started
 		 * again. Start it whenever IPsec is enabled and it is not running. */
-		else if (conn_status != IPSEC_STOP && !pids("charon") && _ipsec_enabled())
+		else if (!clock_hold && conn_status != IPSEC_STOP && !pids("charon") && _ipsec_enabled())
 			rc_ipsec_start(fp);
 		charon_started = charon_start_written;
 		/* it reads the config just written: no restart for it below */
@@ -3738,7 +3784,8 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 			pre_samba_prof = samba_prof;
 			rc_ipsec_restart(fp);
 		}
-		else if (director_rules_changed <= 0){
+		/* a charon started by this script has just read all of it */
+		else if (!charon_started && director_rules_changed <= 0){
 			rc_ipsec_rereadall(fp);
 			rc_ipsec_reload(fp);
 		}
@@ -3984,6 +4031,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	
 	if(NULL != fp1){
         fclose(fp1);
+		rename(FILE_PATH_IPSEC_IPTABLES_RULE ".new", FILE_PATH_IPSEC_IPTABLES_RULE);
     }
 	
     if(NULL != fp){
@@ -3998,7 +4046,15 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		logmessage("ipsec", "Unable to save VPN Director runtime state");
 	DBG(("rc_ipsec_down_stat<<<< CLI: 0x%x, SVR: 0x%x\n", cur_bitmap_en_p[PROF_CLI],cur_bitmap_en_p[PROF_SVR]));
 	run_ipsec_firewall_scripts();
-	_ipsec_killswitch_sync();
+	/* IPsec off: its rules (NAT exemption, MSS clamp, CTF bypass marks) are
+	 * still in the live tables; a firewall restart drops them */
+	if (!_ipsec_killswitch_sync() && conn_status == IPSEC_STOP &&
+	    !nvram_get_int("ipsec_server_enable") && !nvram_get_int("ipsec_client_enable")
+#ifdef RTCONFIG_INSTANT_GUARD
+	    && !nvram_get_int("ipsec_ig_enable")
+#endif
+	   )
+		start_firewall(wan_primary_ifunit(), 0);
 #ifdef RTCONFIG_UPNPC_NEW
 	add_upnp_port(UPNPC_TYPE_UDP);
 #endif /* RTCONFIG_UPNPC_NEW */
@@ -5170,6 +5226,28 @@ static void _ipsec_flush_stale_snat(const char *my_net, const char *peer_net)
 	_eval(argv, ">/dev/null", 0, NULL);
 }
 
+/*
+ * A full tunnel (remote 0.0.0.0/0) moves the router's own traffic between
+ * the WAN and the tunnel when it comes up or goes down: its source address
+ * changes under every connection in progress. dnscrypt-proxy is started at
+ * the NTP sync, like IPsec; caught in its start-up (resolver list download,
+ * certificate fetch) by that change it stays up without ever answering, and
+ * the LAN has no DNS. Start it afresh on the new path. Detached: this hook
+ * must not wait for rc.
+ */
+static void _ipsec_restart_local_dns(const char *peer_net)
+{
+#ifdef RTCONFIG_DNSCRYPT
+	char *argv[] = { "service", "restart_dnscrypt", NULL };
+	pid_t pid;
+
+	if (!nvram_get_int("dnscrypt_enable") || !peer_net || strcmp(peer_net, "0.0.0.0/0"))
+		return;
+	logmessage("ipsec_route", "full tunnel changed the router's own path: restarting dnscrypt-proxy");
+	_eval(argv, NULL, 0, &pid);
+#endif
+}
+
 static void _ipsec_updown_net_net(int unit, int vpn_type)
 {
 	char *verb = safe_getenv("PLUTO_VERB");
@@ -5207,6 +5285,8 @@ static void _ipsec_updown_net_net(int unit, int vpn_type)
 		if (!v6 && vpn_type == VPN_TYPE_NET_NET_CLI)
 			_ipsec_director_policy_lifecycle(unit, 1, safe_getenv("PLUTO_PEER"));
 #endif
+		if (!v6)
+			_ipsec_restart_local_dns(peer_net);
 	}
 	else { //down
 		if (!v6 && vpn_type == VPN_TYPE_NET_NET_CLI)
@@ -5222,6 +5302,8 @@ static void _ipsec_updown_net_net(int unit, int vpn_type)
 			eval("ip", "route", "del", peer_net);
 		else
 			logmessage("ipsec_route", "skip peer route del: invalid peer prefix '%s' (would hit WAN default route)", peer_net);
+		if (!v6)
+			_ipsec_restart_local_dns(peer_net);
 	}
 }
 
