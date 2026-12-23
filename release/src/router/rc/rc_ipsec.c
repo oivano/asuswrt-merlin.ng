@@ -1385,6 +1385,11 @@ static void _ipsec_write_charon_start(FILE *fp)
 	_ipsec_write_charon_cleanup(fp);
 	fprintf(fp, "fi\n");
 	fprintf(fp, "ipsec start > /dev/null 2>&1\n");
+	/* ready once its stroke socket exists (usually 1-2 s), instead of a
+	 * fixed sleep; ipsec commands sent earlier are lost */
+	fprintf(fp,
+		"n=0\n"
+		"while [ ! -S /var/run/charon.ctl ] && [ $n -lt 10 ]; do sleep 1; n=$((n+1)); done\n");
 }
 
 /* charon refuses to start without xfrm_user (its kernel netlink socket) */
@@ -1401,9 +1406,13 @@ static void _ipsec_load_modules(void)
 	modprobe("cbc");
 }
 
+/* set by rc_ipsec_start(), read back by rc_ipsec_set() */
+static int charon_start_written;
+
 void rc_ipsec_start(FILE *fp)
 {
     if(NULL != fp){
+        charon_start_written = 1;
         _ipsec_load_modules();
         _ipsec_write_charon_start(fp);
         /* a charon started before the clock is set is restarted once at
@@ -1414,17 +1423,6 @@ void rc_ipsec_start(FILE *fp)
             unlink(IPSEC_STARTED_UNSYNCED);
 #if defined(RTCONFIG_QUICKSEC)
 		fprintf(fp, "quicksecpm -f /tmp/quicksecpm.xml -O /tmp/quicksecpm.log -d\n");
-#endif
-    }
-    return;
-}
-
-void rc_ipsec_up(FILE *fp, int prof_idx, ipsec_prof_type_t prof_type)
-{
-    if((NULL != fp) && ('\0' != prof[prof_type][prof_idx].profilename[0])){
-        fprintf(fp, "ipsec up %s & \n", prof[prof_type][prof_idx].profilename);
-#if defined(RTCONFIG_QUICKSEC)
-		//fprintf(fp, "quicksecpm -f /tmp/%s.xml -d\n", prof[prof_type][prof_idx].profilename);
 #endif
     }
     return;
@@ -1446,7 +1444,6 @@ void rc_ipsec_restart(FILE *fp)
         _ipsec_load_modules();
         _ipsec_write_charon_stop(fp);
         _ipsec_write_charon_start(fp);
-        fprintf(fp, "sleep 3 > /dev/null 2>&1\n");
     }
     return;
 }
@@ -1469,8 +1466,7 @@ void rc_ipsec_reload(FILE *fp)
 void rc_ipsec_rereadall(FILE *fp)
 {
     if(NULL != fp){
-        fprintf(fp, "ipsec rereadall > /dev/null 2>&1\n"
-        		"sleep 1 > /dev/null 2>&1\n");
+        fprintf(fp, "ipsec rereadall > /dev/null 2>&1\n");
     }
     return;
 }
@@ -3596,6 +3592,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	int kernel_mode_changed = 0;
 	/* charon state before this call's script runs (it runs at the end) */
 	int charon_was_running = pids("charon") ? 1 : 0;
+	int charon_started = 0;	/* by this call's script */
 	char tmpStr[20];
 	char director_snapshot[8192] = {0};
 /* moved to firewall
@@ -3640,6 +3637,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	}
 		
 //#if 0
+		charon_start_written = 0;
 		if(FALSE == ipsec_start_en){
 		if (!pids("charon"))
 			rc_ipsec_start(fp);
@@ -3650,8 +3648,10 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		 * again. Start it whenever IPsec is enabled and it is not running. */
 		else if (conn_status != IPSEC_STOP && !pids("charon") && _ipsec_enabled())
 			rc_ipsec_start(fp);
-		if(IPSEC_INIT == conn_status)
-		fprintf(fp, "\nsleep 7 > /dev/null 2>&1 \n");
+		charon_started = charon_start_written;
+		/* it reads the config just written: no restart for it below */
+		if (charon_started)
+			pre_samba_prof = samba_prof;
 //#endif
     //cur_bitmap_en = cur_bitmap_en_scan();
 	get_bitmap_scan((int *) cur_bitmap_en_p);
@@ -3731,12 +3731,11 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 			pre_kernel_mode = cur_kernel_mode;
 		}
 		/* ipsec must be restart if strongswan.conf changed, or it will not apply the new settings. */
-		if((TRUE == ipsec_start_en) && (IPSEC_INIT != conn_status)&&
+		if((TRUE == ipsec_start_en) && (IPSEC_INIT != conn_status) && !charon_started &&
 			(director_changed || kernel_mode_changed ||
 			 (0 != strcmp(pre_samba_prof.dns1, samba_prof.dns1) || 0 != strcmp(pre_samba_prof.dns2, samba_prof.dns2) ||
 				0 != strcmp(pre_samba_prof.nbios1, samba_prof.nbios1) || 0 != strcmp(pre_samba_prof.nbios2, samba_prof.nbios2)))){
 			pre_samba_prof = samba_prof;
-			fprintf(fp, "\nsleep 2 > /dev/null 2>&1 \n");
 			rc_ipsec_restart(fp);
 		}
 		else if (director_rules_changed <= 0){
@@ -3918,8 +3917,10 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 							
 						}
 						}
-						if(VPN_TYPE_NET_NET_PEER == prof[prof_count][i].vpn_type || VPN_TYPE_NET_NET_CLI == prof[prof_count][i].vpn_type)
-                rc_ipsec_up(fp, i, prof_count);
+						/* no "ipsec up" here: the conn has auto=start, so charon
+						 * initiates it when it starts or (re)loads it, and a second
+						 * initiation races it into duplicate IKE SAs. Clients that
+						 * did not come up are re-initiated at the end. */
             }
 				}
 				else if((IPSEC_STOP == conn_status) &&
