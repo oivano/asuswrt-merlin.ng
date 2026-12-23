@@ -854,6 +854,20 @@ void ipsec_prof_fill(int prof_idx, char *p_data, ipsec_prof_type_t prof_type)
     prof[prof_type][prof_idx].keyingtries = (uint16_t)ipsec_profile_int_parse(FLAG_NONE,
                                                                    p_end, &i);
     p_end += i; /*to shifft next '>'*/
+	/*
+	 * Client profiles that initiate their tunnel must keep it up: with the
+	 * GUI defaults (3 tries, DPD "Clear", shown by strongSwan as
+	 * dpdaction=none) a WAN outage or a failed rekey left the tunnel, and
+	 * with the killswitch the LAN, down for good. keyingtries 0 is
+	 * %forever; "Clear" suits a responder, an initiator restarts.
+	 */
+	if (prof_type == PROF_CLI &&
+	    (prof[prof_type][prof_idx].vpn_type == VPN_TYPE_NET_NET_CLI ||
+	     prof[prof_type][prof_idx].vpn_type == VPN_TYPE_HOST_NET_CLI)) {
+		prof[prof_type][prof_idx].keyingtries = 0;
+		if (prof[prof_type][prof_idx].dead_peer_detection == DPD_CLEAR)
+			prof[prof_type][prof_idx].dead_peer_detection = DPD_RESTART;
+	}
 	/*samba settings*/
 	p_tmp = &(prof[prof_type][prof_idx].samba_settings[0]);
 	ipsec_profile_str_parse(p_end, p_tmp, sizeof(prof[prof_type][prof_idx].samba_settings), &i);
@@ -1227,6 +1241,101 @@ void rc_ipsec_pki_gen_exec(uint32_t idx)
 		ipsec_run_script(FILE_PATH_CA_GEN_SH);
     }
     return;
+}
+
+/* Client profiles that initiate their tunnel and should keep it up */
+static int _ipsec_prof_initiator(int prof_type, int idx)
+{
+	return prof_type == PROF_CLI &&
+	       (prof[prof_type][idx].vpn_type == VPN_TYPE_NET_NET_CLI ||
+		prof[prof_type][idx].vpn_type == VPN_TYPE_HOST_NET_CLI);
+}
+
+/* profile names go into commands and scripts: only plain ones are used
+ * (GUI profiles are "<name>_c<N>") */
+static int _ipsec_prof_name_safe(const char *name)
+{
+	return *name && strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == strlen(name);
+}
+
+/* WAN unit a client profile's local interface maps to, -1 if unknown */
+static int _ipsec_prof_wan_unit(int idx)
+{
+	const char *iface = prof[PROF_CLI][idx].local_public_interface;
+	char word[80], *next;
+	int unit = 0;
+
+	if (!strcmp(iface, "wan"))
+		return WAN_UNIT_FIRST;
+	if (!strcmp(iface, "wan2"))
+		return WAN_UNIT_SECOND;
+	if (!strcmp(iface, "lan"))
+		return get_wanunit_by_type(WANS_DUALWAN_IF_LAN);
+	if (!strcmp(iface, "dsl"))
+		return get_wanunit_by_type(WANS_DUALWAN_IF_DSL);
+	if (!strcmp(iface, "usb")) {
+		foreach(word, nvram_safe_get("wan_ifnames"), next) {
+			if (!strcmp(word, "usb"))
+				return unit;
+			unit++;
+		}
+	}
+	return -1;
+}
+
+/*
+ * The WAN a client tunnel runs over went down: stop the tunnel, so charon
+ * neither retries nor keeps SAs, routes and policies for a path that is
+ * gone (the killswitch keeps the LAN blocked meanwhile). The WAN-up path
+ * (rc_ipsec_config_init -> _ipsec_write_client_reinitiate) brings it back.
+ * While the WAN is up, keyingtries %forever, DPD restart and closeaction
+ * restart keep retrying a peer that is unreachable.
+ */
+void rc_ipsec_wan_down(int wan_unit)
+{
+	const char *name;
+	char *argv[] = { "ipsec", "down", NULL, NULL };
+	int i, unit;
+	pid_t pid;
+
+	if (!pids("charon") || !pre_ipsec_prof_set())
+		return;
+	for (i = 0; i < MAX_PROF_NUM; i++) {
+		if (prof[PROF_CLI][i].ipsec_conn_en != IPSEC_CONN_EN_UP ||
+		    !_ipsec_prof_initiator(PROF_CLI, i))
+			continue;
+		unit = _ipsec_prof_wan_unit(i);
+		if (unit >= 0 && unit != wan_unit)
+			continue;
+		name = prof[PROF_CLI][i].profilename;
+		if (!_ipsec_prof_name_safe(name))
+			continue;
+		logmessage("ipsec", "WAN %d down: stopping %s until the WAN is back", wan_unit, name);
+		argv[2] = (char *)name;
+		_eval(argv, NULL, 0, &pid);
+	}
+}
+
+/*
+ * After the WAN came (back) up, bring up every enabled client tunnel that
+ * has no IKE SA: a reload does not restart a connection charon has given
+ * up on, and auto=start only acts when a connection is first loaded.
+ */
+static void _ipsec_write_client_reinitiate(FILE *fp)
+{
+	const char *name;
+	int i;
+
+	for (i = 0; i < MAX_PROF_NUM; i++) {
+		if (prof[PROF_CLI][i].ipsec_conn_en != IPSEC_CONN_EN_UP ||
+		    !_ipsec_prof_initiator(PROF_CLI, i))
+			continue;
+		name = prof[PROF_CLI][i].profilename;
+		if (!_ipsec_prof_name_safe(name))
+			continue;
+		fprintf(fp, "ipsec status %s 2>/dev/null | grep -qE 'ESTABLISHED|CONNECTING' || ipsec up %s >/dev/null 2>&1 &\n",
+			name, name);
+	}
 }
 
 /*
@@ -2355,9 +2464,19 @@ void rc_ipsec_topology_set()
 			if(VPN_TYPE_NET_NET_CLI == prof[prof_count][i].vpn_type
 			 || VPN_TYPE_NET_NET_PEER == prof[prof_count][i].vpn_type
 			 || VPN_TYPE_HOST_NET_CLI == prof[prof_count][i].vpn_type)
+			{
 				fprintf(fp,"  auto=start\n");
+				/* re-initiate when the peer deletes the SA */
+				if (_ipsec_prof_initiator(prof_count, i))
+					fprintf(fp,"  closeaction=restart\n");
+			}
 			else
 		        fprintf(fp,"  auto=add\n\n");
+			/* "Disable": strongSwan's default is dpddelay=30s with no action,
+			 * which still tears the IKE SA down on a missed liveness check
+			 * without restarting it; 0 turns DPD off */
+			if(DPD_NONE == prof[prof_count][i].dead_peer_detection)
+				fprintf(fp,"  dpddelay=0s\n");
 	    }
 	}
 	}
@@ -3711,6 +3830,9 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		if (conn_status != IPSEC_SET || ipsec_init_done)
 			pre_bitmap_en[prof_count] = cur_bitmap_en_p[prof_count];
 	}
+	/* rc_ipsec_config_init() runs on every WAN up */
+	if (conn_status == IPSEC_INIT && TRUE == ipsec_start_en)
+		_ipsec_write_client_reinitiate(fp);
 	if (conn_status == IPSEC_INIT)
 		ipsec_init_done = TRUE;
 
