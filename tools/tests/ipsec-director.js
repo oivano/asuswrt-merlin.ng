@@ -34,7 +34,7 @@ const liveRuleUpdate = rcIpsec.match(/static int _ipsec_director_rules_update\(i
 assert.match(liveRuleUpdate, /_ipsec_director_rules_set\(unit, previous, 0\)/);
 assert.match(liveRuleUpdate, /_ipsec_director_rules_set\(unit, current, 1\)/);
 assert.match(liveRuleUpdate, /_ipsec_director_rules_set\(unit, previous, 1\)/);
-assert.match(rcIpsec, /else if \(director_rules_changed <= 0\)\s*\{\s*rc_ipsec_rereadall/);
+assert.match(rcIpsec, /else if \(!charon_started && director_rules_changed <= 0\)\s*\{\s*rc_ipsec_rereadall/);
 assert.match(rcIpsec, /if \(!pids\("charon"\)\)\s*rc_ipsec_start\(fp\)/);
 assert.match(rcIpsec, /_ipsec_director_rules_set\(unit, rules, 1\)/);
 assert.match(rcIpsec, /"iif", lan_ifname, "from", src, "to", dst, "lookup", "220"/);
