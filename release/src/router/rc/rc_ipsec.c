@@ -3507,6 +3507,8 @@ static int _ipsec_enabled(void)
 void rc_ipsec_wan_start(void)
 {
 	char cmd[160];
+	char *argv[] = { "sh", "-c", cmd, NULL };
+	pid_t pid;
 
 	if (!_ipsec_enabled())
 		return;
@@ -3517,7 +3519,9 @@ void rc_ipsec_wan_start(void)
 		logmessage("ipsec", "waiting for the clock (NTP) before starting IPsec, at most %d s", IPSEC_CLOCK_FALLBACK);
 		snprintf(cmd, sizeof(cmd), "sleep %d; [ \"$(nvram get ntp_ready)\" = 1 ] || service ipsec_clock_set",
 			IPSEC_CLOCK_FALLBACK);
-		eval("sh", "-c", cmd, "&");
+		/* in the background: eval() waits, and the caller holds up
+		 * udhcpc_wan (and start_ntpd behind it) meanwhile */
+		_eval(argv, NULL, 0, &pid);
 		return;
 	}
 	rc_ipsec_config_init();
@@ -3527,10 +3531,15 @@ void rc_ipsec_wan_start(void)
 void rc_ipsec_clock_set(void)
 {
 	FILE *fp;
+	int waited = f_exists(IPSEC_WAIT_CLOCK);
 
-	if (f_exists(IPSEC_WAIT_CLOCK)) {
-		unlink(IPSEC_WAIT_CLOCK);
-		if (!pids("charon") && _ipsec_enabled() && is_wan_connect(wan_primary_ifunit())) {
+	unlink(IPSEC_WAIT_CLOCK);
+	if (!_ipsec_enabled())
+		return;
+	/* not started yet: start now that the clock is set, or after the wait
+	 * timed out (it only runs while the WAN is up, from wan_up) */
+	if (!pids("charon")) {
+		if (nvram_get_int("ntp_ready") || waited) {
 			if (!nvram_get_int("ntp_ready"))
 				logmessage("ipsec", "clock still not set after %d s: starting IPsec anyway", IPSEC_CLOCK_FALLBACK);
 			rc_ipsec_config_init();
