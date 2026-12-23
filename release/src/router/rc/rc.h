@@ -1660,6 +1660,7 @@ extern void rc_ipsec_config_init(void);
 extern int rc_ipsec_client_profile_enabled(void);
 extern void run_ipsec_firewall_scripts(void);
 extern void ipsec_write_killswitch_rules(FILE *fp);
+extern int ipsec_full_tunnel_enabled(void);
 extern void rc_ipsec_wan_down(int wan_unit);
 extern void rc_ipsec_clock_set(void);
 extern void rc_ipsec_wan_start(void);
