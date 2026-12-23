@@ -7342,6 +7342,73 @@ void check_dnsmasq_logs(char *log_path)
 }
 #endif
 
+#if defined(RTCONFIG_DNSCRYPT) && defined(RTCONFIG_IPSEC)
+#define DNSCRYPT_WD_PIDFILE	"/var/run/dnscrypt-proxy.pid"
+#define DNSCRYPT_WD_GRACE	180	/* s after a (re)start: it loads its resolver list and certificates */
+#define DNSCRYPT_WD_FAILS	3	/* unanswered test queries in a row, one per run (30 s) */
+
+/*
+ * Only with an IPsec full tunnel enabled (ipsec_full_tunnel_enabled());
+ * without one dnscrypt-proxy is left exactly as before.
+ * dnscrypt-proxy can stay up without answering anything (seen when the
+ * router's own path moved between the WAN and the tunnel during its
+ * start-up). dnsmasq has no other upstream then, so the LAN has no DNS, and
+ * the process check alone never notices. Each run reads the answer to the
+ * test query the previous run sent (". NS" to 127.0.1.1:53) and sends the
+ * next one, so nothing waits.
+ * Any answer counts, SERVFAIL included: with its resolvers out of reach
+ * dnscrypt-proxy still answers and recovers by itself.
+ * Returns 1 when DNSCRYPT_WD_FAILS queries in a row got no answer.
+ */
+static int dnscrypt_proxy_silent(void)
+{
+	static int fd = -1, fails;
+	static unsigned short id;
+	unsigned char buf[512];
+	unsigned char query[] = { 0, 0, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0,
+				  0, 0, 2, 0, 1 };	/* RD, ". NS IN" */
+	struct sockaddr_in sin;
+	struct stat st;
+	time_t age;
+	int n, sent = fd >= 0, answered = 0;
+
+	if (sent) {
+		while ((n = recv(fd, buf, sizeof(buf), MSG_DONTWAIT)) > 0)
+			if (n >= 12 && buf[0] == (id >> 8) && buf[1] == (id & 0xff))
+				answered = 1;
+		close(fd);
+		fd = -1;
+	}
+	if (stat(DNSCRYPT_WD_PIDFILE, &st) < 0 ||
+	    ((age = time(NULL) - st.st_mtime) >= 0 && age < DNSCRYPT_WD_GRACE)) {
+		fails = 0;
+		return 0;
+	}
+	if (sent)
+		fails = answered ? 0 : fails + 1;
+	if (fails >= DNSCRYPT_WD_FAILS) {
+		fails = 0;
+		return 1;
+	}
+
+	memset(&sin, 0, sizeof(sin));
+	sin.sin_family = AF_INET;
+	sin.sin_port = htons(53);
+	sin.sin_addr.s_addr = htonl(0x7f000101);	/* 127.0.1.1 */
+	id++;
+	query[0] = id >> 8;
+	query[1] = id & 0xff;
+	if ((fd = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
+		return 0;
+	if (connect(fd, (struct sockaddr *)&sin, sizeof(sin)) < 0 ||
+	    send(fd, query, sizeof(query), MSG_DONTWAIT) < 0) {
+		close(fd);
+		fd = -1;
+	}
+	return 0;
+}
+#endif
+
 void dnsmasq_check()
 {
 	if (nvram_get_int("asus_mfg") == 1)
@@ -7398,6 +7465,13 @@ void dnsmasq_check()
 		start_rtl_watchdog();
 #endif
 	}
+#ifdef RTCONFIG_IPSEC
+	else if (nvram_get_int("dnscrypt_enable") && nvram_get_int("ntp_ready") &&
+		 ipsec_full_tunnel_enabled() && dnscrypt_proxy_silent()) {
+		logmessage("watchdog", "dnscrypt-proxy does not answer: restarting it");
+		notify_rc("restart_dnscrypt");
+	}
+#endif
 #endif
 }
 

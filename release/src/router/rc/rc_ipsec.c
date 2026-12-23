@@ -3389,6 +3389,42 @@ static int _ipsec_killswitch_profile(int unit, char *local, size_t local_size,
 	return active;
 }
 
+/*
+ * An enabled net-to-net client profile that tunnels everything (remote
+ * 0.0.0.0/0, not VPN Director mode): while it is up the router's own traffic
+ * uses the tunnel too, and moves between the WAN and the tunnel with it.
+ * prof[] is parsed into and restored, as above.
+ */
+int ipsec_full_tunnel_enabled(void)
+{
+	char name[40], buf[SZ_BUF], remote[SZ_128BUF], *next, *r;
+	struct ipsec_prof_s saved;
+	int unit, active;
+
+	for (unit = 1; unit <= MAX_PROF_NUM; unit++) {
+		snprintf(name, sizeof(name), "ipsec_client%d_routing_mode", unit);
+		if (nvram_match(name, "director"))
+			continue;
+		snprintf(name, sizeof(name), "ipsec_profile_client_%d", unit);
+		strlcpy(buf, nvram_safe_get(name), sizeof(buf));
+		if (!ipsec_profile_valid(buf, 0))
+			continue;
+		memcpy(&saved, &prof[PROF_CLI][unit - 1], sizeof(saved));
+		ipsec_prof_fill(unit - 1, buf, PROF_CLI);
+		active = prof[PROF_CLI][unit - 1].vpn_type == VPN_TYPE_NET_NET_CLI &&
+			 prof[PROF_CLI][unit - 1].ipsec_conn_en == IPSEC_CONN_EN_UP;
+		strlcpy(remote, prof[PROF_CLI][unit - 1].remote_subnet, sizeof(remote));
+		memcpy(&prof[PROF_CLI][unit - 1], &saved, sizeof(saved));
+		if (!active)
+			continue;
+		next = remote;
+		while ((r = strsep(&next, ",")) != NULL)
+			if (!strcmp(r, "0.0.0.0/0"))
+				return 1;
+	}
+	return 0;
+}
+
 static int _ipsec_killswitch_ifname_valid(const char *ifname)
 {
 	size_t len = strlen(ifname);
