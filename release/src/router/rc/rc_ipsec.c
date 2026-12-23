@@ -1387,9 +1387,24 @@ static void _ipsec_write_charon_start(FILE *fp)
 	fprintf(fp, "ipsec start > /dev/null 2>&1\n");
 }
 
+/* charon refuses to start without xfrm_user (its kernel netlink socket) */
+static void _ipsec_load_modules(void)
+{
+	modprobe("ah4");
+	modprobe("esp4");
+	modprobe("ipcomp");
+	modprobe("tun");
+	modprobe("xfrm4_tunnel");
+	modprobe("xfrm_user");
+	/* kernel ESP transforms, e.g. authenc(hmac(sha1),cbc(aes)) */
+	modprobe("authenc");
+	modprobe("cbc");
+}
+
 void rc_ipsec_start(FILE *fp)
 {
     if(NULL != fp){
+        _ipsec_load_modules();
         _ipsec_write_charon_start(fp);
         /* a charon started before the clock is set is restarted once at
          * the NTP sync (rc_ipsec_clock_set) */
@@ -1428,6 +1443,7 @@ void rc_ipsec_restart(FILE *fp)
     if(NULL != fp){
         /* stop and start explicitly: "ipsec restart" starts the new charon
          * whether or not the old one is gone */
+        _ipsec_load_modules();
         _ipsec_write_charon_stop(fp);
         _ipsec_write_charon_start(fp);
         fprintf(fp, "sleep 3 > /dev/null 2>&1\n");
@@ -3704,15 +3720,7 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		   )
 			fprintf(fp1, "iptables -I INPUT -m policy --dir in --pol ipsec --mode tunnel -m state --state NEW -j ACCEPT\n");
 
-		modprobe("ah4");
-		modprobe("esp4");
-		modprobe("ipcomp");
-		modprobe("tun");
-		modprobe("xfrm4_tunnel");
-		modprobe("xfrm_user");
-		/* kernel ESP transforms, e.g. authenc(hmac(sha1),cbc(aes)) */
-		modprobe("authenc");
-		modprobe("cbc");
+		_ipsec_load_modules();
 
 		/* switching between kernel XFRM and libipsec needs a charon restart */
 		{
