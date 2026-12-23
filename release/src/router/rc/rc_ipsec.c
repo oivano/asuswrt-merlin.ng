@@ -3629,6 +3629,11 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 			rc_ipsec_start(fp);
         ipsec_start_en = TRUE;
     }
+		/* ipsec_start_en only drops when every profile is disabled, so a
+		 * charon that died (clock restart, crash, kill) was never started
+		 * again. Start it whenever IPsec is enabled and it is not running. */
+		else if (conn_status != IPSEC_STOP && !pids("charon") && _ipsec_enabled())
+			rc_ipsec_start(fp);
 		if(IPSEC_INIT == conn_status)
 		fprintf(fp, "\nsleep 7 > /dev/null 2>&1 \n");
 //#endif
@@ -3948,7 +3953,8 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	/* rc_ipsec_config_init() runs on every WAN up. A charon started now
 	 * (boot, IPsec start) brings its tunnels up by auto=start; re-initiating
 	 * as well would race it into duplicate SAs. */
-	if (conn_status == IPSEC_INIT && TRUE == ipsec_start_en && charon_was_running)
+	if ((conn_status == IPSEC_INIT && TRUE == ipsec_start_en && charon_was_running) ||
+	    conn_status == IPSEC_START)
 		_ipsec_write_client_reinitiate(fp);
 	if (conn_status == IPSEC_INIT)
 		ipsec_init_done = TRUE;
