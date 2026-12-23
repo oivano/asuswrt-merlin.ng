@@ -1483,6 +1483,7 @@ function initialIPSecProfile() {
 	document.ipsec_form.ipsec_ike_isakmp_nat.value = "4500";
 	document.ipsec_form.ipsec_dpd.value = "10";
 	settingRadioItemCheck(document.ipsec_form.ipsec_dead_peer_detection, "1");
+	showhide("tr_adv_dpd_interval", 1);
 	document.ipsec_form.ipsec_keylife_p2.value = "3600";
 	document.ipsec_form.ipsec_keyingtries.value = "3";
 
@@ -1677,9 +1678,7 @@ function UpdatePSecProfile(array, array_ext) {
 	document.ipsec_form.ipsec_ike_isakmp_nat.value = array[30];
 	document.ipsec_form.ipsec_dpd.value = array[31];
 	settingRadioItemCheck(document.ipsec_form.ipsec_dead_peer_detection, array[32]);
-	if(array[32] == "0") {
-		showhide("tr_adv_dpd_interval", 0);
-	}
+	showhide("tr_adv_dpd_interval", array[32] != "0");
 	document.ipsec_form.ipsec_keylife_p2.value = array[35];
 	document.ipsec_form.ipsec_keyingtries.value = array[36];
 	$('input:checkbox[name=ipsec_encryption_p1]').prop("checked", false);
@@ -2893,7 +2892,8 @@ function changePFS() {
 								<span style="color:#FC0">(120~172800) <#Second#></span>
 							</td>
 						</tr>
-						<tr id="tr_adv_keyingtries_p2">
+						<!-- client tunnels retry for as long as their WAN is up (rc); the value is kept in the profile -->
+						<tr id="tr_adv_keyingtries_p2" style="display:none;">
 							<th><a class="hintstyle" href="javascript:void(0);" onClick="openHint(33,1);"><#vpn_ipsec_Key_Retries#></a></th>
 							<td>
 								<input type="text" class="input_6_table" name="ipsec_keyingtries" maxlength="2" value="3" onKeyPress="return validator.isNumber(this,event)" autocomplete="off" autocorrect="off" autocapitalize="off">

@@ -4478,6 +4478,11 @@ wan_down(char *wan_ifname)
 
 	_dprintf("%s(%s): %s.\n", __FUNCTION__, wan_ifname, nvram_safe_get(strcat_r(prefix, "dns", tmp)));
 
+#ifdef RTCONFIG_IPSEC
+	/* no IPsec retries over a WAN that is down; wan_up restarts them */
+	rc_ipsec_wan_down(wan_unit);
+#endif
+
 #if defined(RTCONFIG_JFFS2) || defined(RTCONFIG_BRCM_NAND_JFFS2) || defined(RTCONFIG_UBIFS)
 	if(get_wan_sbstate(wan_unit) == WAN_STOPPED_REASON_DATALIMIT)
 		end_wan_sbstate = WAN_STOPPED_REASON_DATALIMIT;
