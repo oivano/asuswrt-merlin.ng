@@ -148,6 +148,10 @@ int ntpd_synced_main(int argc, char *argv[])
 #ifdef RTCONFIG_FRR
 		notify_rc("start_frr");
 #endif
+#ifdef RTCONFIG_IPSEC
+		/* IPsec waits for the clock (see rc_ipsec_clock_set) */
+		notify_rc("ipsec_clock_set");
+#endif
 
 	}
 

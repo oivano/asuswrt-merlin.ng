@@ -5,8 +5,15 @@ const services = fs.readFileSync('release/src/router/rc/services.c', 'utf8');
 const wan = fs.readFileSync('release/src/router/rc/wan.c', 'utf8');
 assert(!services.includes('rc_ipsec_config_init();'),
     'do not start IPsec from start_services before WAN setup');
-assert.equal((wan.match(/wait_ntp_repeat\(WAIT_FOR_NTP_READY_TIME, WAIT_FOR_NTP_READY_LOOP\); \/\/wait for ntp_ready, for rc_ipsec_config_init\(\)\.\n\s*rc_ipsec_config_init\(\);/g) || []).length, 2,
-    'initialize IPsec only after WAN/NTP readiness');
+assert.equal((wan.match(/\n\s*rc_ipsec_wan_start\(\);/g) || []).length, 2,
+    'initialize IPsec only after WAN readiness');
+const ipsecSource = fs.readFileSync('release/src/router/rc/rc_ipsec.c', 'utf8');
+const wanStart = ipsecSource.slice(ipsecSource.indexOf('void rc_ipsec_wan_start(void)'));
+assert.match(wanStart.slice(0, wanStart.indexOf('\n}\n')),
+    /if \(!nvram_get_int\("ntp_ready"\) && !pids\("charon"\)\)[\s\S]*?return;[\s\S]*?rc_ipsec_config_init\(\);/,
+    'initialize IPsec only once the clock is set (with a fallback)');
+assert.match(fs.readFileSync('release/src/router/rc/ntpd.c', 'utf8'), /notify_rc\("ipsec_clock_set"\)/,
+    'start deferred IPsec at the NTP sync');
 
 const source = fs.readFileSync('release/src/router/strongswan/src/libcharon/plugins/kernel_netlink/kernel_netlink_net.c', 'utf8');
 const start = source.indexOf('static void process_rule(');

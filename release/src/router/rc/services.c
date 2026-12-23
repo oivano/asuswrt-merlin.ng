@@ -19583,6 +19583,8 @@ start_write_smb_conf();
 #ifdef RTCONFIG_SAMBASRV
 start_write_smb_conf();
 #endif /* RTCONFIG_SAMBASRV */
+        } else if(0 == strcmp(script, "ipsec_clock_set")){
+            rc_ipsec_clock_set();
         } else if(0 == strcmp(script, "ipsec_set_cli")){
             rc_ipsec_set(IPSEC_SET,PROF_CLI);
         } else if(0 == strcmp(script, "ipsec_start_cli")){

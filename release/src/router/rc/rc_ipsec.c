@@ -1333,7 +1333,9 @@ static void _ipsec_write_client_reinitiate(FILE *fp)
 		name = prof[PROF_CLI][i].profilename;
 		if (!_ipsec_prof_name_safe(name))
 			continue;
-		fprintf(fp, "ipsec status %s 2>/dev/null | grep -qE 'ESTABLISHED|CONNECTING' || ipsec up %s >/dev/null 2>&1 &\n",
+		/* checked after a pause, so an attempt still being set up (gateway
+		 * name being resolved) shows as CONNECTING instead of being doubled */
+		fprintf(fp, "(sleep 10; ipsec status %s 2>/dev/null | grep -qE 'ESTABLISHED|CONNECTING' || ipsec up %s) >/dev/null 2>&1 &\n",
 			name, name);
 	}
 }
@@ -1371,6 +1373,11 @@ static void _ipsec_write_charon_stop(FILE *fp)
 	_ipsec_write_charon_cleanup(fp);
 }
 
+/* markers of the wait for the clock, see rc_ipsec_clock_set() */
+#define IPSEC_WAIT_CLOCK	FILE_PATH_IPSEC_PRIVATE_DIR "/wait-clock"
+#define IPSEC_STARTED_UNSYNCED	FILE_PATH_IPSEC_PRIVATE_DIR "/started-unsynced"
+#define IPSEC_CLOCK_FALLBACK	180
+
 static void _ipsec_write_charon_start(FILE *fp)
 {
 	/* leftovers of a charon that crashed or was killed outside rc */
@@ -1384,6 +1391,12 @@ void rc_ipsec_start(FILE *fp)
 {
     if(NULL != fp){
         _ipsec_write_charon_start(fp);
+        /* a charon started before the clock is set is restarted once at
+         * the NTP sync (rc_ipsec_clock_set) */
+        if (!nvram_get_int("ntp_ready"))
+            f_write_string(IPSEC_STARTED_UNSYNCED, "", 0, 0600);
+        else
+            unlink(IPSEC_STARTED_UNSYNCED);
 #if defined(RTCONFIG_QUICKSEC)
 		fprintf(fp, "quicksecpm -f /tmp/quicksecpm.xml -O /tmp/quicksecpm.log -d\n");
 #endif
@@ -3357,6 +3370,24 @@ static int _ipsec_killswitch_ifname_valid(const char *ifname)
 	       strspn(ifname, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") == len;
 }
 
+/* Active killswitches as "unit|local|remote;..." */
+#define IPSEC_KILLSWITCH_STATE	"/tmp/.ipsec_killswitch"
+#define IPSEC_KILLSWITCH_SIG_SZ	(MAX_PROF_NUM * (2 * SZ_128BUF + 8))
+
+static void _ipsec_killswitch_signature(char *sig, size_t size)
+{
+	char local[SZ_128BUF], remote[SZ_128BUF], item[2 * SZ_128BUF + 8];
+	int unit;
+
+	sig[0] = '\0';
+	for (unit = 1; unit <= MAX_PROF_NUM; unit++) {
+		if (!_ipsec_killswitch_profile(unit, local, sizeof(local), remote, sizeof(remote)))
+			continue;
+		snprintf(item, sizeof(item), "%d|%s|%s;", unit, local, remote);
+		strlcat(sig, item, size);
+	}
+}
+
 /*
  * Filter-table rules (iptables-restore syntax) for every active killswitch.
  * The firewall writes them before its ESTABLISHED accept, so they are in
@@ -3371,6 +3402,7 @@ static int _ipsec_killswitch_ifname_valid(const char *ifname)
  */
 void ipsec_write_killswitch_rules(FILE *fp)
 {
+	char sig[IPSEC_KILLSWITCH_SIG_SZ];
 	char local[SZ_128BUF], remote[SZ_128BUF], remotes[SZ_128BUF], name[32];
 	char wans[WAN_UNIT_MAX][IFNAMSIZ];
 	char *lnext, *rnext, *l, *r;
@@ -3389,6 +3421,9 @@ void ipsec_write_killswitch_rules(FILE *fp)
 		if (!dup)
 			strlcpy(wans[nwan++], ifname, sizeof(wans[0]));
 	}
+	/* what this firewall carries, for _ipsec_killswitch_sync() */
+	_ipsec_killswitch_signature(sig, sizeof(sig));
+	f_write_string(IPSEC_KILLSWITCH_STATE, sig, 0, 0600);
 	if (!nwan)
 		return;
 
@@ -3412,13 +3447,16 @@ void ipsec_write_killswitch_rules(FILE *fp)
 				if (len)
 					snprintf(dst, sizeof(dst), " -d %s", net);
 				for (w = 0; w < nwan; w++) {
-					fprintf(fp, "-A FORWARD -s %s%s -o %s -m policy --dir out --pol none -j REJECT\n",
+					/* replies to inbound DNAT connections (WAN access to the
+					 * web UI, port forwards) carry the LAN address until
+					 * POSTROUTING; they are no LAN-originated leak */
+					fprintf(fp, "-A FORWARD -s %s%s -o %s -m conntrack ! --ctstate DNAT -m policy --dir out --pol none -j REJECT\n",
 						src, dst, wans[w]);
 					/* The router's own resolver must keep working, or a
 					 * gateway given by name can never be reached again:
 					 * DNS is left out of the router rules. */
 					for (c = 0; c < 3; c++)
-						fprintf(fp, "-A OUTPUT -s %s%s -o %s %s -m policy --dir out --pol none -j REJECT\n",
+						fprintf(fp, "-A OUTPUT -s %s%s -o %s %s -m conntrack ! --ctstate DNAT -m policy --dir out --pol none -j REJECT\n",
 							src, dst, wans[w], router_protos[c]);
 				}
 			}
@@ -3426,26 +3464,92 @@ void ipsec_write_killswitch_rules(FILE *fp)
 	}
 }
 
-/* Restart the firewall when the set of active killswitches changes: saving,
- * starting or stopping a client profile only reaches rc_ipsec_set. */
+/* Restart the firewall when the active killswitches differ from those the
+ * firewall installed: saving, starting or stopping a client profile only
+ * reaches rc_ipsec_set, possibly in a process that never saw the earlier
+ * state, so compare with what ipsec_write_killswitch_rules() recorded. */
 static void _ipsec_killswitch_sync(void)
 {
-	static char previous[MAX_PROF_NUM * (2 * SZ_128BUF + 8)];
-	static int known;
-	char current[sizeof(previous)], local[SZ_128BUF], remote[SZ_128BUF], item[2 * SZ_128BUF + 8];
-	int unit;
+	char current[IPSEC_KILLSWITCH_SIG_SZ], installed[IPSEC_KILLSWITCH_SIG_SZ];
 
-	current[0] = '\0';
-	for (unit = 1; unit <= MAX_PROF_NUM; unit++) {
-		if (!_ipsec_killswitch_profile(unit, local, sizeof(local), remote, sizeof(remote)))
-			continue;
-		snprintf(item, sizeof(item), "%d|%s|%s;", unit, local, remote);
-		strlcat(current, item, sizeof(current));
-	}
-	if (known && strcmp(current, previous))
+	_ipsec_killswitch_signature(current, sizeof(current));
+	if (f_read_string(IPSEC_KILLSWITCH_STATE, installed, sizeof(installed)) < 0)
+		installed[0] = '\0';
+	if (strcmp(current, installed))
 		start_firewall(wan_primary_ifunit(), 0);
-	strlcpy(previous, current, sizeof(previous));
-	known = 1;
+}
+
+/*
+ * IPsec waits for the clock. Kernel XFRM lifetimes run on wall time here
+ * (absolute CLOCK_REALTIME timers, get_seconds()), so SAs installed with the
+ * clock still near 1970 hard-expire the moment NTP sets it; charon keeps its
+ * IKE SA (monotonic) and reports the tunnel up while no SA is left. Peer
+ * certificates cannot be validated without the real time either.
+ *
+ * WAN up before the first NTP sync: rc_ipsec_wan_start() defers the start
+ * (IPSEC_WAIT_CLOCK) to the sync, like FRR, with a fallback after
+ * IPSEC_CLOCK_FALLBACK seconds for a router that cannot reach NTP (or only
+ * through the tunnel). A charon started before the clock was set (that
+ * fallback, or a start from the GUI) is marked IPSEC_STARTED_UNSYNCED and
+ * restarted once at the sync.
+ */
+static int _ipsec_enabled(void)
+{
+	return nvram_get_int("ipsec_server_enable") || nvram_get_int("ipsec_client_enable") ||
+	       rc_ipsec_client_profile_enabled()
+#ifdef RTCONFIG_INSTANT_GUARD
+	       || nvram_get_int("ipsec_ig_enable")
+#endif
+	       ;
+}
+
+/* WAN (re)connected: start or reconfigure IPsec, once the clock is set */
+void rc_ipsec_wan_start(void)
+{
+	char cmd[160];
+
+	if (!_ipsec_enabled())
+		return;
+	if (!nvram_get_int("ntp_ready") && !pids("charon")) {
+		if (ipsec_private_dir(FILE_PATH_IPSEC_PRIVATE_DIR) < 0 || f_exists(IPSEC_WAIT_CLOCK))
+			return;
+		f_write_string(IPSEC_WAIT_CLOCK, "", 0, 0600);
+		logmessage("ipsec", "waiting for the clock (NTP) before starting IPsec, at most %d s", IPSEC_CLOCK_FALLBACK);
+		snprintf(cmd, sizeof(cmd), "sleep %d; [ \"$(nvram get ntp_ready)\" = 1 ] || service ipsec_clock_set",
+			IPSEC_CLOCK_FALLBACK);
+		eval("sh", "-c", cmd, "&");
+		return;
+	}
+	rc_ipsec_config_init();
+}
+
+/* "ipsec_clock_set": the clock was set (ntpd_synced) or the wait timed out */
+void rc_ipsec_clock_set(void)
+{
+	FILE *fp;
+
+	if (f_exists(IPSEC_WAIT_CLOCK)) {
+		unlink(IPSEC_WAIT_CLOCK);
+		if (!pids("charon") && _ipsec_enabled() && is_wan_connect(wan_primary_ifunit())) {
+			if (!nvram_get_int("ntp_ready"))
+				logmessage("ipsec", "clock still not set after %d s: starting IPsec anyway", IPSEC_CLOCK_FALLBACK);
+			rc_ipsec_config_init();
+		}
+		return;
+	}
+	if (!nvram_get_int("ntp_ready") || !f_exists(IPSEC_STARTED_UNSYNCED))
+		return;
+	unlink(IPSEC_STARTED_UNSYNCED);
+	if (!pids("charon"))
+		return;
+	fp = ipsec_script_open(FILE_PATH_IPSEC_PRIVATE_DIR "/ipsec_clock.sh", 0);
+	if (!fp)
+		return;
+	logmessage("ipsec", "clock set: restarting IPsec so its kernel SAs use the real time");
+	_ipsec_write_charon_stop(fp);
+	_ipsec_write_charon_start(fp);
+	fclose(fp);
+	ipsec_run_script(FILE_PATH_IPSEC_PRIVATE_DIR "/ipsec_clock.sh");
 }
 
 void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
@@ -3465,6 +3569,8 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 	int director_changed;
 	int director_rules_changed = 0;
 	int kernel_mode_changed = 0;
+	/* charon state before this call's script runs (it runs at the end) */
+	int charon_was_running = pids("charon") ? 1 : 0;
 	char tmpStr[20];
 	char director_snapshot[8192] = {0};
 /* moved to firewall
@@ -3830,8 +3936,10 @@ void rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t prof_type)
 		if (conn_status != IPSEC_SET || ipsec_init_done)
 			pre_bitmap_en[prof_count] = cur_bitmap_en_p[prof_count];
 	}
-	/* rc_ipsec_config_init() runs on every WAN up */
-	if (conn_status == IPSEC_INIT && TRUE == ipsec_start_en)
+	/* rc_ipsec_config_init() runs on every WAN up. A charon started now
+	 * (boot, IPsec start) brings its tunnels up by auto=start; re-initiating
+	 * as well would race it into duplicate SAs. */
+	if (conn_status == IPSEC_INIT && TRUE == ipsec_start_en && charon_was_running)
 		_ipsec_write_client_reinitiate(fp);
 	if (conn_status == IPSEC_INIT)
 		ipsec_init_done = TRUE;
