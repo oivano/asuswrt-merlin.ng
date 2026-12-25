@@ -30165,6 +30165,19 @@ static void ipsec_status_access_sessions_clear_unseen(void)
 	}
 }
 
+static void ipsec_status_access_reset(const char *key)
+{
+	int i;
+
+	for(i = 0; i < IPSEC_ACCESS_START_LIMIT; i++) {
+		if(ipsec_access_starts[i].key[0] &&
+		   !strcmp(ipsec_access_starts[i].key, key)) {
+			ipsec_access_starts[i].key[0] = '\0';
+			return;
+		}
+	}
+}
+
 static time_t ipsec_status_access_start(const char *key, time_t elapsed)
 {
 	time_t now = time(NULL);
@@ -30191,13 +30204,39 @@ static time_t ipsec_status_access_start(const char *key, time_t elapsed)
 	return estimated_start;
 }
 
+static void ipsec_status_format_elapsed(char *dest, size_t dest_size, time_t elapsed)
+{
+	long days, hours, minutes, seconds;
+
+	if(dest_size == 0)
+		return;
+	dest[0] = '\0';
+	if(elapsed < 0)
+		elapsed = 0;
+
+	days = (long)(elapsed / 86400);
+	elapsed %= 86400;
+	hours = (long)(elapsed / 3600);
+	elapsed %= 3600;
+	minutes = (long)(elapsed / 60);
+	seconds = (long)(elapsed % 60);
+
+	if(days > 0)
+		snprintf(dest, dest_size, "%ld day%s, %ld hour%s", days, days == 1 ? "" : "s", hours, hours == 1 ? "" : "s");
+	else if(hours > 0)
+		snprintf(dest, dest_size, "%ld hour%s, %ld minute%s", hours, hours == 1 ? "" : "s", minutes, minutes == 1 ? "" : "s");
+	else if(minutes > 0)
+		snprintf(dest, dest_size, "%ld minute%s, %ld second%s", minutes, minutes == 1 ? "" : "s", seconds, seconds == 1 ? "" : "s");
+	else
+		snprintf(dest, dest_size, "%ld second%s", seconds, seconds == 1 ? "" : "s");
+}
+
 static void ipsec_status_format_access_time(const char *line, const char *key, char *dest, size_t dest_size)
 {
 	const char *state, *cursor;
 	const char *start, *end;
-	time_t established;
-	struct tm tm;
-	long elapsed = 0;
+	time_t established, elapsed;
+	long status_elapsed = 0;
 	char units[16];
 
 	if(dest_size == 0)
@@ -30241,20 +30280,20 @@ static void ipsec_status_format_access_time(const char *line, const char *key, c
 		units[0] = '\0';
 		sscanf(cursor, "%15s", units);
 		if(strncmp(units, "day", 3) == 0)
-			elapsed += amount * 86400;
+			status_elapsed += amount * 86400;
 		else if(strncmp(units, "hour", 4) == 0)
-			elapsed += amount * 3600;
+			status_elapsed += amount * 3600;
 		else if(strncmp(units, "minute", 6) == 0)
-			elapsed += amount * 60;
+			status_elapsed += amount * 60;
 		else if(strncmp(units, "second", 6) == 0)
-			elapsed += amount;
+			status_elapsed += amount;
 		while(cursor < end && *cursor != ' ' && *cursor != '\t')
 			cursor++;
 	}
 
-	established = ipsec_status_access_start(key, (time_t)elapsed);
-	if(established > 0 && localtime_r(&established, &tm))
-		strftime(dest, dest_size, "%Y-%m-%d %H:%M:%S", &tm);
+	established = ipsec_status_access_start(key, (time_t)status_elapsed);
+	elapsed = time(NULL) - established;
+	ipsec_status_format_elapsed(dest, dest_size, elapsed);
 }
 
 static int ipsec_status_profile_name_matches(const char *nvram_name, const char *profile_name)
@@ -30402,8 +30441,8 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 
 				if(connection_state == 1) {
 					strlcpy(conn_status, "3", sizeof(conn_status)); /* phase 1 established */
-					/* Keep the first IKE access start across subsequent CHILD-SA rekeys. */
-					snprintf(access_key, sizeof(access_key), "%s|%s|%s", profile_name, ipaddr, peer_identity);
+					/* Outer peer IP is stable across EAP/XAuth identity formatting and CHILD-SA rekeys. */
+					snprintf(access_key, sizeof(access_key), "%s|%s", profile_name, ipaddr);
 					ipsec_status_format_access_time(line, access_key, conn_period, sizeof(conn_period));
 
 					/* eap users of IKEv2 in the first line */
@@ -30494,6 +30533,8 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 				else //if(strstr(line,"CONNECTING") != NULL)
 				{
 					strlcpy(conn_status, "2", sizeof(conn_status));
+					snprintf(access_key, sizeof(access_key), "%s|%s", profile_name, ipaddr);
+					ipsec_status_access_reset(access_key);
 
 					conn_period[0] = '\0';
 					xauth_account[0] = '\0';
