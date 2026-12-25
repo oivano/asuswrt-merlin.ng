@@ -73,8 +73,9 @@ or other similarly named ASUS models.
 1. Open the [latest published release](https://github.com/oivano/asuswrt-merlin.ng/releases/latest).
 2. Read its notes and confirm that the image is intended for your model and
    installation. Back up your settings before upgrading.
-3. Check the image against its accompanying checksum, when provided. Keep recovery
-   instructions available before flashing.
+3. Verify the release signature and image checksum using the
+  [release signing guide](RELEASE-SIGNING.md). Keep recovery instructions
+  available before flashing.
 
 **DSL image variants matter.** The release pipeline distinguishes DSL-bundled
 images from base images labeled `NO-DSL-FIRMWARE`. That label identifies an image
