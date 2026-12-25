@@ -5,6 +5,8 @@ const vm = require('vm');
 
 const root = path.resolve(__dirname, '../..');
 const releasePipeline = fs.readFileSync(path.join(root, '.circleci/config.yml'), 'utf8');
+const signArtifacts = fs.readFileSync(path.join(root, '.circleci/sign-artifacts.sh'), 'utf8');
+const verifyReleaseTag = fs.readFileSync(path.join(root, '.circleci/verify-release-tag.sh'), 'utf8');
 const checker = fs.readFileSync(path.join(root, 'release/src/router/rc/github_fw_check.c'), 'utf8');
 const target = fs.readFileSync(path.join(root, 'release/src-rt/target.mak'), 'utf8');
 const rcMakefile = fs.readFileSync(path.join(root, 'release/src/router/rc/Makefile'), 'utf8');
@@ -248,13 +250,27 @@ assert(notifications.includes("notification.desc[1] = 'A new firmware version ('
 assert(notifications.includes('if(ionupdate_support){'));
 assert(notifications.includes("location.href = 'Advanced_FirmwareUpgrade_Content.asp?confirm_show=0'"));
 
-assert(releasePipeline.includes('RELEASE_SIGNING_FINGERPRINT'));
-assert(releasePipeline.includes('RELEASE-KEY.asc fingerprint does not match the pinned release fingerprint.'));
+assert(verifyReleaseTag.includes('RELEASE_SIGNING_FINGERPRINT'));
+assert(releasePipeline.includes('bash .circleci/verify-release-tag.sh "$CIRCLE_TAG" RELEASE-KEY.asc'));
 assert(releasePipeline.includes('cp RELEASE-KEY.asc workspace/release/'));
-assert(releasePipeline.includes('sha256sum --check SHA256SUMS'));
-assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --import workspace/release/RELEASE-KEY.asc'));
-assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --verify SHA256SUMS.asc SHA256SUMS'));
-assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --verify "$f.asc" "$f"'));
+assert(signArtifacts.includes('sha256sum -c SHA256SUMS'));
+assert(signArtifacts.includes('gpg --homedir "$verify_gnupghome" --batch --import "$release_key"'));
+assert(releasePipeline.includes('run_release_signing_smoke:'));
+assert(releasePipeline.includes('unless: << pipeline.parameters.run_release_signing_smoke >>'));
+assert(releasePipeline.includes('when: << pipeline.parameters.run_release_signing_smoke >>'));
+assert(releasePipeline.includes('bash .circleci/sign-artifacts.sh workspace/release'));
+assert(releasePipeline.includes('bash .circleci/sign-artifacts.sh "$smoke_dir"'));
+assert(releasePipeline.includes('Sign and verify disposable annotated tag'));
+assert(releasePipeline.includes('git -C "$repo" -c gpg.program="$gpg_wrapper" tag -s -u "${GPG_KEY_ID}!"'));
+assert(releasePipeline.includes('bash "$project_dir/.circleci/verify-release-tag.sh" "$tag_name" "$project_dir/RELEASE-KEY.asc"'));
+assert(verifyReleaseTag.includes('RELEASE-KEY.asc fingerprint does not match the pinned release fingerprint.'));
+assert(verifyReleaseTag.includes('git tag -v "$tag"'));
+assert(signArtifacts.includes('gpg --homedir "$verify_gnupghome" --batch --verify SHA256SUMS.asc SHA256SUMS'));
+assert(signArtifacts.includes('gpg --homedir "$verify_gnupghome" --batch --verify "$file.asc" "$file"'));
+const smokeJob = releasePipeline.match(/  release-signing-smoke:[\s\S]*?\n  publish-github-ci-pre-release:/)?.[0] ||
+    releasePipeline.match(/  release-signing-smoke:[\s\S]*?\nworkflows:/)?.[0];
+assert(smokeJob);
+assert.doesNotMatch(smokeJob, /ghr|git push|publish-manifest-and-notes/);
 const stableWorkflow = releasePipeline.slice(releasePipeline.indexOf('workflows:'));
 assert.match(stableWorkflow, /- publish-github-release:[\s\S]*?requires:\s*- request-testing/);
 assert.match(stableWorkflow, /- publish-manifest-and-notes:[\s\S]*?requires:\s*- publish-github-release/);
