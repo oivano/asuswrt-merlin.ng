@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2008 Martin Willi
- * Copyright (C) 2016-2023 Andreas Steffen
+ * Copyright (C) 2016-2024 Andreas Steffen
  *
  * Copyright (C) secunet Security Networks AG
  *
@@ -16,6 +16,8 @@
  */
 
 #include "builder.h"
+
+#include <asn1/asn1.h>
 
 ENUM(builder_part_names, BUILD_FROM_FILE, BUILD_END,
 	"BUILD_FROM_FILE",
@@ -76,6 +78,7 @@ ENUM(builder_part_names, BUILD_FROM_FILE, BUILD_END,
 	"BUILD_SAFE_PRIMES",
 	"BUILD_SHARES",
 	"BUILD_THRESHOLD",
+	"BUILD_ECDSA_CURVE",
 	"BUILD_EDDSA_PUB",
 	"BUILD_EDDSA_PRIV_ASN1_DER",
 	"BUILD_CRITICAL_EXTENSION",
@@ -84,3 +87,11 @@ ENUM(builder_part_names, BUILD_FROM_FILE, BUILD_END,
 	"BUILD_OCSP_RESPONSES",
 	"BUILD_END",
 );
+
+/*
+ * Described in header
+ */
+builder_part_t builder_part_for_blob(chunk_t blob)
+{
+	return is_asn1(blob) ? BUILD_BLOB_ASN1_DER : BUILD_BLOB;
+}

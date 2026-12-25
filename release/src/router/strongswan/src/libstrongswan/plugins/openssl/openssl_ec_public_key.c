@@ -34,6 +34,7 @@
 
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
 OPENSSL_KEY_FALLBACK(ECDSA_SIG, r, s)
+#define OBJ_length(o) ((o)->length)
 #endif
 
 typedef struct private_openssl_ec_public_key_t private_openssl_ec_public_key_t;
@@ -42,10 +43,11 @@ typedef struct private_openssl_ec_public_key_t private_openssl_ec_public_key_t;
  * Private data structure with signing context.
  */
 struct private_openssl_ec_public_key_t {
+
 	/**
-	 * Public interface for this signer.
+	 * Public interface
 	 */
-	openssl_ec_public_key_t public;
+	public_key_t public;
 
 	/**
 	 * EC key object
@@ -137,6 +139,36 @@ static bool verify_signature(private_openssl_ec_public_key_t *this,
 }
 
 /**
+ * Get the curve for the given key (has to be freed).
+ */
+static EC_GROUP *get_curve(EVP_PKEY *key)
+{
+	EC_GROUP *group;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	char name[BUF_LEN];
+	OSSL_PARAM params[] = {
+		OSSL_PARAM_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, name, sizeof(name)),
+		OSSL_PARAM_END,
+	};
+
+	if (!EVP_PKEY_get_group_name(key, name, sizeof(name), NULL))
+	{
+		return NULL;
+	}
+	group = EC_GROUP_new_from_params(params, NULL, NULL);
+#elif OPENSSL_VERSION_NUMBER >= 0x1010000fL
+	EC_KEY *ec = EVP_PKEY_get0_EC_KEY(key);
+	group = EC_GROUP_dup(EC_KEY_get0_group(ec));
+#else
+	EC_KEY *ec = EVP_PKEY_get1_EC_KEY(key);
+	group = EC_GROUP_dup(EC_KEY_get0_group(ec));
+	EC_KEY_free(ec);
+#endif
+	return group;
+}
+
+/**
  * Check that the given key's curve matches a specific one. Also used by
  * private key.
  */
@@ -150,29 +182,8 @@ bool openssl_check_ec_key_curve(EVP_PKEY *key, int nid_curve)
 	{
 		goto error;
 	}
-
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
-	char name[BUF_LEN];
-	OSSL_PARAM params[] = {
-		OSSL_PARAM_utf8_string(OSSL_PKEY_PARAM_GROUP_NAME, name, sizeof(name)),
-		OSSL_PARAM_END,
-	};
-
-	if (!EVP_PKEY_get_group_name(key, name, sizeof(name), NULL))
-	{
-		goto error;
-	}
-	my_group = EC_GROUP_new_from_params(params, NULL, NULL);
-#elif OPENSSL_VERSION_NUMBER >= 0x1010000fL
-	EC_KEY *ec = EVP_PKEY_get0_EC_KEY(key);
-	my_group = EC_GROUP_dup(EC_KEY_get0_group(ec));
-#else
-	EC_KEY *ec = EVP_PKEY_get1_EC_KEY(key);
-	my_group = EC_GROUP_dup(EC_KEY_get0_group(ec));
-	EC_KEY_free(ec);
-#endif
-
-	if (EC_GROUP_cmp(my_group, req_group, NULL) == 0)
+	my_group = get_curve(key);
+	if (my_group && EC_GROUP_cmp(my_group, req_group, NULL) == 0)
 	{
 		matches = TRUE;
 	}
@@ -264,6 +275,24 @@ METHOD(public_key_t, get_encoding, bool,
 {
 	bool success = TRUE;
 
+	if (type == PUBKEY_ECDSA_CURVE_DER)
+	{
+		EC_GROUP *group = get_curve(this->key);
+		ASN1_OBJECT *obj;
+
+		if (group)
+		{
+			obj = OBJ_nid2obj(EC_GROUP_get_curve_name(group));
+			EC_GROUP_free(group);
+			if (obj && OBJ_length(obj))
+			{
+				*encoding = openssl_i2chunk(ASN1_OBJECT, obj);
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
 	*encoding = openssl_i2chunk(PUBKEY, this->key);
 
 	if (type != PUBKEY_SPKI_ASN1_DER)
@@ -282,7 +311,7 @@ METHOD(public_key_t, get_ref, public_key_t*,
 	private_openssl_ec_public_key_t *this)
 {
 	ref_get(&this->ref);
-	return &this->public.key;
+	return &this->public;
 }
 
 METHOD(public_key_t, destroy, void,
@@ -319,13 +348,44 @@ bool openssl_check_explicit_params(const EVP_PKEY *key)
 	return explicit == 1;
 }
 
+/*
+ * Described in header
+ */
+public_key_t *openssl_ec_public_key_create(EVP_PKEY *key)
+{
+	private_openssl_ec_public_key_t *this;
+
+	if (!key || EVP_PKEY_base_id(key) != EVP_PKEY_EC ||
+		openssl_check_explicit_params(key))
+	{
+		EVP_PKEY_free(key);
+		return NULL;
+	}
+
+	INIT(this,
+		.public = {
+			.get_type = _get_type,
+			.verify = _verify,
+			.encrypt = _encrypt,
+			.get_keysize = _get_keysize,
+			.equals = public_key_equals,
+			.get_fingerprint = _get_fingerprint,
+			.has_fingerprint = public_key_has_fingerprint,
+			.get_encoding = _get_encoding,
+			.get_ref = _get_ref,
+			.destroy = _destroy,
+		},
+		.ref = 1,
+		.key = key,
+	);
+	return &this->public;
+}
+
 /**
  * See header.
  */
-openssl_ec_public_key_t *openssl_ec_public_key_load(key_type_t type,
-													va_list args)
+public_key_t *openssl_ec_public_key_load(key_type_t type, va_list args)
 {
-	private_openssl_ec_public_key_t *this;
 	chunk_t blob = chunk_empty;
 	EVP_PKEY *key;
 
@@ -344,32 +404,7 @@ openssl_ec_public_key_t *openssl_ec_public_key_load(key_type_t type,
 		break;
 	}
 	key = d2i_PUBKEY(NULL, (const u_char**)&blob.ptr, blob.len);
-	if (!key || EVP_PKEY_base_id(key) != EVP_PKEY_EC ||
-		openssl_check_explicit_params(key))
-	{
-		EVP_PKEY_free(key);
-		return NULL;
-	}
-
-	INIT(this,
-		.public = {
-			.key = {
-				.get_type = _get_type,
-				.verify = _verify,
-				.encrypt = _encrypt,
-				.get_keysize = _get_keysize,
-				.equals = public_key_equals,
-				.get_fingerprint = _get_fingerprint,
-				.has_fingerprint = public_key_has_fingerprint,
-				.get_encoding = _get_encoding,
-				.get_ref = _get_ref,
-				.destroy = _destroy,
-			},
-		},
-		.ref = 1,
-		.key = key,
-	);
-	return &this->public;
+	return openssl_ec_public_key_create(key);
 }
 
 #endif /* OPENSSL_NO_ECDSA */

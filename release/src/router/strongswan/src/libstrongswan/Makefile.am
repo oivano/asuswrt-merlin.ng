@@ -103,7 +103,7 @@ credentials/certificates/ocsp_response.h \
 credentials/certificates/pgp_certificate.h \
 credentials/certificates/certificate_printer.h \
 credentials/containers/container.h credentials/containers/pkcs7.h \
-credentials/containers/pkcs12.h \
+credentials/containers/pkcs12.h credentials/containers/pem.h \
 credentials/credential_manager.h credentials/ocsp_responders.h \
 credentials/ocsp_responder.h \
 credentials/sets/auth_cfg_wrapper.h credentials/sets/ocsp_response_wrapper.h \
@@ -111,7 +111,8 @@ credentials/sets/cert_cache.h credentials/sets/mem_cred.h \
 credentials/sets/callback_cred.h credentials/auth_cfg.h \
 credentials/credential_set.h credentials/cert_validator.h \
 database/database.h database/database_factory.h fetcher/fetcher.h \
-fetcher/fetcher_manager.h eap/eap.h pen/pen.h ipsec/ipsec_types.h \
+fetcher/fetch_policy.h fetcher/fetcher_manager.h \
+eap/eap.h pen/pen.h ipsec/ipsec_types.h \
 metadata/metadata.h metadata/metadata_factory.h metadata/metadata_int.h \
 metadata/metadata_set.h \
 networking/host.h networking/host_resolver.h networking/packet.h \
@@ -646,6 +647,13 @@ if USE_ML
   SUBDIRS += plugins/ml
 if MONOLITHIC
   libstrongswan_la_LIBADD += plugins/ml/libstrongswan-ml.la
+endif
+endif
+
+if USE_COMPSIGS
+  SUBDIRS += plugins/compsigs
+if MONOLITHIC
+  libstrongswan_la_LIBADD += plugins/compsigs/libstrongswan-compsigs.la
 endif
 endif
 

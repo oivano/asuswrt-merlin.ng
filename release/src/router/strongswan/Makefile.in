@@ -1079,16 +1079,17 @@ cov-reset-common:
 @COVERAGE_TRUE@cov-report:
 @COVERAGE_TRUE@		@mkdir $(top_builddir)/coverage
 @COVERAGE_TRUE@		lcov -c -o $(top_builddir)/coverage/coverage.info -d $(top_builddir) \
-@COVERAGE_TRUE@			 --rc branch_coverage=1
+@COVERAGE_TRUE@			 --rc branch_coverage=1 --ignore-errors inconsistent
 @COVERAGE_TRUE@		lcov -r $(top_builddir)/coverage/coverage.info '*/tests/*' '*/suites/*' '/usr*' \
 @COVERAGE_TRUE@			 '*proposal_keywords_static.*' \
 @COVERAGE_TRUE@			 -o $(abs_top_builddir)/coverage/coverage.cleaned.info \
-@COVERAGE_TRUE@			 --rc branch_coverage=1
+@COVERAGE_TRUE@			 --rc branch_coverage=1 --ignore-errors inconsistent
 @COVERAGE_TRUE@		genhtml --num-spaces 4 --legend --branch-coverage --ignore-errors source \
 @COVERAGE_TRUE@				-t "$(PACKAGE_STRING)" \
 @COVERAGE_TRUE@				-o $(top_builddir)/coverage/html \
 @COVERAGE_TRUE@				-p `readlink -m $(abs_top_srcdir)`/src \
-@COVERAGE_TRUE@				$(top_builddir)/coverage/coverage.cleaned.info
+@COVERAGE_TRUE@				$(top_builddir)/coverage/coverage.cleaned.info \
+@COVERAGE_TRUE@				--ignore-errors inconsistent
 @COVERAGE_TRUE@		@echo "Coverage Report at $(top_builddir)/coverage/html" >&2
 
 @COVERAGE_TRUE@coverage:

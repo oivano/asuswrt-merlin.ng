@@ -91,6 +91,7 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 @USE_WINDOWS_TRUE@am__append_1 = -DNOCRYPT
+@USE_LEAK_DETECTIVE_TRUE@am__append_2 = -DLEAK_DETECTIVE
 subdir = src/libstrongswan/plugins/openssl
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/macros/add-plugin.m4 \
@@ -152,6 +153,7 @@ am_libstrongswan_openssl_la_OBJECTS = openssl_plugin.lo \
 	openssl_pkcs12.lo openssl_rng.lo openssl_hmac.lo \
 	openssl_kdf.lo openssl_aead.lo openssl_x_diffie_hellman.lo \
 	openssl_ed_private_key.lo openssl_ed_public_key.lo \
+	openssl_ml_dsa_private_key.lo openssl_ml_dsa_public_key.lo \
 	openssl_xof.lo openssl_kem.lo
 libstrongswan_openssl_la_OBJECTS =  \
 	$(am_libstrongswan_openssl_la_OBJECTS)
@@ -191,9 +193,11 @@ am__depfiles_remade = ./$(DEPDIR)/openssl_aead.Plo \
 	./$(DEPDIR)/openssl_ed_public_key.Plo \
 	./$(DEPDIR)/openssl_engine.Plo ./$(DEPDIR)/openssl_hasher.Plo \
 	./$(DEPDIR)/openssl_hmac.Plo ./$(DEPDIR)/openssl_kdf.Plo \
-	./$(DEPDIR)/openssl_kem.Plo ./$(DEPDIR)/openssl_pkcs12.Plo \
-	./$(DEPDIR)/openssl_pkcs7.Plo ./$(DEPDIR)/openssl_plugin.Plo \
-	./$(DEPDIR)/openssl_rng.Plo \
+	./$(DEPDIR)/openssl_kem.Plo \
+	./$(DEPDIR)/openssl_ml_dsa_private_key.Plo \
+	./$(DEPDIR)/openssl_ml_dsa_public_key.Plo \
+	./$(DEPDIR)/openssl_pkcs12.Plo ./$(DEPDIR)/openssl_pkcs7.Plo \
+	./$(DEPDIR)/openssl_plugin.Plo ./$(DEPDIR)/openssl_rng.Plo \
 	./$(DEPDIR)/openssl_rsa_private_key.Plo \
 	./$(DEPDIR)/openssl_rsa_public_key.Plo \
 	./$(DEPDIR)/openssl_sha1_prf.Plo ./$(DEPDIR)/openssl_util.Plo \
@@ -494,7 +498,7 @@ urandom_device = @urandom_device@
 wolfssl_CFLAGS = @wolfssl_CFLAGS@
 wolfssl_LIBS = @wolfssl_LIBS@
 AM_CPPFLAGS = -I$(top_srcdir)/src/libstrongswan \
-	-DFIPS_MODE=${fips_mode} $(am__append_1)
+	-DFIPS_MODE=${fips_mode} $(am__append_1) $(am__append_2)
 AM_CFLAGS = \
 	$(PLUGIN_CFLAGS)
 
@@ -524,6 +528,8 @@ libstrongswan_openssl_la_SOURCES = \
 	openssl_x_diffie_hellman.c openssl_x_diffie_hellman.h \
 	openssl_ed_private_key.c openssl_ed_private_key.h \
 	openssl_ed_public_key.c openssl_ed_public_key.h \
+	openssl_ml_dsa_private_key.c openssl_ml_dsa_private_key.h \
+	openssl_ml_dsa_public_key.c openssl_ml_dsa_public_key.h \
 	openssl_xof.c openssl_xof.h \
 	openssl_kem.c openssl_kem.h
 
@@ -628,6 +634,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_hmac.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_kdf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_kem.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_ml_dsa_private_key.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_ml_dsa_public_key.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_pkcs12.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_pkcs7.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/openssl_plugin.Plo@am__quote@ # am--include-marker
@@ -818,6 +826,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/openssl_hmac.Plo
 	-rm -f ./$(DEPDIR)/openssl_kdf.Plo
 	-rm -f ./$(DEPDIR)/openssl_kem.Plo
+	-rm -f ./$(DEPDIR)/openssl_ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/openssl_ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/openssl_pkcs12.Plo
 	-rm -f ./$(DEPDIR)/openssl_pkcs7.Plo
 	-rm -f ./$(DEPDIR)/openssl_plugin.Plo
@@ -888,6 +898,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/openssl_hmac.Plo
 	-rm -f ./$(DEPDIR)/openssl_kdf.Plo
 	-rm -f ./$(DEPDIR)/openssl_kem.Plo
+	-rm -f ./$(DEPDIR)/openssl_ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/openssl_ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/openssl_pkcs12.Plo
 	-rm -f ./$(DEPDIR)/openssl_pkcs7.Plo
 	-rm -f ./$(DEPDIR)/openssl_plugin.Plo

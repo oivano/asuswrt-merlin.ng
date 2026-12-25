@@ -71,14 +71,6 @@
 /** maximum recursion when searching for addresses in get_route() */
 #define MAX_ROUTE_RECURSION 2
 
-#ifndef ROUTING_TABLE
-#define ROUTING_TABLE 0
-#endif
-
-#ifndef ROUTING_TABLE_PRIO
-#define ROUTING_TABLE_PRIO 0
-#endif
-
 ENUM(rt_msg_names, RTM_NEWLINK, RTM_GETRULE,
 	"RTM_NEWLINK",
 	"RTM_DELLINK",
@@ -1421,16 +1413,13 @@ static void process_route(private_kernel_netlink_net_t *this,
 /**
  * process RTM_NEW|DELRULE from kernel
  */
-static status_t manage_rule(private_kernel_netlink_net_t *this, int nlmsg_type,
-							int family, uint32_t table, uint32_t prio);
-
 static void process_rule(private_kernel_netlink_net_t *this,
 						 struct nlmsghdr *hdr)
 {
 #ifdef HAVE_LINUX_FIB_RULES_H
 	struct rtmsg* msg = NLMSG_DATA(hdr);
-	struct rtattr *rta;
-	size_t rtasize;
+	struct rtattr *rta = RTM_RTA(msg);
+	size_t rtasize = RTM_PAYLOAD(hdr);
 	uint32_t table, priority = 0;
 	bool have_priority = FALSE, valid = TRUE;
 
@@ -1438,9 +1427,6 @@ static void process_rule(private_kernel_netlink_net_t *this,
 	{
 		return;
 	}
-	table = msg->rtm_table;
-	rta = RTM_RTA(msg);
-	rtasize = RTM_PAYLOAD(hdr);
 
 	while (RTA_OK(rta, rtasize))
 	{
@@ -1488,7 +1474,7 @@ static void process_rule(private_kernel_netlink_net_t *this,
 			(msg->rtm_family == AF_INET || msg->rtm_family == AF_INET6))
 		{
 			if (manage_rule(this, RTM_NEWRULE, msg->rtm_family,
-						this->routing_table, this->routing_table_prio) != SUCCESS)
+							this->routing_table, this->routing_table_prio) != SUCCESS)
 			{
 				DBG1(DBG_KNL, "unable to restore routing table rule");
 			}
@@ -1572,6 +1558,10 @@ CALLBACK(filter_addresses, bool,
 		{	/* skip deprecated addresses or those with an unusable scope */
 			continue;
 		}
+		if (host_is_loopback(addr->ip) || host_is_linklocal(addr->ip))
+		{	/* skip loopback and link-local addresses explicitly */
+			continue;
+		}
 		if (!addr->refcount && addr->ip->get_family(addr->ip) == AF_INET6)
 		{	/* handle non-VIP temporary IPv6 addresses according to config */
 			bool temporary = (addr->flags & IFA_F_TEMPORARY) == IFA_F_TEMPORARY;
@@ -1608,10 +1598,6 @@ CALLBACK(filter_interfaces, bool,
 	{
 		if (!(data->which & ADDR_TYPE_IGNORED) && !iface->usable)
 		{	/* skip interfaces excluded by config */
-			continue;
-		}
-		if (!(data->which & ADDR_TYPE_LOOPBACK) && (iface->flags & IFF_LOOPBACK))
-		{	/* ignore loopback devices */
 			continue;
 		}
 		if (!(data->which & ADDR_TYPE_DOWN) && !(iface->flags & IFF_UP))
@@ -3160,9 +3146,9 @@ kernel_netlink_net_t *kernel_netlink_net_create()
 		.condvar = rwlock_condvar_create(),
 		.roam_lock = spinlock_create(),
 		.routing_table = lib->settings->get_int(lib->settings,
-						"%s.routing_table", ROUTING_TABLE, lib->ns),
+						"%s.routing_table", IPSEC_ROUTING_TABLE, lib->ns),
 		.routing_table_prio = lib->settings->get_int(lib->settings,
-						"%s.routing_table_prio", ROUTING_TABLE_PRIO, lib->ns),
+						"%s.routing_table_prio", IPSEC_ROUTING_TABLE_PRIO, lib->ns),
 		.process_route = lib->settings->get_bool(lib->settings,
 						"%s.process_route", TRUE, lib->ns),
 		.install_routes = lib->settings->get_bool(lib->settings,

@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2008-2017 Tobias Brunner
  * Copyright (C) 2007-2009 Martin Willi
- * Copyright (C) 2016 Andreas Steffen
+ * Copyright (C) 2016-2024 Andreas Steffen
  *
  * Copyright (C) secunet Security Networks AG
  *
@@ -53,6 +53,8 @@ ENUM(auth_rule_names, AUTH_RULE_IDENTITY, AUTH_HELPER_AC_CERT,
 	"RULE_GROUP",
 	"RULE_RSA_STRENGTH",
 	"RULE_ECDSA_STRENGTH",
+	"RULE_ECDSA_CURVE",
+	"RULE_IKE_ECDSA_CURVE",
 	"RULE_SIGNATURE_SCHEME",
 	"RULE_IKE_SIGNATURE_SCHEME",
 	"RULE_CERT_POLICY",
@@ -84,6 +86,8 @@ ENUM(auth_rule_names_lower, AUTH_RULE_IDENTITY, AUTH_HELPER_AC_CERT,
 	"group",
 	"rsa_strength",
 	"ecdsa_strength",
+	"ecdsa_curve",
+	"ike_ecdsa_curve",
 	"signature_scheme",
 	"ike_signature_scheme",
 	"cert_policy",
@@ -126,6 +130,8 @@ static inline bool is_multi_value_rule(auth_rule_t type)
 		case AUTH_RULE_CERT_POLICY:
 		case AUTH_RULE_RSA_STRENGTH:
 		case AUTH_RULE_ECDSA_STRENGTH:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
 		case AUTH_RULE_SIGNATURE_SCHEME:
 		case AUTH_RULE_IKE_SIGNATURE_SCHEME:
 		case AUTH_HELPER_IM_CERT:
@@ -262,6 +268,8 @@ static void init_entry(entry_t *this, auth_rule_t type, va_list args)
 		case AUTH_RULE_IM_CERT:
 		case AUTH_RULE_SUBJECT_CERT:
 		case AUTH_RULE_CERT_POLICY:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
 		case AUTH_RULE_SIGNATURE_SCHEME:
 		case AUTH_RULE_IKE_SIGNATURE_SCHEME:
 		case AUTH_HELPER_IM_CERT:
@@ -337,6 +345,8 @@ static bool entry_equals(entry_t *e1, entry_t *e2)
 			return signature_params_equal(e1->value, e2->value);
 		}
 		case AUTH_RULE_CERT_POLICY:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
 		case AUTH_RULE_XAUTH_BACKEND:
 		case AUTH_HELPER_IM_HASH_URL:
 		case AUTH_HELPER_SUBJECT_HASH_URL:
@@ -380,6 +390,8 @@ static void destroy_entry_value(entry_t *entry)
 			break;
 		}
 		case AUTH_RULE_CERT_POLICY:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
 		case AUTH_RULE_XAUTH_BACKEND:
 		case AUTH_HELPER_IM_HASH_URL:
 		case AUTH_HELPER_SUBJECT_HASH_URL:
@@ -447,6 +459,8 @@ static void replace(private_auth_cfg_t *this, entry_enumerator_t *enumerator,
 			case AUTH_RULE_IM_CERT:
 			case AUTH_RULE_SUBJECT_CERT:
 			case AUTH_RULE_CERT_POLICY:
+			case AUTH_RULE_ECDSA_CURVE:
+			case AUTH_RULE_IKE_ECDSA_CURVE:
 			case AUTH_RULE_SIGNATURE_SCHEME:
 			case AUTH_RULE_IKE_SIGNATURE_SCHEME:
 			case AUTH_HELPER_IM_CERT:
@@ -527,6 +541,8 @@ METHOD(auth_cfg_t, get, void*,
 		case AUTH_RULE_IM_CERT:
 		case AUTH_RULE_SUBJECT_CERT:
 		case AUTH_RULE_CERT_POLICY:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
 		case AUTH_RULE_SIGNATURE_SCHEME:
 		case AUTH_RULE_IKE_SIGNATURE_SCHEME:
 		case AUTH_HELPER_IM_CERT:
@@ -589,11 +605,70 @@ static signature_params_t *create_rsa_pss_constraint(char *token)
 	return params;
 }
 
+/**
+ * Determine the key type and optional strength rule for the given token.
+ * Optionally, match as prefix.
+ */
+static bool is_known_key_type(const char *str, bool prefix, key_type_t *type,
+							  auth_rule_t *strength)
+{
+	auth_rule_t strength_rule = AUTH_RULE_MAX;
+	key_type_t found;
+
+	if (strcasepfx(str, "ike:"))
+	{
+		str += 4;
+	}
+	/* special case these as they currently have no meaning outside of these
+	 * constraints */
+	if (strcasematch(str, "pubkey", prefix))
+	{
+		found = KEY_ANY;
+	}
+	else if (strcasematch(str, "rsa/pss", prefix))
+	{
+		found = KEY_RSA;
+	}
+	else if (!key_type_from_string(str, prefix, &found))
+	{
+		return FALSE;
+	}
+
+	if (type)
+	{
+		*type = found;
+	}
+	if (strength)
+	{
+		switch (found)
+		{
+			case KEY_RSA:
+				strength_rule = AUTH_RULE_RSA_STRENGTH;
+				break;
+			case KEY_ECDSA:
+				strength_rule = AUTH_RULE_ECDSA_STRENGTH;
+				break;
+			default:
+				break;
+		}
+		*strength = strength_rule;
+	}
+	return TRUE;
+}
+
+/*
+ * Described in header
+ */
+bool auth_cfg_is_pubkey_prefix(const char *str)
+{
+	return is_known_key_type(str, TRUE, NULL, NULL);
+}
+
 METHOD(auth_cfg_t, add_pubkey_constraints, void,
 	private_auth_cfg_t *this, char* constraints, bool ike)
 {
 	enumerator_t *enumerator;
-	bool ike_added = FALSE, rsa_pss;
+	bool ike_sig_added = FALSE, ike_curve_added = FALSE, rsa_pss;
 	key_type_t expected_type = -1;
 	auth_rule_t expected_strength = AUTH_RULE_MAX;
 	signature_params_t *params;
@@ -615,89 +690,105 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 			signature_scheme_t scheme;
 			key_type_t key;
 		} schemes[] = {
-			{ "md5",		SIGN_RSA_EMSA_PKCS1_MD5,		KEY_RSA,	 },
-			{ "sha1",		SIGN_RSA_EMSA_PKCS1_SHA1,		KEY_RSA,	 },
-			{ "sha224",		SIGN_RSA_EMSA_PKCS1_SHA2_224,	KEY_RSA,	 },
-			{ "sha256",		SIGN_RSA_EMSA_PKCS1_SHA2_256,	KEY_RSA,	 },
-			{ "sha384",		SIGN_RSA_EMSA_PKCS1_SHA2_384,	KEY_RSA,	 },
-			{ "sha512",		SIGN_RSA_EMSA_PKCS1_SHA2_512,	KEY_RSA,	 },
-			{ "sha1",		SIGN_ECDSA_WITH_SHA1_DER,		KEY_ECDSA,	 },
-			{ "sha256",		SIGN_ECDSA_WITH_SHA256_DER,		KEY_ECDSA,	 },
-			{ "sha384",		SIGN_ECDSA_WITH_SHA384_DER,		KEY_ECDSA,	 },
-			{ "sha512",		SIGN_ECDSA_WITH_SHA512_DER,		KEY_ECDSA,	 },
-			{ "sha256",		SIGN_ECDSA_256,					KEY_ECDSA,	 },
-			{ "sha384",		SIGN_ECDSA_384,					KEY_ECDSA,	 },
-			{ "sha512",		SIGN_ECDSA_521,					KEY_ECDSA,	 },
-			{ "identity",	SIGN_ED25519,					KEY_ED25519, },
-			{ "identity",	SIGN_ED448,						KEY_ED448,	 },
+			{ "md5",		SIGN_RSA_EMSA_PKCS1_MD5,		KEY_RSA,	   },
+			{ "sha1",		SIGN_RSA_EMSA_PKCS1_SHA1,		KEY_RSA,	   },
+			{ "sha224",		SIGN_RSA_EMSA_PKCS1_SHA2_224,	KEY_RSA,	   },
+			{ "sha256",		SIGN_RSA_EMSA_PKCS1_SHA2_256,	KEY_RSA,	   },
+			{ "sha384",		SIGN_RSA_EMSA_PKCS1_SHA2_384,	KEY_RSA,	   },
+			{ "sha512",		SIGN_RSA_EMSA_PKCS1_SHA2_512,	KEY_RSA,	   },
+			{ "sha1",		SIGN_ECDSA_WITH_SHA1_DER,		KEY_ECDSA,	   },
+			{ "sha256",		SIGN_ECDSA_WITH_SHA256_DER,		KEY_ECDSA,	   },
+			{ "sha384",		SIGN_ECDSA_WITH_SHA384_DER,		KEY_ECDSA,	   },
+			{ "sha512",		SIGN_ECDSA_WITH_SHA512_DER,		KEY_ECDSA,	   },
+			{ "sha256",		SIGN_ECDSA_256,					KEY_ECDSA,	   },
+			{ "sha384",		SIGN_ECDSA_384,					KEY_ECDSA,	   },
+			{ "sha512",		SIGN_ECDSA_521,					KEY_ECDSA,	   },
+			{ "identity",	SIGN_ED25519,					KEY_ED25519,   },
+			{ "identity",	SIGN_ED448,						KEY_ED448,	   },
+			{ "identity",	SIGN_ML_DSA_44,					KEY_ML_DSA_44, },
+			{ "identity",	SIGN_ML_DSA_65,					KEY_ML_DSA_65, },
+			{ "identity",	SIGN_ML_DSA_87,					KEY_ML_DSA_87, },
+			{ "identity",	SIGN_MLDSA44_RSA2048_PSS,		KEY_MLDSA44_RSA2048_PSS,	},
+			{ "identity",	SIGN_MLDSA44_RSA2048_PKCS15,	KEY_MLDSA44_RSA2048_PKCS15,	},
+			{ "identity",	SIGN_MLDSA44_ED25519,			KEY_MLDSA44_ED25519,		},
+			{ "identity",	SIGN_MLDSA44_ECDSA_P256,		KEY_MLDSA44_ECDSA_P256,		},
+			{ "identity",	SIGN_MLDSA65_RSA3072_PSS,		KEY_MLDSA65_RSA3072_PSS,	},
+			{ "identity",	SIGN_MLDSA65_RSA3072_PKCS15,	KEY_MLDSA65_RSA3072_PKCS15, },
+			{ "identity",	SIGN_MLDSA65_RSA4096_PSS,		KEY_MLDSA65_RSA4096_PSS,	},
+			{ "identity",	SIGN_MLDSA65_RSA4096_PKCS15,	KEY_MLDSA65_RSA4096_PKCS15,	},
+			{ "identity",	SIGN_MLDSA65_ECDSA_P256,		KEY_MLDSA65_ECDSA_P256,		},
+			{ "identity",	SIGN_MLDSA65_ECDSA_P384,		KEY_MLDSA65_ECDSA_P384,		},
+			{ "identity",	SIGN_MLDSA65_ECDSA_BPP256R1,	KEY_MLDSA65_ECDSA_BPP256R1, },
+			{ "identity",	SIGN_MLDSA65_ED25519,			KEY_MLDSA65_ED25519,		},
+			{ "identity",	SIGN_MLDSA87_ECDSA_P384,		KEY_MLDSA87_ECDSA_P384,		},
+			{ "identity",	SIGN_MLDSA87_ECDSA_BPP384R1,	KEY_MLDSA87_ECDSA_BPP384R1, },
+			{ "identity",	SIGN_MLDSA87_ED448,				KEY_MLDSA87_ED448,			},
+			{ "identity",	SIGN_MLDSA87_RSA3072_PSS,		KEY_MLDSA87_RSA3072_PSS,	},
+			{ "identity",	SIGN_MLDSA87_RSA4096_PSS,		KEY_MLDSA87_RSA4096_PSS,	},
+			{ "identity",	SIGN_MLDSA87_ECDSA_P521,		KEY_MLDSA87_ECDSA_P521,		},
 		};
 
 		if (expected_strength != AUTH_RULE_MAX)
-		{	/* expecting a key strength token */
-			strength = atoi(token);
-			if (strength)
+		{	/* expecting a key strength token, but not a dotted OID */
+			if (!strchr(token, '.'))
 			{
-				add(this, expected_strength, (uintptr_t)strength);
+				strength = atoi(token);
+				if (strength)
+				{
+					add(this, expected_strength, (uintptr_t)strength);
+					expected_strength = AUTH_RULE_MAX;
+					continue;
+				}
 			}
 			expected_strength = AUTH_RULE_MAX;
-			if (strength)
-			{
-				continue;
-			}
 		}
-		if (streq(token, "rsa") || streq(token, "ike:rsa"))
+		if (is_known_key_type(token, FALSE, &expected_type, &expected_strength))
 		{
 			key_token = token;
-			expected_type = KEY_RSA;
-			expected_strength = AUTH_RULE_RSA_STRENGTH;
 			continue;
 		}
-		if (streq(token, "rsa/pss") || streq(token, "ike:rsa/pss"))
-		{
-			key_token = token;
-			expected_type = KEY_RSA;
-			expected_strength = AUTH_RULE_RSA_STRENGTH;
-			continue;
-		}
-		if (streq(token, "ecdsa") || streq(token, "ike:ecdsa"))
-		{
-			key_token = token;
-			expected_type = KEY_ECDSA;
-			expected_strength = AUTH_RULE_ECDSA_STRENGTH;
-			continue;
-		}
-		if (streq(token, "ed25519") || streq(token, "ike:ed25519"))
-		{
-			key_token = token;
-			expected_type = KEY_ED25519;
-			continue;
-		}
-		if (streq(token, "ed448") || streq(token, "ike:ed448"))
-		{
-			key_token = token;
-			expected_type = KEY_ED448;
-			continue;
-		}
-		if (streq(token, "pubkey") || streq(token, "ike:pubkey"))
-		{
-			key_token = token;
-			expected_type = KEY_ANY;
-			continue;
-		}
-		if (key_token && strpfx(key_token, "ike:") && !ike)
+		if (key_token && strcasepfx(key_token, "ike:") && !ike)
 		{
 			continue;
 		}
 
-		if (key_token && streq(key_token + strlen(key_token) - 3, "pss"))
+		if (expected_type == KEY_ECDSA)
+		{
+			chunk_t curve;
+
+			curve = ecdsa_curve_from_string(token);
+			if (curve.len)
+			{
+				char *name = ecdsa_curve_to_string(curve);
+
+				chunk_free(&curve);
+				if (name)
+				{
+					if (strcasepfx(key_token, "ike:"))
+					{
+						add(this, AUTH_RULE_IKE_ECDSA_CURVE, name);
+						ike_curve_added = TRUE;
+					}
+					else
+					{
+						add(this, AUTH_RULE_ECDSA_CURVE, name);
+					}
+					continue;
+				}
+			}
+		}
+
+		if (key_token &&
+			strcaseeq(key_token + (strcasepfx(key_token, "ike:") ? 4 : 0),
+					  "rsa/pss"))
 		{
 			params = create_rsa_pss_constraint(token);
 			if (params)
 			{
-				if (strpfx(key_token, "ike:"))
+				if (strcasepfx(key_token, "ike:"))
 				{
 					add(this, AUTH_RULE_IKE_SIGNATURE_SCHEME, params);
-					ike_added = TRUE;
+					ike_sig_added = TRUE;
 				}
 				else
 				{
@@ -716,10 +807,10 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 					params = create_rsa_pss_constraint(token);
 					if (params)
 					{
-						if (strpfx(key_token, "ike:"))
+						if (strcasepfx(key_token, "ike:"))
 						{
 							add(this, AUTH_RULE_IKE_SIGNATURE_SCHEME, params);
-							ike_added = TRUE;
+							ike_sig_added = TRUE;
 						}
 						else
 						{
@@ -731,7 +822,7 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 			}
 			for (i = 0; i < countof(schemes); i++)
 			{
-				if (streq(schemes[i].name, token))
+				if (strcaseeq(schemes[i].name, token))
 				{
 					if (expected_type == KEY_ANY ||
 						expected_type == schemes[i].key)
@@ -739,10 +830,10 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 						INIT(params,
 							.scheme = schemes[i].scheme,
 						);
-						if (strpfx(key_token, "ike:"))
+						if (strcasepfx(key_token, "ike:"))
 						{
 							add(this, AUTH_RULE_IKE_SIGNATURE_SCHEME, params);
-							ike_added = TRUE;
+							ike_sig_added = TRUE;
 						}
 						else
 						{
@@ -760,9 +851,9 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 	}
 	enumerator->destroy(enumerator);
 
-	/* if no explicit IKE signature constraints were added we add them for all
-	 * configured signature constraints */
-	if (ike && !ike_added &&
+	/* if explicit IKE signature constraints or ECDSA curves are missing, we
+	 * mirror the configured constraints */
+	if (ike && (!ike_sig_added || !ike_curve_added) &&
 		lib->settings->get_bool(lib->settings,
 							"%s.signature_authentication_constraints", TRUE,
 							lib->ns))
@@ -770,14 +861,69 @@ METHOD(auth_cfg_t, add_pubkey_constraints, void,
 		enumerator = create_enumerator(this);
 		while (enumerator->enumerate(enumerator, &type, &value))
 		{
-			if (type == AUTH_RULE_SIGNATURE_SCHEME)
+			if (type == AUTH_RULE_SIGNATURE_SCHEME && !ike_sig_added)
 			{
 				add(this, AUTH_RULE_IKE_SIGNATURE_SCHEME,
 					signature_params_clone(value));
 			}
+			else if (type == AUTH_RULE_ECDSA_CURVE && !ike_curve_added)
+			{
+				add(this, AUTH_RULE_IKE_ECDSA_CURVE, strdup(value));
+			}
 		}
 		enumerator->destroy(enumerator);
 	}
+}
+
+/**
+ * Check if ECDSA curves are compliant
+ */
+static bool complies_curve(private_auth_cfg_t *this, auth_cfg_t *constraints,
+						   auth_rule_t type, bool log_error)
+{
+	enumerator_t *e1, *e2;
+	auth_rule_t t1, t2;
+	char *curve, *allowed;
+	bool success = TRUE;
+
+	e2 = create_enumerator(this);
+	while (e2->enumerate(e2, &t2, &curve))
+	{
+		if (t2 != type)
+		{
+			continue;
+		}
+		success = FALSE;
+		e1 = constraints->create_enumerator(constraints);
+		while (e1->enumerate(e1, &t1, &allowed))
+		{
+			if (t1 == t2 && streq(curve, allowed))
+			{
+				success = TRUE;
+				break;
+			}
+		}
+		e1->destroy(e1);
+		if (!success)
+		{
+			if (log_error)
+			{
+				if (streq(curve, AUTH_CFG_ECDSA_CURVE_UNKNOWN))
+				{
+					DBG1(DBG_CFG, "unable to determine ECDSA curve for %s",
+						 AUTH_RULE_ECDSA_CURVE == type ? "X.509" : "IKE");
+				}
+				else
+				{
+					DBG1(DBG_CFG, "ECDSA curve %s not acceptable for %s", curve,
+						 AUTH_RULE_ECDSA_CURVE == type ? "X.509" : "IKE");
+				}
+			}
+			break;
+		}
+	}
+	e2->destroy(e2);
+	return success;
 }
 
 /**
@@ -830,6 +976,7 @@ METHOD(auth_cfg_t, complies, bool,
 	enumerator_t *e1, *e2;
 	bool success = TRUE, group_match = FALSE;
 	bool ca_match = FALSE, cert_match = FALSE;
+	bool curves = FALSE, ike_curves = FALSE;
 	identification_t *require_group = NULL, *require_ca = NULL;
 	certificate_t *require_cert = NULL;
 	signature_params_t *ike_scheme = NULL, *scheme = NULL;
@@ -1081,6 +1228,16 @@ METHOD(auth_cfg_t, complies, bool,
 				scheme = value;
 				break;
 			}
+			case AUTH_RULE_ECDSA_CURVE:
+			{
+				curves = TRUE;
+				break;
+			}
+			case AUTH_RULE_IKE_ECDSA_CURVE:
+			{
+				ike_curves = TRUE;
+				break;
+			}
 			case AUTH_RULE_CERT_POLICY:
 			{
 				char *oid1, *oid2;
@@ -1137,6 +1294,16 @@ METHOD(auth_cfg_t, complies, bool,
 	{
 		success = complies_scheme(this, constraints,
 								  AUTH_RULE_IKE_SIGNATURE_SCHEME, log_error);
+	}
+	if (success && curves)
+	{
+		success = complies_curve(this, constraints, AUTH_RULE_ECDSA_CURVE,
+								 log_error);
+	}
+	if (success && ike_curves)
+	{
+		success = complies_curve(this, constraints, AUTH_RULE_IKE_ECDSA_CURVE,
+								 log_error);
 	}
 
 	/* Check if we have a matching constraint (or none at all) for used
@@ -1216,6 +1383,66 @@ METHOD(auth_cfg_t, complies, bool,
 }
 
 /**
+ * Clone the given value according to the type
+ */
+static void *clone_value(auth_rule_t type, void *value)
+{
+	switch (type)
+	{
+		case AUTH_RULE_IDENTITY:
+		case AUTH_RULE_CA_IDENTITY:
+		case AUTH_RULE_EAP_IDENTITY:
+		case AUTH_RULE_AAA_IDENTITY:
+		case AUTH_RULE_GROUP:
+		case AUTH_RULE_XAUTH_IDENTITY:
+		{
+			identification_t *id = (identification_t*)value;
+			return id->clone(id);
+		}
+		case AUTH_RULE_CA_CERT:
+		case AUTH_RULE_IM_CERT:
+		case AUTH_RULE_SUBJECT_CERT:
+		case AUTH_HELPER_IM_CERT:
+		case AUTH_HELPER_SUBJECT_CERT:
+		case AUTH_HELPER_REVOCATION_CERT:
+		case AUTH_HELPER_AC_CERT:
+		{
+			certificate_t *cert = (certificate_t*)value;
+			return cert->get_ref(cert);
+		}
+		case AUTH_RULE_SIGNATURE_SCHEME:
+		case AUTH_RULE_IKE_SIGNATURE_SCHEME:
+		{
+			return signature_params_clone(value);
+		}
+		case AUTH_RULE_XAUTH_BACKEND:
+		case AUTH_RULE_CERT_POLICY:
+		case AUTH_RULE_ECDSA_CURVE:
+		case AUTH_RULE_IKE_ECDSA_CURVE:
+		case AUTH_HELPER_IM_HASH_URL:
+		case AUTH_HELPER_SUBJECT_HASH_URL:
+		{
+			return strdup((char*)value);
+		}
+		case AUTH_RULE_IDENTITY_LOOSE:
+		case AUTH_RULE_AUTH_CLASS:
+		case AUTH_RULE_EAP_TYPE:
+		case AUTH_RULE_EAP_VENDOR:
+		case AUTH_RULE_CRL_VALIDATION:
+		case AUTH_RULE_OCSP_VALIDATION:
+		case AUTH_RULE_RSA_STRENGTH:
+		case AUTH_RULE_ECDSA_STRENGTH:
+		case AUTH_RULE_CERT_VALIDATION_SUSPENDED:
+		{
+			return value;
+		}
+		case AUTH_RULE_MAX:
+			break;
+	}
+	return NULL;
+}
+
+/**
  * Implementation of auth_cfg_t.merge.
  */
 static void merge(private_auth_cfg_t *this, private_auth_cfg_t *other, bool copy)
@@ -1234,8 +1461,15 @@ static void merge(private_auth_cfg_t *this, private_auth_cfg_t *other, bool copy
 		enumerator = create_enumerator(other);
 		while (enumerator->enumerate(enumerator, &type, &value))
 		{
+			value = clone_value(type, value);
 			switch (type)
 			{
+				case AUTH_RULE_IDENTITY:
+				case AUTH_RULE_CA_IDENTITY:
+				case AUTH_RULE_EAP_IDENTITY:
+				case AUTH_RULE_AAA_IDENTITY:
+				case AUTH_RULE_GROUP:
+				case AUTH_RULE_XAUTH_IDENTITY:
 				case AUTH_RULE_CA_CERT:
 				case AUTH_RULE_IM_CERT:
 				case AUTH_RULE_SUBJECT_CERT:
@@ -1243,51 +1477,27 @@ static void merge(private_auth_cfg_t *this, private_auth_cfg_t *other, bool copy
 				case AUTH_HELPER_SUBJECT_CERT:
 				case AUTH_HELPER_REVOCATION_CERT:
 				case AUTH_HELPER_AC_CERT:
-				{
-					certificate_t *cert = (certificate_t*)value;
-
-					add(this, type, cert->get_ref(cert));
+				case AUTH_RULE_SIGNATURE_SCHEME:
+				case AUTH_RULE_IKE_SIGNATURE_SCHEME:
+				case AUTH_RULE_XAUTH_BACKEND:
+				case AUTH_RULE_CERT_POLICY:
+				case AUTH_RULE_ECDSA_CURVE:
+				case AUTH_RULE_IKE_ECDSA_CURVE:
+				case AUTH_HELPER_IM_HASH_URL:
+				case AUTH_HELPER_SUBJECT_HASH_URL:
+					add(this, type, value);
 					break;
-				}
 				case AUTH_RULE_IDENTITY_LOOSE:
-				case AUTH_RULE_CRL_VALIDATION:
-				case AUTH_RULE_OCSP_VALIDATION:
 				case AUTH_RULE_AUTH_CLASS:
 				case AUTH_RULE_EAP_TYPE:
 				case AUTH_RULE_EAP_VENDOR:
+				case AUTH_RULE_CRL_VALIDATION:
+				case AUTH_RULE_OCSP_VALIDATION:
 				case AUTH_RULE_RSA_STRENGTH:
 				case AUTH_RULE_ECDSA_STRENGTH:
 				case AUTH_RULE_CERT_VALIDATION_SUSPENDED:
-				{
 					add(this, type, (uintptr_t)value);
 					break;
-				}
-				case AUTH_RULE_IDENTITY:
-				case AUTH_RULE_CA_IDENTITY:
-				case AUTH_RULE_EAP_IDENTITY:
-				case AUTH_RULE_AAA_IDENTITY:
-				case AUTH_RULE_GROUP:
-				case AUTH_RULE_XAUTH_IDENTITY:
-				{
-					identification_t *id = (identification_t*)value;
-
-					add(this, type, id->clone(id));
-					break;
-				}
-				case AUTH_RULE_SIGNATURE_SCHEME:
-				case AUTH_RULE_IKE_SIGNATURE_SCHEME:
-				{
-					add(this, type, signature_params_clone(value));
-					break;
-				}
-				case AUTH_RULE_XAUTH_BACKEND:
-				case AUTH_RULE_CERT_POLICY:
-				case AUTH_HELPER_IM_HASH_URL:
-				case AUTH_HELPER_SUBJECT_HASH_URL:
-				{
-					add(this, type, strdup((char*)value));
-					break;
-				}
 				case AUTH_RULE_MAX:
 					break;
 			}
@@ -1393,6 +1603,7 @@ METHOD(auth_cfg_t, clone_, auth_cfg_t*,
 	enumerator = create_enumerator(this);
 	while (enumerator->enumerate(enumerator, &type, &value))
 	{
+		value = clone_value(type, value);
 		switch (type)
 		{
 			case AUTH_RULE_IDENTITY:
@@ -1401,11 +1612,6 @@ METHOD(auth_cfg_t, clone_, auth_cfg_t*,
 			case AUTH_RULE_AAA_IDENTITY:
 			case AUTH_RULE_GROUP:
 			case AUTH_RULE_XAUTH_IDENTITY:
-			{
-				identification_t *id = (identification_t*)value;
-				clone->add(clone, type, id->clone(id));
-				break;
-			}
 			case AUTH_RULE_CA_CERT:
 			case AUTH_RULE_IM_CERT:
 			case AUTH_RULE_SUBJECT_CERT:
@@ -1413,19 +1619,16 @@ METHOD(auth_cfg_t, clone_, auth_cfg_t*,
 			case AUTH_HELPER_SUBJECT_CERT:
 			case AUTH_HELPER_REVOCATION_CERT:
 			case AUTH_HELPER_AC_CERT:
-			{
-				certificate_t *cert = (certificate_t*)value;
-				clone->add(clone, type, cert->get_ref(cert));
-				break;
-			}
+			case AUTH_RULE_SIGNATURE_SCHEME:
+			case AUTH_RULE_IKE_SIGNATURE_SCHEME:
 			case AUTH_RULE_XAUTH_BACKEND:
 			case AUTH_RULE_CERT_POLICY:
+			case AUTH_RULE_ECDSA_CURVE:
+			case AUTH_RULE_IKE_ECDSA_CURVE:
 			case AUTH_HELPER_IM_HASH_URL:
 			case AUTH_HELPER_SUBJECT_HASH_URL:
-			{
-				clone->add(clone, type, strdup(value));
+				clone->add(clone, type, value);
 				break;
-			}
 			case AUTH_RULE_IDENTITY_LOOSE:
 			case AUTH_RULE_AUTH_CLASS:
 			case AUTH_RULE_EAP_TYPE:
@@ -1437,12 +1640,6 @@ METHOD(auth_cfg_t, clone_, auth_cfg_t*,
 			case AUTH_RULE_CERT_VALIDATION_SUSPENDED:
 				clone->add(clone, type, (uintptr_t)value);
 				break;
-			case AUTH_RULE_SIGNATURE_SCHEME:
-			case AUTH_RULE_IKE_SIGNATURE_SCHEME:
-			{
-				clone->add(clone, type, signature_params_clone(value));
-				break;
-			}
 			case AUTH_RULE_MAX:
 				break;
 		}
@@ -1484,4 +1681,30 @@ auth_cfg_t *auth_cfg_create()
 	);
 
 	return &this->public;
+}
+
+/*
+ * Described in header
+ */
+void auth_cfg_add_ecdsa_curve(auth_cfg_t *cfg, auth_rule_t type,
+							  public_key_t *key)
+{
+	chunk_t curve;
+	char *name = NULL;
+
+	if (key->get_type(key) != KEY_ECDSA ||
+		(type != AUTH_RULE_ECDSA_CURVE && type != AUTH_RULE_IKE_ECDSA_CURVE))
+	{
+		return;
+	}
+	if (key->get_encoding(key, PUBKEY_ECDSA_CURVE_DER, &curve))
+	{
+		name = ecdsa_curve_to_string(curve);
+		chunk_free(&curve);
+	}
+	if (!name)
+	{
+		name = strdup(AUTH_CFG_ECDSA_CURVE_UNKNOWN);
+	}
+	cfg->add(cfg, type, name);
 }

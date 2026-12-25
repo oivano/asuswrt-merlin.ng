@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2017 Lubomir Rintel
- * Copyright (C) 2013-2023 Tobias Brunner
+ * Copyright (C) 2013-2026 Tobias Brunner
  * Copyright (C) 2008-2009 Martin Willi
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -26,6 +26,7 @@
 #include <utils/identification.h>
 #include <config/peer_cfg.h>
 #include <credentials/certificates/x509.h>
+#include <credentials/containers/pem.h>
 #include <networking/tun_device.h>
 #include <plugins/kernel_netlink/kernel_netlink_xfrmi.h>
 
@@ -589,17 +590,23 @@ static bool add_auth_cfg_cert(NMStrongswanPluginPrivate *priv,
 	identification_t *id = NULL;
 	certificate_t *cert = NULL;
 	auth_cfg_t *auth;
-	const char *str, *method, *cert_source;
+	const char *str, *method, *cert_source, *pw = NULL;
 	chunk_t safe_file;
 
 	method = nm_setting_vpn_get_data_item(vpn, "method");
 	cert_source = nm_setting_vpn_get_data_item(vpn, "cert-source") ?: method;
 
+	/* legacy fallback, except when actually used as EAP password */
+	if (!streq(method, "cert-eap"))
+	{
+		pw = nm_setting_vpn_get_secret(vpn, "password");
+	}
+
 	if (streq(cert_source, "smartcard"))
 	{
 		char *pin;
 
-		pin = (char*)nm_setting_vpn_get_secret(vpn, "password");
+		pin = (char*)(nm_setting_vpn_get_secret(vpn, "pin") ?: pw);
 		if (pin)
 		{
 			id = find_smartcard_key(priv, pin);
@@ -663,7 +670,8 @@ static bool add_auth_cfg_cert(NMStrongswanPluginPrivate *priv,
 		{
 			char *secret;
 
-			secret = (char*)nm_setting_vpn_get_secret(vpn, "password");
+			secret = (char*)(nm_setting_vpn_get_secret(vpn, "userkey-password")
+							 ?: pw);
 			if (secret)
 			{
 				priv->creds->set_key_password(priv->creds, secret);
@@ -692,6 +700,13 @@ static bool add_auth_cfg_cert(NMStrongswanPluginPrivate *priv,
 		}
 		else
 		{
+			if (!*err)
+			{
+				g_set_error(err, NM_VPN_PLUGIN_ERROR,
+							NM_VPN_PLUGIN_ERROR_BAD_ARGUMENTS,
+							agent ? "SSH agent socket is missing."
+								  : "Private key file is missing.");
+			}
 			DESTROY_IF(cert);
 			return FALSE;
 		}
@@ -844,6 +859,66 @@ static bool add_traffic_selectors(child_cfg_t *child_cfg, bool local,
 }
 
 /**
+ * Add the given certificate to the credential set (adopted) and return a
+ * reference if it's the first end entity certificate.
+ */
+static void add_certificate(NMStrongswanPluginPrivate *priv,
+							certificate_t *cert, certificate_t **ee_cert)
+{
+	x509_t *x509;
+
+	x509 = (x509_t*)cert;
+	if (!*ee_cert && !(x509->get_flags(x509) & X509_CA))
+	{
+		*ee_cert = cert->get_ref(cert);
+	}
+	priv->creds->add_certificate(priv->creds, cert);
+}
+
+/**
+ * Try to load the given blob as bundle first, otherwise as a single
+ * certificate.  Returns the loaded end entity certificate (first non-CA cert).
+ */
+static bool load_trusted_certificates(NMStrongswanPluginPrivate *priv,
+									  chunk_t file, certificate_t **ee_cert)
+{
+	enumerator_t *enumerator;
+	certificate_t *cert;
+	pem_t *bundle = NULL;
+	int added = 0;
+
+	bundle = lib->creds->create(lib->creds, CRED_CONTAINER, CONTAINER_PEM,
+								BUILD_BLOB, file, BUILD_END);
+	if (bundle)
+	{
+		enumerator = bundle->create_cert_enumerator(bundle, PEM_SELECTION_ALL);
+		while (enumerator->enumerate(enumerator, &cert))
+		{
+			if (cert->get_type(cert) == CERT_X509)
+			{
+				add_certificate(priv, cert->get_ref(cert), ee_cert);
+				added++;
+			}
+		}
+		enumerator->destroy(enumerator);
+		bundle->container.destroy(&bundle->container);
+
+		if (added)
+		{
+			return TRUE;
+		}
+	}
+	cert = lib->creds->create(lib->creds, CRED_CERTIFICATE, CERT_X509,
+							  BUILD_BLOB, file, BUILD_END);
+	if (cert)
+	{
+		add_certificate(priv, cert, ee_cert);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/**
  * Connect function called from NM via DBUS
  */
 static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
@@ -865,7 +940,6 @@ static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
 	ike_sa_t *ike_sa;
 	auth_cfg_t *auth;
 	certificate_t *cert = NULL;
-	x509_t *x509;
 	bool loose_gateway_id = FALSE;
 	ike_cfg_create_t ike = {
 		.version = IKEV2,
@@ -931,6 +1005,8 @@ static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
 	ike.force_encap = streq(str, "yes");
 	str = nm_setting_vpn_get_data_item(vpn, "ipcomp");
 	child.options |= streq(str, "yes") ? OPT_IPCOMP : 0;
+	str = nm_setting_vpn_get_data_item(vpn, "dpd-delay");
+	peer.dpd = settings_value_as_time((char*)str, 0);
 
 	/**
 	 * Register credentials
@@ -946,17 +1022,15 @@ static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
 		{
 			return FALSE;
 		}
-		cert = lib->creds->create(lib->creds, CRED_CERTIFICATE, CERT_X509,
-								  BUILD_BLOB, safe_file, BUILD_END);
-		chunk_clear(&safe_file);
-		if (!cert)
+		if (!load_trusted_certificates(priv, safe_file, &cert))
 		{
+			chunk_clear(&safe_file);
 			g_set_error(err, NM_VPN_PLUGIN_ERROR,
 						NM_VPN_PLUGIN_ERROR_BAD_ARGUMENTS,
 						"Loading gateway certificate failed.");
 			return FALSE;
 		}
-		priv->creds->add_certificate(priv->creds, cert);
+		chunk_clear(&safe_file);
 	}
 	else
 	{
@@ -972,13 +1046,11 @@ static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
 	}
 	else if (cert)
 	{
-		x509 = (x509_t*)cert;
-		if (!(x509->get_flags(x509) & X509_CA))
-		{	/* for server certificates, we use the subject as identity */
-			gateway = cert->get_subject(cert);
-			gateway = gateway->clone(gateway);
-		}
+		/* for server certificates, we use the subject as identity */
+		gateway = cert->get_subject(cert);
+		gateway = gateway->clone(gateway);
 	}
+	DESTROY_IF(cert);
 	if (!gateway || gateway->get_type(gateway) == ID_ANY)
 	{
 		/* if the user configured a CA certificate (or an invalid identity),
@@ -1046,6 +1118,21 @@ static gboolean connect_(NMVpnServicePlugin *plugin, NMConnection *connection,
 	else if (streq(method, "eap") ||
 			 streq(method, "psk"))
 	{
+		if (!add_auth_cfg_pw(priv, vpn, peer_cfg, err))
+		{
+			peer_cfg->destroy(peer_cfg);
+			gateway->destroy(gateway);
+			return FALSE;
+		}
+	}
+	else if (streq(method, "cert-eap"))
+	{
+		if (!add_auth_cfg_cert(priv, vpn, peer_cfg, user, err))
+		{
+			peer_cfg->destroy(peer_cfg);
+			gateway->destroy(gateway);
+			return FALSE;
+		}
 		if (!add_auth_cfg_pw(priv, vpn, peer_cfg, err))
 		{
 			peer_cfg->destroy(peer_cfg);
@@ -1181,7 +1268,7 @@ static gboolean need_secrets(NMVpnServicePlugin *plugin, NMConnection *connectio
 {
 	NMStrongswanPluginPrivate *priv;
 	NMSettingVpn *settings;
-	const char *method, *cert_source, *path;
+	const char *method, *cert_source, *path, *pw = NULL;
 	bool need_secret = FALSE;
 
 	priv = NM_STRONGSWAN_PLUGIN_GET_PRIVATE((NMStrongswanPlugin*)plugin);
@@ -1194,12 +1281,18 @@ static gboolean need_secrets(NMVpnServicePlugin *plugin, NMConnection *connectio
 			streq(method, "eap-tls") ||
 			streq(method, "key") ||
 			streq(method, "agent") ||
-			streq(method, "smartcard"))
+			streq(method, "smartcard") ||
+			streq(method, "cert-eap"))
 		{
 			cert_source = nm_setting_vpn_get_data_item(settings, "cert-source");
 			if (!cert_source)
 			{
 				cert_source = method;
+			}
+			/* legacy fallback, unless used as actual EAP password */
+			if (!streq(method, "cert-eap"))
+			{
+				pw = nm_setting_vpn_get_secret(settings, "password");
 			}
 			if (streq(cert_source, "agent"))
 			{
@@ -1213,13 +1306,28 @@ static gboolean need_secrets(NMVpnServicePlugin *plugin, NMConnection *connectio
 			}
 			else if (streq(cert_source, "smartcard"))
 			{
-				need_secret = !nm_setting_vpn_get_secret(settings, "password");
+				need_secret = !nm_setting_vpn_get_secret(settings, "pin") &&
+							  !pw;
 			}
 			else
 			{
+				NMSettingSecretFlags flags = NM_SETTING_SECRET_FLAG_NONE;
+
 				need_secret = TRUE;
 				path = nm_setting_vpn_get_data_item(settings, "userkey");
-				if (path)
+				/* if we don't have a key or the user/UI indicates no password
+				 * is required, just let connect() handle this */
+				if (!path)
+				{
+					need_secret = FALSE;
+				}
+				else if (nm_setting_get_secret_flags(NM_SETTING(settings),
+											"userkey-password", &flags, NULL) &&
+						 (flags & NM_SETTING_SECRET_FLAG_NOT_REQUIRED))
+				{
+					need_secret = FALSE;
+				}
+				else
 				{
 					private_key_t *key;
 					const char *user;
@@ -1239,12 +1347,18 @@ static gboolean need_secrets(NMVpnServicePlugin *plugin, NMConnection *connectio
 							key->destroy(key);
 							need_secret = FALSE;
 						}
-						else if (nm_setting_vpn_get_secret(settings, "password"))
+						else if (nm_setting_vpn_get_secret(settings,
+													"userkey-password") || pw)
 						{
 							need_secret = FALSE;
 						}
 					}
 				}
+			}
+			if (streq(method, "cert-eap") &&
+				!nm_setting_vpn_get_secret(settings, "password"))
+			{
+				need_secret = TRUE;
 			}
 		}
 		else if (streq(method, "eap") ||
@@ -1264,31 +1378,30 @@ static gboolean do_disconnect(gpointer plugin)
 {
 	NMStrongswanPluginPrivate *priv = NM_STRONGSWAN_PLUGIN_GET_PRIVATE(plugin);
 	enumerator_t *enumerator;
+	array_t *ids = NULL;
 	ike_sa_t *ike_sa;
-	u_int id = 0;
+	uint32_t id = 0;
 
-	/* our ike_sa pointer might be invalid, lookup sa */
+	/* don't trigger events anymore while terminating SAs */
+	priv->ike_sa = NULL;
+
+	/* terminate all SAs in case e.g. a make-before-break reauthentication
+	 * is currently active */
 	enumerator = charon->controller->create_ike_sa_enumerator(
 													charon->controller, TRUE);
 	while (enumerator->enumerate(enumerator, &ike_sa))
 	{
-		if (priv->ike_sa == ike_sa)
-		{
-			id = ike_sa->get_unique_id(ike_sa);
-			break;
-		}
+		id = ike_sa->get_unique_id(ike_sa);
+		array_insert_create_value(&ids, sizeof(id), ARRAY_TAIL, &id);
 	}
 	enumerator->destroy(enumerator);
 
-	if (id)
+	while (array_remove(ids, ARRAY_HEAD, &id))
 	{
-		charon->controller->terminate_ike(charon->controller, id, FALSE,
+		charon->controller->terminate_ike(charon->controller, id, TRUE,
 									controller_cb_empty, NULL, LEVEL_SILENT, 0);
 	}
-	else
-	{
-		g_debug("Connection not found.");
-	}
+	array_destroy(ids);
 
 	/* clear secrets as we are asked for new secrets (where we'd find the cached
 	 * secrets from earlier connections) before we clear them in connect() */

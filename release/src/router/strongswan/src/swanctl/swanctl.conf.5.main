@@ -467,7 +467,8 @@ certificates may use a relative path from the
 .RB "" "swanctl" ""
 .RI "" "x509" ""
 directory or an
-absolute path.
+absolute path. Be aware that only the first end entity certificate from a
+PEM\-encoded certificate bundle is loaded.
 
 The certificate used for authentication is selected based on the received
 certificate request payloads. If no appropriate CA can be located, the first
@@ -482,7 +483,8 @@ are transmitted as binary blobs, these sections offer more flexibility.
 .TP
 .BR connections.<conn>.local<suffix>.cert<suffix>.file " []"
 Absolute path to the certificate to load. Passed as\-is to the daemon, so it must
-be readable by it.
+be readable by it. Be aware that only the first end entity certificate from a
+PEM\-encoded certificate bundle is loaded.
 
 Configure either this or
 .RI "" "handle" ","
@@ -568,29 +570,35 @@ keyword). For example, with
 .RI "" "ike:pubkey\-sha384\-sha256" ""
 a public key signature scheme with either SHA\-384 or
 SHA\-256 would get used for authentication, in that order and depending on the
-hash algorithms supported by the peer. If no specific hash algorithms are
-configured, the default is to prefer an algorithm that matches or exceeds the
-strength of the signature key. If no constraints with
+hash algorithms supported by the peer. If no specific schemes are configured
+this way, the default is to prefer an algorithm that matches or exceeds the
+strength of the signature key. If no signature constraints with
 .RI "" "ike:" ""
-prefix are
-configured any signature scheme constraint (without
+prefix
+are configured, any signature scheme constraint (without
 .RI "" "ike:" ""
-prefix) will also
-apply to IKEv2 authentication, unless this is disabled in
+prefix) will
+also apply to IKEv2 authentication, unless this is disabled in
 .RB "" "strongswan.conf" "(5)."
+This applies similarly for ECDSA curve constraints. If
+IKE\-specific curve constraints are found and no certificate is explicitly
+configured, the curves will be used to select a suitable ECDSA private key.
+
 To use RSASSA\-PSS signatures use
 .RI "" "rsa/pss" ""
 instead of
 .RI "" "pubkey" ""
 or
 .RI "" "rsa" ""
-as in e.g.
+as in
+e.g.
 .RI "" "ike:rsa/pss\-sha256" "."
 If
 .RI "" "pubkey" ""
 or
 .RI "" "rsa" ""
-constraints are configured RSASSA\-PSS signatures will only be used if enabled in
+constraints are configured
+RSASSA\-PSS signatures will only be used if enabled in
 .RB "" "strongswan.conf" "(5)."
 
 
@@ -738,7 +746,8 @@ certificates may use a relative path from the
 .RB "" "swanctl" ""
 .RI "" "x509" ""
 directory or an
-absolute path.
+absolute path. Be aware that only the first end entity certificate from a
+PEM\-encoded certificate bundle is loaded.
 
 .TP
 .BR connections.<conn>.remote<suffix>.cert<suffix> " []"
@@ -749,7 +758,8 @@ are transmitted as binary blobs, these sections offer more flexibility.
 .TP
 .BR connections.<conn>.remote<suffix>.cert<suffix>.file " []"
 Absolute path to the certificate to load. Passed as\-is to the daemon, so it must
-be readable by it.
+be readable by it. Be aware that only the first end entity certificate from a
+PEM\-encoded certificate bundle is loaded.
 
 Configure either this or
 .RI "" "handle" ","
@@ -778,7 +788,8 @@ certificates may use a relative path from the
 .RB "" "swanctl" ""
 .RI "" "x509ca" ""
 directory or
-an absolute path.
+an absolute path. Be aware that only the first CA certificate from a PEM\-encoded
+certificate bundle is loaded.
 
 .TP
 .BR connections.<conn>.remote<suffix>.cacert<suffix> " []"
@@ -790,7 +801,8 @@ flexibility.
 .TP
 .BR connections.<conn>.remote<suffix>.cacert<suffix>.file " []"
 Absolute path to the certificate to load. Passed as\-is to the daemon, so it must
-be readable by it.
+be readable by it. Be aware that only the first CA certificate from a
+PEM\-encoded certificate bundle is loaded.
 
 Configure either this or
 .RI "" "handle" ","
@@ -858,38 +870,74 @@ section's
 .RB "" "auth" ""
 keyword description about the details of supported mechanisms.
 
-To require a trustchain public key strength for the remote side, specify the key
-type followed by the minimum strength in bits (for example
+To require specific signature schemes in the trustchain for the remote side,
+specify the key type followed by one or more accepted hash algorithms (e.g.
+.RI "" "pubkey\-sha256\-sha512" ""
+or
+.RI "" "ecdsa\-sha384" ")."
+For EdDSA, ML\-DSA and composite keys
+use
+.RI "" "identity" ""
+as hash algorithm (e.g.
+.RI "" "ed25519\-identity" ","
+.RI "" "mldsa87\-identity" ","
+.RI "" "mldsa65+ed25519\-identity" ""
+or
+.RI "" "MLDSA87_ED448\-identity" ")."
+See
+.RB "" "pki \-\-gen" "(1)"
+for a list of supported composite key types. To require a specific public key
+strength for RSA or ECDSA, specify the key type followed by the minimum strength
+in bits (e.g.
 .RI "" "ecdsa\-384" ""
 or
-.RI "" "rsa\-2048\-ecdsa\-256" ")."
-To limit the acceptable set of hashing algorithms for
-trustchain validation, append hash algorithms to
-.RI "" "pubkey" ""
-or a key strength
-definition (for example
-.RI "" "pubkey\-sha256\-sha512" ","
-.RI "" "rsa\-2048\-sha256\-sha384\-sha512" ""
+.RI "" "rsa\-3072\-ecdsa\-384" ")."
+Note that this does not
+enforce the key type/signature scheme if no hash is specified after the
+strength. To restrict the elliptic curves accepted for ECDSA public keys in the
+trustchain, append one or more curve names or OIDs to an
+.RI "" "ecdsa" ""
+key type (for
+example
+.RI "" "ecdsa\-p256\-sha256" ","
+.RI "" "ecdsa\-1.3.36.3.3.2.8.1.1.11\-sha384" ""
 or
-.RI "" "rsa\-2048\-sha256\-ecdsa\-256\-sha256\-sha384" ")."
+.RI "" "ecdsa\-p384\-brainpoolP384r1\-sha384" ")."
+Again, without hash algorithm, this does
+not enforce the signature scheme (i.e. curves will only be enforced if ECDSA was
+used in the trustchain). Multiple curves may be specified as alternatives. Names
+are matched case\-insensitive and support the aliases documented for
+.RB "" "pki \-\-gen" "(1)."
+However, hyphenated aliases like
+.RI "" "p\-256" ""
+cannot be used here because
+dashes separate constraints.
+
 Unless disabled in
 .RB "" "strongswan.conf" "(5),"
-or explicit IKEv2 signature constraints are configured
-(refer to the description of the
+or explicit IKEv2 signature
+constraints are configured (refer to the description of the
 .RB "" "local" ""
 section's
 .RB "" "auth" ""
-keyword for
-details), such key types and hash algorithms are also applied as constraints
-against IKEv2 signature authentication schemes used by the remote side. To
-require RSASSA\-PSS signatures use
+keyword for details), such signature schemes are also applied as
+constraints against IKEv2 signature authentication schemes used by the remote
+side. This similarly applies to ECDSA curve constraints, which may be specified
+with the
+.RI "" "ike:" ""
+prefix to restrict the curves allowed for IKEv2 ECDSA
+authentication. And as with signature schemes, if no such IKE\-specific curve
+constraints are configured and not disabled globally, regular curve constraints
+are applied to the IKEv2 authentication as well.
+
+To require RSASSA\-PSS signatures use
 .RI "" "rsa/pss" ""
 instead of
 .RI "" "pubkey" ""
 or
 .RI "" "rsa" ""
-as in
-e.g.
+as
+in e.g.
 .RI "" "rsa/pss\-sha256" "."
 If
 .RI "" "pubkey" ""

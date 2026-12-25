@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2012-2015 Tobias Brunner
- * Copyright (C) 2015-2017 Andreas Steffen
+ * Copyright (C) 2015-2024 Andreas Steffen
  * Copyright (C) 2005-2006 Martin Willi
  * Copyright (C) 2005 Jan Hutter
  *
@@ -146,9 +146,6 @@ hash_algorithm_t hasher_algorithm_from_oid(int oid)
 		case OID_SHA3_512:
 		case OID_RSASSA_PKCS1V15_WITH_SHA3_512:
 			return HASH_SHA3_512;
-		case OID_ED25519:
-		case OID_ED448:
-			return HASH_IDENTITY;
 		default:
 			return HASH_UNKNOWN;
 	}
@@ -446,25 +443,67 @@ int hasher_signature_algorithm_to_oid(hash_algorithm_t alg, key_type_t key)
 				default:
 					return OID_UNKNOWN;
 			}
-		case KEY_ED25519:
-			switch (alg)
-			{
-				case HASH_IDENTITY:
-					return OID_ED25519;
-				default:
-					return OID_UNKNOWN;
-			}
-		case KEY_ED448:
-			switch (alg)
-			{
-				case HASH_IDENTITY:
-					return OID_ED448;
-				default:
-					return OID_UNKNOWN;
-			}
 		default:
-			return OID_UNKNOWN;
+			break;
 	}
+
+	/* many modern algorithms have fixed hash algorithms/XOFs and use a pseudo
+	 * "identity" hash */
+	if (alg == HASH_IDENTITY)
+	{
+		switch (key)
+		{
+			case KEY_ED25519:
+				return OID_ED25519;
+			case KEY_ED448:
+				return OID_ED448;
+			case KEY_ML_DSA_44:
+				return OID_ML_DSA_44;
+			case KEY_ML_DSA_65:
+				return OID_ML_DSA_65;
+			case KEY_ML_DSA_87:
+				return OID_ML_DSA_87;
+			case KEY_MLDSA44_RSA2048_PSS:
+				return OID_MLDSA44_RSA2048_PSS_SHA256;
+			case KEY_MLDSA44_RSA2048_PKCS15:
+				return OID_MLDSA44_RSA2048_PKCS15_SHA256;
+			case KEY_MLDSA44_ED25519:
+				return OID_MLDSA44_ED25519_SHA512;
+			case KEY_MLDSA44_ECDSA_P256:
+				return OID_MLDSA44_ECDSA_P256_SHA256;
+			case KEY_MLDSA65_RSA3072_PSS:
+				return OID_MLDSA65_RSA3072_PSS_SHA512;
+			case KEY_MLDSA65_RSA3072_PKCS15:
+				return OID_MLDSA65_RSA3072_PKCS15_SHA512;
+			case KEY_MLDSA65_RSA4096_PSS:
+				return OID_MLDSA65_RSA4096_PSS_SHA512;
+			case KEY_MLDSA65_RSA4096_PKCS15:
+				return OID_MLDSA65_RSA4096_PKCS15_SHA512;
+			case KEY_MLDSA65_ECDSA_P256:
+				return OID_MLDSA65_ECDSA_P256_SHA512;
+			case KEY_MLDSA65_ECDSA_P384:
+				return OID_MLDSA65_ECDSA_P384_SHA512;
+			case KEY_MLDSA65_ECDSA_BPP256R1:
+				return OID_MLDSA65_ECDSA_BPP256R1_SHA512;
+			case KEY_MLDSA65_ED25519:
+				return OID_MLDSA65_ED25519_SHA512;
+			case KEY_MLDSA87_ECDSA_P384:
+				return OID_MLDSA87_ECDSA_P384_SHA512;
+			case KEY_MLDSA87_ECDSA_BPP384R1:
+				return OID_MLDSA87_ECDSA_BPP384R1_SHA512;
+			case KEY_MLDSA87_ED448:
+				return OID_MLDSA87_ED448_SHAKE256;
+			case KEY_MLDSA87_RSA3072_PSS:
+				return OID_MLDSA87_RSA3072_PSS_SHA512;
+			case KEY_MLDSA87_RSA4096_PSS:
+				return OID_MLDSA87_RSA4096_PSS_SHA512;
+			case KEY_MLDSA87_ECDSA_P521:
+				return OID_MLDSA87_ECDSA_P521_SHA512;
+			default:
+				break;
+		}
+	}
+	return OID_UNKNOWN;
 }
 
 /*
@@ -488,6 +527,27 @@ hash_algorithm_t hasher_from_signature_scheme(signature_scheme_t scheme,
 			break;
 		case SIGN_ED25519:
 		case SIGN_ED448:
+		case SIGN_ML_DSA_44:
+		case SIGN_ML_DSA_65:
+		case SIGN_ML_DSA_87:
+		case SIGN_MLDSA44_RSA2048_PSS:
+		case SIGN_MLDSA44_RSA2048_PKCS15:
+		case SIGN_MLDSA44_ED25519:
+		case SIGN_MLDSA44_ECDSA_P256:
+		case SIGN_MLDSA65_RSA3072_PSS:
+		case SIGN_MLDSA65_RSA3072_PKCS15:
+		case SIGN_MLDSA65_RSA4096_PSS:
+		case SIGN_MLDSA65_RSA4096_PKCS15:
+		case SIGN_MLDSA65_ECDSA_P256:
+		case SIGN_MLDSA65_ECDSA_P384:
+		case SIGN_MLDSA65_ECDSA_BPP256R1:
+		case SIGN_MLDSA65_ED25519:
+		case SIGN_MLDSA87_ECDSA_P384:
+		case SIGN_MLDSA87_ECDSA_BPP384R1:
+		case SIGN_MLDSA87_ED448:
+		case SIGN_MLDSA87_RSA3072_PSS:
+		case SIGN_MLDSA87_RSA4096_PSS:
+		case SIGN_MLDSA87_ECDSA_P521:
 			return HASH_IDENTITY;
 		case SIGN_RSA_EMSA_PKCS1_MD5:
 			return HASH_MD5;

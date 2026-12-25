@@ -178,6 +178,8 @@ am_libstrongswan_tests_OBJECTS = libstrongswan_tests-tests.$(OBJEXT) \
 	suites/libstrongswan_tests-test_curve448.$(OBJEXT) \
 	suites/libstrongswan_tests-test_ed25519.$(OBJEXT) \
 	suites/libstrongswan_tests-test_ed448.$(OBJEXT) \
+	suites/libstrongswan_tests-test_ml_dsa.$(OBJEXT) \
+	suites/libstrongswan_tests-test_compsigs.$(OBJEXT) \
 	suites/libstrongswan_tests-test_signature_params.$(OBJEXT) \
 	suites/libstrongswan_tests-test_metadata.$(OBJEXT) \
 	suites/libstrongswan_tests-test_metadata_set.$(OBJEXT)
@@ -215,6 +217,7 @@ am__depfiles_remade = ./$(DEPDIR)/libstrongswan_tests-tests.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_certnames.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_certpolicy.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_chunk.Po \
+	suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_crypter.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_crypto_factory.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_curve25519.Po \
@@ -235,6 +238,7 @@ am__depfiles_remade = ./$(DEPDIR)/libstrongswan_tests-tests.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_metadata.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_metadata_set.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_mgf1.Po \
+	suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_pen.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_prf_plus.Po \
 	suites/$(DEPDIR)/libstrongswan_tests-test_printf.Po \
@@ -637,6 +641,8 @@ libstrongswan_tests_SOURCES = tests.h tests.c \
   suites/test_curve448.c \
   suites/test_ed25519.c \
   suites/test_ed448.c \
+  suites/test_ml_dsa.c \
+  suites/test_compsigs.c \
   suites/test_signature_params.c \
   suites/test_metadata.c \
   suites/test_metadata_set.c
@@ -806,6 +812,10 @@ suites/libstrongswan_tests-test_ed25519.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/libstrongswan_tests-test_ed448.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
+suites/libstrongswan_tests-test_ml_dsa.$(OBJEXT):  \
+	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
+suites/libstrongswan_tests-test_compsigs.$(OBJEXT):  \
+	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/libstrongswan_tests-test_signature_params.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/libstrongswan_tests-test_metadata.$(OBJEXT):  \
@@ -836,6 +846,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_certnames.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_certpolicy.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_chunk.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_crypter.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_crypto_factory.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_curve25519.Po@am__quote@ # am--include-marker
@@ -856,6 +867,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_metadata.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_metadata_set.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_mgf1.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_pen.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_prf_plus.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libstrongswan_tests-test_printf.Po@am__quote@ # am--include-marker
@@ -1624,6 +1636,34 @@ suites/libstrongswan_tests-test_ed448.obj: suites/test_ed448.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -c -o suites/libstrongswan_tests-test_ed448.obj `if test -f 'suites/test_ed448.c'; then $(CYGPATH_W) 'suites/test_ed448.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ed448.c'; fi`
 
+suites/libstrongswan_tests-test_ml_dsa.o: suites/test_ml_dsa.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -MT suites/libstrongswan_tests-test_ml_dsa.o -MD -MP -MF suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Tpo -c -o suites/libstrongswan_tests-test_ml_dsa.o `test -f 'suites/test_ml_dsa.c' || echo '$(srcdir)/'`suites/test_ml_dsa.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Tpo suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_ml_dsa.c' object='suites/libstrongswan_tests-test_ml_dsa.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -c -o suites/libstrongswan_tests-test_ml_dsa.o `test -f 'suites/test_ml_dsa.c' || echo '$(srcdir)/'`suites/test_ml_dsa.c
+
+suites/libstrongswan_tests-test_ml_dsa.obj: suites/test_ml_dsa.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -MT suites/libstrongswan_tests-test_ml_dsa.obj -MD -MP -MF suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Tpo -c -o suites/libstrongswan_tests-test_ml_dsa.obj `if test -f 'suites/test_ml_dsa.c'; then $(CYGPATH_W) 'suites/test_ml_dsa.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ml_dsa.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Tpo suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_ml_dsa.c' object='suites/libstrongswan_tests-test_ml_dsa.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -c -o suites/libstrongswan_tests-test_ml_dsa.obj `if test -f 'suites/test_ml_dsa.c'; then $(CYGPATH_W) 'suites/test_ml_dsa.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ml_dsa.c'; fi`
+
+suites/libstrongswan_tests-test_compsigs.o: suites/test_compsigs.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -MT suites/libstrongswan_tests-test_compsigs.o -MD -MP -MF suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Tpo -c -o suites/libstrongswan_tests-test_compsigs.o `test -f 'suites/test_compsigs.c' || echo '$(srcdir)/'`suites/test_compsigs.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Tpo suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_compsigs.c' object='suites/libstrongswan_tests-test_compsigs.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -c -o suites/libstrongswan_tests-test_compsigs.o `test -f 'suites/test_compsigs.c' || echo '$(srcdir)/'`suites/test_compsigs.c
+
+suites/libstrongswan_tests-test_compsigs.obj: suites/test_compsigs.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -MT suites/libstrongswan_tests-test_compsigs.obj -MD -MP -MF suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Tpo -c -o suites/libstrongswan_tests-test_compsigs.obj `if test -f 'suites/test_compsigs.c'; then $(CYGPATH_W) 'suites/test_compsigs.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_compsigs.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Tpo suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_compsigs.c' object='suites/libstrongswan_tests-test_compsigs.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -c -o suites/libstrongswan_tests-test_compsigs.obj `if test -f 'suites/test_compsigs.c'; then $(CYGPATH_W) 'suites/test_compsigs.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_compsigs.c'; fi`
+
 suites/libstrongswan_tests-test_signature_params.o: suites/test_signature_params.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libstrongswan_tests_CFLAGS) $(CFLAGS) -MT suites/libstrongswan_tests-test_signature_params.o -MD -MP -MF suites/$(DEPDIR)/libstrongswan_tests-test_signature_params.Tpo -c -o suites/libstrongswan_tests-test_signature_params.o `test -f 'suites/test_signature_params.c' || echo '$(srcdir)/'`suites/test_signature_params.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/libstrongswan_tests-test_signature_params.Tpo suites/$(DEPDIR)/libstrongswan_tests-test_signature_params.Po
@@ -1906,6 +1946,7 @@ distclean: distclean-am
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_certnames.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_certpolicy.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_chunk.Po
+	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_crypter.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_crypto_factory.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_curve25519.Po
@@ -1926,6 +1967,7 @@ distclean: distclean-am
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_metadata.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_metadata_set.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_mgf1.Po
+	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_pen.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_prf_plus.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_printf.Po
@@ -2006,6 +2048,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_certnames.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_certpolicy.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_chunk.Po
+	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_compsigs.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_crypter.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_crypto_factory.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_curve25519.Po
@@ -2026,6 +2069,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_metadata.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_metadata_set.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_mgf1.Po
+	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_ml_dsa.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_pen.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_prf_plus.Po
 	-rm -f suites/$(DEPDIR)/libstrongswan_tests-test_printf.Po

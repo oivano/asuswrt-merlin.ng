@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2015-2017 Tobias Brunner
- * Copyright (C) 2014-2020 Andreas Steffen
+ * Copyright (C) 2014-2024 Andreas Steffen
  * Copyright (C) 2007 Martin Willi
  *
  * Copyright (C) secunet Security Networks AG
@@ -37,17 +37,59 @@ typedef enum encryption_scheme_t encryption_scheme_t;
  */
 enum key_type_t {
 	/** key type wildcard */
-	KEY_ANY     = 0,
+	KEY_ANY       = 0,
 	/** RSA crypto system as in PKCS#1 */
-	KEY_RSA     = 1,
+	KEY_RSA       = 1,
 	/** ECDSA as in ANSI X9.62 */
-	KEY_ECDSA   = 2,
+	KEY_ECDSA     = 2,
 	/** DSA */
-	KEY_DSA     = 3,
+	KEY_DSA       = 3,
 	/** Ed25519 PureEdDSA instance as in RFC 8032 */
-	KEY_ED25519 = 4,
+	KEY_ED25519   = 4,
 	/** Ed448   PureEdDSA instance as in RFC 8032 */
-	KEY_ED448   = 5,
+	KEY_ED448     = 5,
+	/** ML-DSA-44 as in FIPS 204 */
+	KEY_ML_DSA_44 = 6,
+	/** ML-DSA-65 as in FIPS 204 */
+	KEY_ML_DSA_65 = 7,
+	/** ML-DSA-87 as in FIPS 204 */
+	KEY_ML_DSA_87 = 8,
+	/** Composite ML-DSA-44 and RSA-2048-PSS as in RFC 10073 */
+	KEY_MLDSA44_RSA2048_PSS    = 9,
+	/** Composite ML-DSA-44 and RSA-2048-PKCS#1v1.5 as in RFC 10073 */
+	KEY_MLDSA44_RSA2048_PKCS15 = 10,
+	/** Composite ML-DSA-44 and Ed25519 as in RFC 10073 */
+	KEY_MLDSA44_ED25519        = 11,
+	/** Composite ML-DSA-44 and ECDSA-P256 as in RFC 10073 */
+	KEY_MLDSA44_ECDSA_P256     = 12,
+	/** Composite ML-DSA-65 and RSA-3072-PSS as in RFC 10073 */
+	KEY_MLDSA65_RSA3072_PSS    = 13,
+	/** Composite ML-DSA-65 and RSA-3072-PKCS#1v1.5 as in RFC 10073 */
+	KEY_MLDSA65_RSA3072_PKCS15 = 14,
+	/** Composite ML-DSA-65 and RSA-4096-PSS as in RFC 10073 */
+	KEY_MLDSA65_RSA4096_PSS    = 15,
+	/** Composite ML-DSA-65 and RSA-4096-PKCS#1v1.5 as in RFC 10073 */
+	KEY_MLDSA65_RSA4096_PKCS15 = 16,
+	/** Composite ML-DSA-65 and ECDSA-P256 as in RFC 10073 */
+	KEY_MLDSA65_ECDSA_P256     = 17,
+	/** Composite ML-DSA-65 and ECDSA-P384 as in RFC 10073 */
+	KEY_MLDSA65_ECDSA_P384     = 18,
+	/** Composite ML-DSA-65 and ECDSA-BP-P256r1 as in RFC 10073 */
+	KEY_MLDSA65_ECDSA_BPP256R1 = 19,
+	/** Composite ML-DSA-65 and Ed25519 as in RFC 10073 */
+	KEY_MLDSA65_ED25519        = 20,
+	/** Composite ML-DSA-87 and ECDSA-P384 as in RFC 10073 */
+	KEY_MLDSA87_ECDSA_P384     = 21,
+	/** Composite ML-DSA-87 and ECDSA-BP-P384r1 as in RFC 10073 */
+	KEY_MLDSA87_ECDSA_BPP384R1 = 22,
+	/** Composite ML-DSA-87 and Ed448 as in RFC 10073 */
+	KEY_MLDSA87_ED448          = 23,
+	/** Composite ML-DSA-87 and RSA-3072-PSS as in RFC 10073 */
+	KEY_MLDSA87_RSA3072_PSS    = 24,
+	/** Composite ML-DSA-87 and RSA-4096-PSS as in RFC 10073 */
+	KEY_MLDSA87_RSA4096_PSS    = 25,
+	/** Composite ML-DSA-87 and ECDSA-P521 as in RFC 10073 */
+	KEY_MLDSA87_ECDSA_P521     = 26,
 };
 
 /**
@@ -109,6 +151,48 @@ enum signature_scheme_t {
 	SIGN_ED25519,
 	/** PureEdDSA on Curve448 as in RFC 8410                           */
 	SIGN_ED448,
+	/** Pure ML-DSA-44 as in FIPS 204                                  */
+	SIGN_ML_DSA_44,
+	/** Pure ML-DSA-65 as in FIPS 204                                  */
+	SIGN_ML_DSA_65,
+	/** Pure ML-DSA-87 as in FIPS 204                                  */
+	SIGN_ML_DSA_87,
+	/** Composite ML-DSA-44 and RSA-2048-PSS as in RFC 10073           */
+	SIGN_MLDSA44_RSA2048_PSS,
+	/** Composite ML-DSA-44 and RSA-2048-PKCS#1v1.5 as in RFC 10073    */
+	SIGN_MLDSA44_RSA2048_PKCS15,
+	/** Composite ML-DSA-44 and Ed25519 as in RFC 10073                */
+	SIGN_MLDSA44_ED25519,
+	/** Composite ML-DSA-44 and ECDSA-P256 as in RFC 10073             */
+	SIGN_MLDSA44_ECDSA_P256,
+	/** Composite ML-DSA-65 and RSA-3072-PSS as in RFC 10073           */
+	SIGN_MLDSA65_RSA3072_PSS,
+	/** Composite ML-DSA-65 and RSA-3072-PKCS#1v1.5 as in RFC 10073    */
+	SIGN_MLDSA65_RSA3072_PKCS15,
+	/** Composite ML-DSA-65 and RSA-4096-PSS as in RFC 10073           */
+	SIGN_MLDSA65_RSA4096_PSS,
+	/** Composite ML-DSA-65 and RSA-4096-PKCS#1v1.5 as in RFC 10073    */
+	SIGN_MLDSA65_RSA4096_PKCS15,
+	/** Composite ML-DSA-65 and ECDSA-P256 as in RFC 10073             */
+	SIGN_MLDSA65_ECDSA_P256,
+	/** Composite ML-DSA-65 and ECDSA-P384 as in RFC 10073             */
+	SIGN_MLDSA65_ECDSA_P384,
+	/** Composite ML-DSA-65 and ECDSA-BP-P256r1 as in RFC 10073        */
+	SIGN_MLDSA65_ECDSA_BPP256R1,
+	/** Composite ML-DSA-65 and Ed25519 as in RFC 10073                */
+	SIGN_MLDSA65_ED25519,
+	/** Composite ML-DSA-87 and ECDSA-P384 as in RFC 10073             */
+	SIGN_MLDSA87_ECDSA_P384,
+	/** Composite ML-DSA-87 and ECDSA-BP-P384r1 as in RFC 10073        */
+	SIGN_MLDSA87_ECDSA_BPP384R1,
+	/** Composite ML-DSA-87 and Ed448 as in RFC 10073                  */
+	SIGN_MLDSA87_ED448,
+	/** Composite ML-DSA-87 and RSA-3072-PSS as in RFC 10073           */
+	SIGN_MLDSA87_RSA3072_PSS,
+	/** Composite ML-DSA-87 and RSA-4096-PSS as in RFC 10073           */
+	SIGN_MLDSA87_RSA4096_PSS,
+	/** Composite ML-DSA-87 and ECDSA-P521 as in RFC 10073             */
+	SIGN_MLDSA87_ECDSA_P521,
 };
 
 /**
@@ -140,6 +224,14 @@ enum encryption_scheme_t {
  * Enum names for encryption_scheme_t
  */
 extern enum_name_t *encryption_scheme_names;
+
+/**
+ * Limits for public RSA parameters
+ */
+#define RSA_MAX_PUBKEY_BITS 16384
+#define RSA_MAX_PUBKEY_BYTES ((RSA_MAX_PUBKEY_BITS + 7) / BITS_PER_BYTE)
+#define RSA_MAX_PUBEXP_BITS 64
+#define RSA_MAX_PUBEXP_BYTES ((RSA_MAX_PUBEXP_BITS + 7) / BITS_PER_BYTE)
 
 /**
  * Abstract interface of a public key.
@@ -252,12 +344,85 @@ bool public_key_equals(public_key_t *public, public_key_t *other);
 bool public_key_has_fingerprint(public_key_t *public, chunk_t fingerprint);
 
 /**
+ * ASN.1 encoding of public key info
+ *
+ * @param pubkey		public key blob (cloned)
+ * @param oid			OID of the public key type
+ * @param params		optional algorithm identifier parameters (cloned)
+ * @return				ASN.1 encoded public key info blob (allocated)
+ */
+chunk_t public_key_info_encode(chunk_t pubkey, int oid, chunk_t *params);
+
+/**
+ * ASN.1 decoding of public key info
+ *
+ * @param spki			ASN.1 encoded subjectPublicKeyInfo
+ * @param[out] pubkey	unwrapped public key blob (points into \p spki)
+ * @param[out] params	algorithm identifier parameters (optional, points
+ *						into \p spki)
+ * @return				type of the key (KEY_ANY if failure)
+ */
+key_type_t public_key_info_decode(chunk_t spki, chunk_t *pubkey,
+								  chunk_t *params);
+
+/**
+ * Return OID for a given key type
+ *
+ * @param type		type of the key
+ * @return			OID
+ */
+int key_type_to_oid(key_type_t type);
+
+/**
+ * Return key type for a given OID
+ *
+ * @param oid		OID
+ * @return			type of the key
+ */
+key_type_t key_type_from_oid(int oid);
+
+/**
+ * Determine the key type for the given string.
+ *
+ * @param str			string to check (case-insensitively)
+ * @param prefix		TRUE to do a prefix match
+ * @param[out] type		key type if found (optional)
+ * @return				TRUE if name matched a known key type
+ */
+bool key_type_from_string(const char *str, bool prefix, key_type_t *type);
+
+/**
  * Conversion of ASN.1 signature or hash OID to signature scheme.
  *
  * @param oid			ASN.1 OID
  * @return				signature scheme, SIGN_UNKNOWN if OID is unsupported
  */
 signature_scheme_t signature_scheme_from_oid(int oid);
+
+/**
+ * Convert a curve name or OID in dotted notation to a DER-encoded OID.
+ *
+ * @param str			name or OID
+ * @return				DER-encoded OID (allocated), chunk_empty on error
+ */
+chunk_t ecdsa_curve_from_string(char *str);
+
+/**
+ * Convert the given DER-encoded OID to a string (name if known or dotted
+ * notation).
+ *
+ * @param curve			DER-encoded OID
+ * @return				allocated name/OID string, NULL on error
+ */
+char *ecdsa_curve_to_string(chunk_t curve);
+
+/**
+ * Extract a DER-encoded curve OID from a subjectPublicKeyInfo structure.
+ *
+ * @param spki			subjectPublicKeyInfo structure
+ * @return				DER-encoded OID (allocated), chunk_empty on error
+ */
+chunk_t ecdsa_curve_from_spki(chunk_t spki);
 
 /**
  * Conversion of signature scheme to ASN.1 signature OID.
@@ -285,5 +450,12 @@ enumerator_t *signature_schemes_for_key(key_type_t type, int size);
  */
 key_type_t key_type_from_signature_scheme(signature_scheme_t scheme);
 
+/**
+ * Return the public key size in octets for key types with fixed sizes.
+ *
+ * @param type			type of the key
+ * @return				public key size in octets
+ */
+int get_public_key_size(key_type_t type);
 
 #endif /** PUBLIC_KEY_H_ @}*/

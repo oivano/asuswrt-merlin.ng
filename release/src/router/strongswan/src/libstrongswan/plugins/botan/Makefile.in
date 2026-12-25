@@ -147,7 +147,8 @@ am_libstrongswan_botan_la_OBJECTS = botan_plugin.lo botan_rng.lo \
 	botan_rsa_private_key.lo botan_diffie_hellman.lo \
 	botan_ec_diffie_hellman.lo botan_ec_public_key.lo \
 	botan_ec_private_key.lo botan_ed_public_key.lo \
-	botan_ed_private_key.lo botan_util.lo botan_util_keys.lo \
+	botan_ed_private_key.lo botan_ml_dsa_public_key.lo \
+	botan_ml_dsa_private_key.lo botan_util.lo botan_util_keys.lo \
 	botan_aead.lo botan_x25519.lo
 libstrongswan_botan_la_OBJECTS = $(am_libstrongswan_botan_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
@@ -186,6 +187,8 @@ am__depfiles_remade = ./$(DEPDIR)/botan_aead.Plo \
 	./$(DEPDIR)/botan_ed_public_key.Plo \
 	./$(DEPDIR)/botan_hasher.Plo ./$(DEPDIR)/botan_hmac.Plo \
 	./$(DEPDIR)/botan_kdf.Plo ./$(DEPDIR)/botan_kem.Plo \
+	./$(DEPDIR)/botan_ml_dsa_private_key.Plo \
+	./$(DEPDIR)/botan_ml_dsa_public_key.Plo \
 	./$(DEPDIR)/botan_plugin.Plo ./$(DEPDIR)/botan_rng.Plo \
 	./$(DEPDIR)/botan_rsa_private_key.Plo \
 	./$(DEPDIR)/botan_rsa_public_key.Plo \
@@ -509,6 +512,8 @@ libstrongswan_botan_la_SOURCES = \
 	botan_ec_private_key.h botan_ec_private_key.c \
 	botan_ed_public_key.h botan_ed_public_key.c \
 	botan_ed_private_key.h botan_ed_private_key.c \
+	botan_ml_dsa_public_key.h botan_ml_dsa_public_key.c \
+	botan_ml_dsa_private_key.h botan_ml_dsa_private_key.c \
 	botan_util.h botan_util.c \
 	botan_util_keys.h botan_util_keys.c \
 	botan_aead.h botan_aead.c \
@@ -613,6 +618,8 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_hmac.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_kdf.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_kem.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_ml_dsa_private_key.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_ml_dsa_public_key.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_plugin.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_rng.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/botan_rsa_private_key.Plo@am__quote@ # am--include-marker
@@ -797,6 +804,8 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/botan_hmac.Plo
 	-rm -f ./$(DEPDIR)/botan_kdf.Plo
 	-rm -f ./$(DEPDIR)/botan_kem.Plo
+	-rm -f ./$(DEPDIR)/botan_ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/botan_ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/botan_plugin.Plo
 	-rm -f ./$(DEPDIR)/botan_rng.Plo
 	-rm -f ./$(DEPDIR)/botan_rsa_private_key.Plo
@@ -861,6 +870,8 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/botan_hmac.Plo
 	-rm -f ./$(DEPDIR)/botan_kdf.Plo
 	-rm -f ./$(DEPDIR)/botan_kem.Plo
+	-rm -f ./$(DEPDIR)/botan_ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/botan_ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/botan_plugin.Plo
 	-rm -f ./$(DEPDIR)/botan_rng.Plo
 	-rm -f ./$(DEPDIR)/botan_rsa_private_key.Plo

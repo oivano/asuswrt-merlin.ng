@@ -140,8 +140,8 @@ am__uninstall_files_from_dir = { \
 am__installdirs = "$(DESTDIR)$(plugindir)"
 LTLIBRARIES = $(noinst_LTLIBRARIES) $(plugin_LTLIBRARIES)
 libstrongswan_pem_la_LIBADD =
-am_libstrongswan_pem_la_OBJECTS = pem_plugin.lo pem_builder.lo \
-	pem_encoder.lo
+am_libstrongswan_pem_la_OBJECTS = pem_plugin.lo pem_bundle.lo \
+	pem_builder.lo pem_encoder.lo
 libstrongswan_pem_la_OBJECTS = $(am_libstrongswan_pem_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -169,7 +169,8 @@ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/pem_builder.Plo \
-	./$(DEPDIR)/pem_encoder.Plo ./$(DEPDIR)/pem_plugin.Plo
+	./$(DEPDIR)/pem_bundle.Plo ./$(DEPDIR)/pem_encoder.Plo \
+	./$(DEPDIR)/pem_plugin.Plo
 am__mv = mv -f
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
 	$(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)
@@ -473,6 +474,7 @@ AM_CFLAGS = \
 @MONOLITHIC_FALSE@plugin_LTLIBRARIES = libstrongswan-pem.la
 libstrongswan_pem_la_SOURCES = \
 	pem_plugin.h pem_plugin.c \
+	pem_bundle.c pem_bundle.h \
 	pem_builder.c pem_builder.h \
 	pem_encoder.c pem_encoder.h
 
@@ -563,6 +565,7 @@ distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pem_builder.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pem_bundle.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pem_encoder.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pem_plugin.Plo@am__quote@ # am--include-marker
 
@@ -731,6 +734,7 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/pem_builder.Plo
+	-rm -f ./$(DEPDIR)/pem_bundle.Plo
 	-rm -f ./$(DEPDIR)/pem_encoder.Plo
 	-rm -f ./$(DEPDIR)/pem_plugin.Plo
 	-rm -f Makefile
@@ -779,6 +783,7 @@ installcheck-am:
 
 maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/pem_builder.Plo
+	-rm -f ./$(DEPDIR)/pem_bundle.Plo
 	-rm -f ./$(DEPDIR)/pem_encoder.Plo
 	-rm -f ./$(DEPDIR)/pem_plugin.Plo
 	-rm -f Makefile

@@ -244,8 +244,10 @@ host_triplet = @host@
 @MONOLITHIC_TRUE@@USE_DRBG_TRUE@am__append_125 = plugins/drbg/libstrongswan-drbg.la
 @USE_ML_TRUE@am__append_126 = plugins/ml
 @MONOLITHIC_TRUE@@USE_ML_TRUE@am__append_127 = plugins/ml/libstrongswan-ml.la
-@USE_TEST_VECTORS_TRUE@am__append_128 = plugins/test_vectors
-@MONOLITHIC_TRUE@@USE_TEST_VECTORS_TRUE@am__append_129 = plugins/test_vectors/libstrongswan-test-vectors.la
+@USE_COMPSIGS_TRUE@am__append_128 = plugins/compsigs
+@MONOLITHIC_TRUE@@USE_COMPSIGS_TRUE@am__append_129 = plugins/compsigs/libstrongswan-compsigs.la
+@USE_TEST_VECTORS_TRUE@am__append_130 = plugins/test_vectors
+@MONOLITHIC_TRUE@@USE_TEST_VECTORS_TRUE@am__append_131 = plugins/test_vectors/libstrongswan-test-vectors.la
 subdir = src/libstrongswan
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/macros/add-plugin.m4 \
@@ -326,7 +328,7 @@ libstrongswan_la_DEPENDENCIES = $(am__DEPENDENCIES_1) \
 	$(am__append_111) $(am__append_113) $(am__append_115) \
 	$(am__append_117) $(am__append_119) $(am__append_121) \
 	$(am__append_123) $(am__append_125) $(am__append_127) \
-	$(am__append_129)
+	$(am__append_129) $(am__append_131)
 am__libstrongswan_la_SOURCES_DIST = library.c asn1/asn1.c \
 	asn1/asn1_parser.c asn1/oid.c bio/bio_reader.c \
 	bio/bio_writer.c collections/blocking_queue.c \
@@ -727,16 +729,17 @@ am__nobase_strongswan_include_HEADERS_DIST = library.h asn1/asn1.h \
 	credentials/certificates/certificate_printer.h \
 	credentials/containers/container.h \
 	credentials/containers/pkcs7.h credentials/containers/pkcs12.h \
-	credentials/credential_manager.h credentials/ocsp_responders.h \
-	credentials/ocsp_responder.h \
+	credentials/containers/pem.h credentials/credential_manager.h \
+	credentials/ocsp_responders.h credentials/ocsp_responder.h \
 	credentials/sets/auth_cfg_wrapper.h \
 	credentials/sets/ocsp_response_wrapper.h \
 	credentials/sets/cert_cache.h credentials/sets/mem_cred.h \
 	credentials/sets/callback_cred.h credentials/auth_cfg.h \
 	credentials/credential_set.h credentials/cert_validator.h \
 	database/database.h database/database_factory.h \
-	fetcher/fetcher.h fetcher/fetcher_manager.h eap/eap.h \
-	pen/pen.h ipsec/ipsec_types.h metadata/metadata.h \
+	fetcher/fetcher.h fetcher/fetch_policy.h \
+	fetcher/fetcher_manager.h eap/eap.h pen/pen.h \
+	ipsec/ipsec_types.h metadata/metadata.h \
 	metadata/metadata_factory.h metadata/metadata_int.h \
 	metadata/metadata_set.h networking/host.h \
 	networking/host_resolver.h networking/packet.h \
@@ -816,7 +819,7 @@ DIST_SUBDIRS = . plugins/aes plugins/des plugins/rc2 plugins/md4 \
 	plugins/wolfssl plugins/botan plugins/fips_prf plugins/agent \
 	plugins/pkcs11 plugins/chapoly plugins/ctr plugins/ccm \
 	plugins/gcm plugins/mgf1 plugins/drbg plugins/ml \
-	plugins/test_vectors tests
+	plugins/compsigs plugins/test_vectors tests
 am__DIST_COMMON = $(srcdir)/Makefile.in $(top_srcdir)/depcomp \
 	$(top_srcdir)/ylwrap settings/settings_lexer.c \
 	settings/settings_parser.c settings/settings_parser.h
@@ -1220,6 +1223,7 @@ settings/settings_types.h
 @USE_DEV_HEADERS_TRUE@	credentials/containers/container.h \
 @USE_DEV_HEADERS_TRUE@	credentials/containers/pkcs7.h \
 @USE_DEV_HEADERS_TRUE@	credentials/containers/pkcs12.h \
+@USE_DEV_HEADERS_TRUE@	credentials/containers/pem.h \
 @USE_DEV_HEADERS_TRUE@	credentials/credential_manager.h \
 @USE_DEV_HEADERS_TRUE@	credentials/ocsp_responders.h \
 @USE_DEV_HEADERS_TRUE@	credentials/ocsp_responder.h \
@@ -1233,7 +1237,7 @@ settings/settings_types.h
 @USE_DEV_HEADERS_TRUE@	credentials/cert_validator.h \
 @USE_DEV_HEADERS_TRUE@	database/database.h \
 @USE_DEV_HEADERS_TRUE@	database/database_factory.h \
-@USE_DEV_HEADERS_TRUE@	fetcher/fetcher.h \
+@USE_DEV_HEADERS_TRUE@	fetcher/fetcher.h fetcher/fetch_policy.h \
 @USE_DEV_HEADERS_TRUE@	fetcher/fetcher_manager.h eap/eap.h \
 @USE_DEV_HEADERS_TRUE@	pen/pen.h ipsec/ipsec_types.h \
 @USE_DEV_HEADERS_TRUE@	metadata/metadata.h \
@@ -1321,7 +1325,8 @@ libstrongswan_la_LIBADD = $(DLLIB) $(ATOMICLIB) $(BTLIB) $(SOCKLIB) \
 	$(am__append_107) $(am__append_109) $(am__append_111) \
 	$(am__append_113) $(am__append_115) $(am__append_117) \
 	$(am__append_119) $(am__append_121) $(am__append_123) \
-	$(am__append_125) $(am__append_127) $(am__append_129)
+	$(am__append_125) $(am__append_127) $(am__append_129) \
+	$(am__append_131)
 AM_CPPFLAGS = -I$(top_srcdir)/src/libstrongswan \
 	-DIPSEC_DIR=\"${ipsecdir}\" -DIPSEC_LIB_DIR=\"${ipseclibdir}\" \
 	-DPLUGINDIR=\"${plugindir}\" \
@@ -1382,7 +1387,7 @@ $(srcdir)/crypto/proposal/proposal_keywords_static.c
 @MONOLITHIC_FALSE@	$(am__append_116) $(am__append_118) \
 @MONOLITHIC_FALSE@	$(am__append_120) $(am__append_122) \
 @MONOLITHIC_FALSE@	$(am__append_124) $(am__append_126) \
-@MONOLITHIC_FALSE@	$(am__append_128) tests
+@MONOLITHIC_FALSE@	$(am__append_128) $(am__append_130) tests
 
 # build unit tests
 ##################
@@ -1412,7 +1417,7 @@ $(srcdir)/crypto/proposal/proposal_keywords_static.c
 @MONOLITHIC_TRUE@	$(am__append_116) $(am__append_118) \
 @MONOLITHIC_TRUE@	$(am__append_120) $(am__append_122) \
 @MONOLITHIC_TRUE@	$(am__append_124) $(am__append_126) \
-@MONOLITHIC_TRUE@	$(am__append_128) . tests
+@MONOLITHIC_TRUE@	$(am__append_128) $(am__append_130) . tests
 all: $(BUILT_SOURCES)
 	$(MAKE) $(AM_MAKEFLAGS) all-recursive
 

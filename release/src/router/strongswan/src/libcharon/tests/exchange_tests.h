@@ -16,8 +16,10 @@
 
 TEST_SUITE(ike_delete_suite_create)
 TEST_SUITE(ike_mid_sync_suite_create)
+TEST_SUITE(ike_redirect_suite_create)
 TEST_SUITE(ike_rekey_suite_create)
 TEST_SUITE(child_create_suite_create)
 TEST_SUITE(child_delete_suite_create)
 TEST_SUITE(child_rekey_suite_create)
 TEST_SUITE(childless_suite_create)
+TEST_SUITE(informational_suite_create)

@@ -141,7 +141,9 @@ am__installdirs = "$(DESTDIR)$(plugindir)"
 LTLIBRARIES = $(noinst_LTLIBRARIES) $(plugin_LTLIBRARIES)
 libstrongswan_ml_la_LIBADD =
 am_libstrongswan_ml_la_OBJECTS = ml_bitpacker.lo ml_kem.lo \
-	ml_params.lo ml_plugin.lo ml_poly.lo ml_utils.lo
+	ml_dsa_public_key.lo ml_dsa_private_key.lo ml_kem_params.lo \
+	ml_dsa_params.lo ml_plugin.lo ml_poly.lo ml_dsa_poly.lo \
+	ml_utils.lo
 libstrongswan_ml_la_OBJECTS = $(am_libstrongswan_ml_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -169,9 +171,11 @@ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/ml_bitpacker.Plo \
-	./$(DEPDIR)/ml_kem.Plo ./$(DEPDIR)/ml_params.Plo \
-	./$(DEPDIR)/ml_plugin.Plo ./$(DEPDIR)/ml_poly.Plo \
-	./$(DEPDIR)/ml_utils.Plo
+	./$(DEPDIR)/ml_dsa_params.Plo ./$(DEPDIR)/ml_dsa_poly.Plo \
+	./$(DEPDIR)/ml_dsa_private_key.Plo \
+	./$(DEPDIR)/ml_dsa_public_key.Plo ./$(DEPDIR)/ml_kem.Plo \
+	./$(DEPDIR)/ml_kem_params.Plo ./$(DEPDIR)/ml_plugin.Plo \
+	./$(DEPDIR)/ml_poly.Plo ./$(DEPDIR)/ml_utils.Plo
 am__mv = mv -f
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
 	$(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)
@@ -476,9 +480,13 @@ AM_CFLAGS = \
 libstrongswan_ml_la_SOURCES = \
 	ml_bitpacker.c ml_bitpacker.h \
 	ml_kem.c ml_kem.h \
-	ml_params.c ml_params.h \
+	ml_dsa_public_key.c ml_dsa_public_key.h \
+	ml_dsa_private_key.c ml_dsa_private_key.h \
+	ml_kem_params.c ml_kem_params.h \
+	ml_dsa_params.c ml_dsa_params.h \
 	ml_plugin.h ml_plugin.c \
 	ml_poly.c ml_poly.h \
+	ml_dsa_poly.c ml_dsa_poly.h \
 	ml_utils.c ml_utils.h
 
 libstrongswan_ml_la_LDFLAGS = -module -avoid-version
@@ -568,8 +576,12 @@ distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_bitpacker.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_dsa_params.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_dsa_poly.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_dsa_private_key.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_dsa_public_key.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_kem.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_params.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_kem_params.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_plugin.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_poly.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ml_utils.Plo@am__quote@ # am--include-marker
@@ -739,8 +751,12 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/ml_bitpacker.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_params.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_poly.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/ml_kem.Plo
-	-rm -f ./$(DEPDIR)/ml_params.Plo
+	-rm -f ./$(DEPDIR)/ml_kem_params.Plo
 	-rm -f ./$(DEPDIR)/ml_plugin.Plo
 	-rm -f ./$(DEPDIR)/ml_poly.Plo
 	-rm -f ./$(DEPDIR)/ml_utils.Plo
@@ -790,8 +806,12 @@ installcheck-am:
 
 maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/ml_bitpacker.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_params.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_poly.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_private_key.Plo
+	-rm -f ./$(DEPDIR)/ml_dsa_public_key.Plo
 	-rm -f ./$(DEPDIR)/ml_kem.Plo
-	-rm -f ./$(DEPDIR)/ml_params.Plo
+	-rm -f ./$(DEPDIR)/ml_kem_params.Plo
 	-rm -f ./$(DEPDIR)/ml_plugin.Plo
 	-rm -f ./$(DEPDIR)/ml_poly.Plo
 	-rm -f ./$(DEPDIR)/ml_utils.Plo

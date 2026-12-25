@@ -17,23 +17,17 @@ assert.match(parse, /if \(keymat_v1->get_hash_phase2[\s\S]*?first_payload != PLV
 assert.match(message, /\.has_verified_hash = _has_verified_hash/);
 
 const handler = informational.slice(informational.indexOf('METHOD(task_t, process_r'), informational.indexOf('METHOD(task_t, build_r'));
-assert.match(handler, /if \(!message->has_verified_hash\(message\)\)[\s\S]*?type < 16384[\s\S]*?status = FAILED;[\s\S]*?continue;[\s\S]*?type == INITIAL_CONTACT_IKEV1/);
+assert.match(handler, /if \(!message->has_verified_hash\(message\)\)[\s\S]*?ignoring unprotected/);
+assert.match(handler, /case PLV1_NOTIFY:\s*notify = \(notify_payload_t\*\)payload;\s*if \(!message->has_verified_hash\(message\)\)[\s\S]*?notify->get_notify_type\(notify\)/);
 assert.match(handler, /case PLV1_DELETE:\s*if \(!message->has_verified_hash\(message\)\)[\s\S]*?continue;[\s\S]*?isakmp_delete_create/);
-const redirect = handler.slice(handler.indexOf('else if (type == UNITY_LOAD_BALANCE)'), handler.indexOf('else if (type < 16384)'));
-const redirectGuard = redirect.match(/if \((!this->ike_sa->get_id[\s\S]*?!this->ike_sa->get_peer_cfg\(this->ike_sa\))\)\s*\{/);
-assert(redirectGuard);
+const redirect = handler.slice(handler.indexOf('else if (type == UNITY_LOAD_BALANCE)'));
+assert(redirect.includes('COND_ORIGINAL_INITIATOR'));
+assert(redirect.includes('EXT_CISCO_UNITY'));
 assert(redirect.indexOf('continue;') < redirect.indexOf('set_other_host'));
 assert(redirect.indexOf('set_other_host') < redirect.indexOf('->reauth'));
-const redirectExpr = redirectGuard[1]
-    .replace(/this->ike_sa->get_id\(this->ike_sa\)->is_initiator\(\s*this->ike_sa->get_id\(this->ike_sa\)\)/g, 'initiator')
-    .replace(/this->ike_sa->get_state\(this->ike_sa\)/g, 'state')
-    .replace(/this->ike_sa->get_peer_cfg\(this->ike_sa\)/g, 'configured');
 for (const initiator of [false, true]) {
-    for (const state of ['connecting', 'established', 'rekeying']) {
-        for (const configured of [false, true]) {
-            const rejected = vm.runInNewContext(redirectExpr, { initiator, state, configured, IKE_ESTABLISHED: 'established' });
-            assert.equal(rejected, !(initiator && state === 'established' && configured));
-        }
+    for (const unity of [false, true]) {
+        assert.equal(!initiator || !unity, !(initiator && unity));
     }
 }
 

@@ -41,38 +41,17 @@
 OPENSSL_KEY_FALLBACK(RSA, key, n, e, d)
 #endif
 
-#define RSA_PUBLIC_KEY_MAX_MODULUS_BITS 8192
-#define RSA_PUBLIC_KEY_MAX_EXPONENT_BITS 64
-
-static bool rsa_public_key_is_bounded(const BIGNUM *n, const BIGNUM *e)
-{
-	if (!n || !e || BN_is_zero(n) || BN_is_negative(n) ||
-		BN_is_zero(e) || BN_is_negative(e) || !BN_is_odd(e) ||
-		BN_cmp(e, BN_value_one()) <= 0)
-	{
-		return FALSE;
-	}
-	if (BN_num_bits(n) > RSA_PUBLIC_KEY_MAX_MODULUS_BITS)
-	{
-		return FALSE;
-	}
-	if (BN_num_bits(e) > RSA_PUBLIC_KEY_MAX_EXPONENT_BITS)
-	{
-		return FALSE;
-	}
-	return BN_cmp(e, BN_value_one()) > 0;
-}
-
 typedef struct private_openssl_rsa_public_key_t private_openssl_rsa_public_key_t;
 
 /**
  * Private data structure with signing context.
  */
 struct private_openssl_rsa_public_key_t {
+
 	/**
-	 * Public interface for this signer.
+	 * Public interface
 	 */
-	openssl_rsa_public_key_t public;
+	public_key_t public;
 
 	/**
 	 * RSA key object
@@ -501,7 +480,7 @@ METHOD(public_key_t, get_ref, public_key_t*,
 	private_openssl_rsa_public_key_t *this)
 {
 	ref_get(&this->ref);
-	return &this->public.key;
+	return &this->public;
 }
 
 METHOD(public_key_t, destroy, void,
@@ -527,18 +506,16 @@ static private_openssl_rsa_public_key_t *create_internal(EVP_PKEY *key)
 
 	INIT(this,
 		.public = {
-			.key = {
-				.get_type = _get_type,
-				.verify = _verify,
-				.encrypt = _encrypt,
-				.equals = public_key_equals,
-				.get_keysize = _get_keysize,
-				.get_fingerprint = _get_fingerprint,
-				.has_fingerprint = public_key_has_fingerprint,
-				.get_encoding = _get_encoding,
-				.get_ref = _get_ref,
-				.destroy = _destroy,
-			},
+			.get_type = _get_type,
+			.verify = _verify,
+			.encrypt = _encrypt,
+			.equals = public_key_equals,
+			.get_keysize = _get_keysize,
+			.get_fingerprint = _get_fingerprint,
+			.has_fingerprint = public_key_has_fingerprint,
+			.get_encoding = _get_encoding,
+			.get_ref = _get_ref,
+			.destroy = _destroy,
 		},
 		.ref = 1,
 		.key = key,
@@ -548,10 +525,56 @@ static private_openssl_rsa_public_key_t *create_internal(EVP_PKEY *key)
 }
 
 /**
+ * Check that the RSA parameters don't exceed our limits.
+ */
+static bool check_rsa_params(EVP_PKEY *key)
+{
+	const BIGNUM *cbn_e;
+	BIGNUM *bn_e = NULL;
+	bool valid = FALSE;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	if (EVP_PKEY_get_bn_param(key, OSSL_PKEY_PARAM_RSA_E, &bn_e) <= 0)
+	{
+		return FALSE;
+	}
+	cbn_e = bn_e;
+#elif OPENSSL_VERSION_NUMBER >= 0x1010000fL
+	RSA *rsa = EVP_PKEY_get0_RSA(key);
+	cbn_e = RSA_get0_e(rsa);
+#else
+	RSA *rsa = EVP_PKEY_get1_RSA(key);
+	RSA_get0_key(rsa, NULL, &cbn_e, NULL);
+	RSA_free(rsa);
+#endif
+
+	valid = EVP_PKEY_bits(key) <= RSA_MAX_PUBKEY_BITS &&
+			BN_num_bits(cbn_e) <= RSA_MAX_PUBEXP_BITS;
+
+	BN_free(bn_e);
+	return valid;
+}
+
+/*
+ * Described in header
+ */
+public_key_t *openssl_rsa_public_key_create(EVP_PKEY *key)
+{
+	private_openssl_rsa_public_key_t *this;
+
+	if (!key || EVP_PKEY_base_id(key) != EVP_PKEY_RSA || !check_rsa_params(key))
+	{
+		EVP_PKEY_free(key);
+		return NULL;
+	}
+	this = create_internal(key);
+	return &this->public;
+}
+
+/**
  * See header.
  */
-openssl_rsa_public_key_t *openssl_rsa_public_key_load(key_type_t type,
-													  va_list args)
+public_key_t *openssl_rsa_public_key_load(key_type_t type, va_list args)
 {
 	private_openssl_rsa_public_key_t *this;
 	EVP_PKEY *key = NULL;
@@ -581,51 +604,28 @@ openssl_rsa_public_key_t *openssl_rsa_public_key_load(key_type_t type,
 
 	if (blob.ptr)
 	{
-		switch (type)
-		{
-			case KEY_ANY:
-				key = d2i_PUBKEY(NULL, (const u_char**)&blob.ptr, blob.len);
-				if (key && EVP_PKEY_base_id(key) != EVP_PKEY_RSA)
-				{
-					EVP_PKEY_free(key);
-					key = NULL;
-				}
-				break;
-			case KEY_RSA:
 #if defined(OPENSSL_IS_BORINGSSL) && \
 	(!defined(BORINGSSL_API_VERSION) || BORINGSSL_API_VERSION < 10)
-			{
-				RSA *rsa = d2i_RSAPublicKey(NULL, (const u_char**)&blob.ptr,
-											blob.len);
-				key = EVP_PKEY_new();
-				if (!key || !EVP_PKEY_assign_RSA(key, rsa))
-				{
-					RSA_free(rsa);
-					EVP_PKEY_free(key);
-					key = NULL;
-				}
-			}
-#else
-				key = d2i_PublicKey(EVP_PKEY_RSA, NULL, (const u_char**)&blob.ptr,
+		RSA *rsa = d2i_RSAPublicKey(NULL, (const u_char**)&blob.ptr,
 									blob.len);
-#endif
-				break;
-			default:
-				break;
+		key = EVP_PKEY_new();
+		if (!key || !EVP_PKEY_assign_RSA(key, rsa))
+		{
+			RSA_free(rsa);
+			EVP_PKEY_free(key);
+			key = NULL;
 		}
+#else
+		key = d2i_PublicKey(EVP_PKEY_RSA, NULL, (const u_char**)&blob.ptr,
+							blob.len);
+#endif
 	}
-	else if (n.ptr && e.ptr && type == KEY_RSA)
+	else if (n.ptr && e.ptr)
 	{
 		BIGNUM *bn_n, *bn_e;
 
 		bn_n = BN_bin2bn((const u_char*)n.ptr, n.len, NULL);
 		bn_e = BN_bin2bn((const u_char*)e.ptr, e.len, NULL);
-		if (!rsa_public_key_is_bounded(bn_n, bn_e))
-		{
-			BN_free(bn_n);
-			BN_free(bn_e);
-			return NULL;
-		}
 
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 		OSSL_PARAM_BLD *bld;
@@ -675,22 +675,10 @@ openssl_rsa_public_key_t *openssl_rsa_public_key_load(key_type_t type,
 	{
 		return NULL;
 	}
+	if (!check_rsa_params(key))
 	{
-		RSA *rsa = EVP_PKEY_get1_RSA(key);
-		const BIGNUM *bn_n = NULL, *bn_e = NULL;
-
-		if (!rsa)
-		{
-			EVP_PKEY_free(key);
-			return NULL;
-		}
-		RSA_get0_key(rsa, &bn_n, &bn_e, NULL);
-		RSA_free(rsa);
-		if (!rsa_public_key_is_bounded(bn_n, bn_e))
-		{
-			EVP_PKEY_free(key);
-			return NULL;
-		}
+		EVP_PKEY_free(key);
+		return NULL;
 	}
 	this = create_internal(key);
 	return &this->public;

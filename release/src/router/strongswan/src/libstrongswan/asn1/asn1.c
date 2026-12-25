@@ -58,6 +58,27 @@ chunk_t asn1_algorithmIdentifier(int oid)
 		case OID_ECDSA_WITH_SHA512:
 		case OID_ED25519:
 		case OID_ED448:
+		case OID_ML_DSA_44:
+		case OID_ML_DSA_65:
+		case OID_ML_DSA_87:
+		case OID_MLDSA44_RSA2048_PSS_SHA256:
+		case OID_MLDSA44_RSA2048_PKCS15_SHA256:
+		case OID_MLDSA44_ED25519_SHA512:
+		case OID_MLDSA44_ECDSA_P256_SHA256:
+		case OID_MLDSA65_RSA3072_PSS_SHA512:
+		case OID_MLDSA65_RSA3072_PKCS15_SHA512:
+		case OID_MLDSA65_RSA4096_PSS_SHA512:
+		case OID_MLDSA65_RSA4096_PKCS15_SHA512:
+		case OID_MLDSA65_ECDSA_P256_SHA512:
+		case OID_MLDSA65_ECDSA_P384_SHA512:
+		case OID_MLDSA65_ECDSA_BPP256R1_SHA512:
+		case OID_MLDSA65_ED25519_SHA512:
+		case OID_MLDSA87_ECDSA_P384_SHA512:
+		case OID_MLDSA87_ECDSA_BPP384R1_SHA512:
+		case OID_MLDSA87_ED448_SHAKE256:
+		case OID_MLDSA87_RSA3072_PSS_SHA512:
+		case OID_MLDSA87_RSA4096_PSS_SHA512:
+		case OID_MLDSA87_ECDSA_P521_SHA512:
 			parameters = chunk_empty;
 			break;
 		default:
@@ -78,14 +99,19 @@ int asn1_known_oid(chunk_t object)
 	{
 		if (oid_names[oid].octet == *object.ptr)
 		{
-			if (--object.len == 0 || oid_names[oid].down == 0)
+			if (--object.len == 0)
 			{
-				return oid;		  /* found terminal symbol */
+				/* found terminal symbol */
+				return oid;
 			}
-			else
+			else if (oid_names[oid].down == 0)
 			{
-				object.ptr++; oid++; /* advance to next hex octet */
+				/* no metadata to parse further octets */
+				return OID_UNKNOWN;
 			}
+			/* advance to next hex octet */
+			object.ptr++;
+			oid++;
 		}
 		else
 		{
@@ -679,6 +705,10 @@ int asn1_parse_algorithmIdentifier(chunk_t blob, int level0, chunk_t *parameters
 					*parameters = blob;
 				}
 			}
+			else if (parameters)
+			{
+				*parameters = chunk_empty;
+			}
 		}
 	}
 	return alg;
@@ -843,19 +873,21 @@ chunk_t asn1_bitstring(const char *mode, chunk_t content)
  */
 chunk_t asn1_integer(const char *mode, chunk_t content)
 {
-	chunk_t zero = chunk_from_chars(0x00), object;
+	chunk_t zero = chunk_from_chars(0x00), object, to_free = chunk_empty;
 	size_t len;
 	u_char *pos;
-	bool move;
 
-	if (content.len == 0)
-	{	/* make sure 0 is encoded properly */
+	if (*mode == 'm')
+	{
+		to_free = content;
+	}
+	if (!content.len)
+	{	/* make sure empty input ("0") is encoded properly */
 		content = zero;
-		move = FALSE;
 	}
 	else
-	{
-		move = (*mode == 'm');
+	{	/* skip any zero-padding to avoid encoding values incorrectly */
+		content = chunk_skip_zero(content);
 	}
 
 	/* ASN.1 integers must be positive numbers in two's complement */
@@ -867,9 +899,9 @@ chunk_t asn1_integer(const char *mode, chunk_t content)
 	}
 	memcpy(pos, content.ptr, content.len);
 
-	if (move)
+	if (to_free.ptr)
 	{
-		free(content.ptr);
+		free(to_free.ptr);
 	}
 	return object;
 }
