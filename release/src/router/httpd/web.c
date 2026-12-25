@@ -30374,22 +30374,22 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 	char acc_group[16] = {0}, ig_account[33] = {0}, compare_account[33] = {0};
 	char word[256]={0}, *next=NULL;
 	FILE *p_fp;
-	struct json_object *ipsec_conn_array = json_object_new_array();
+	struct json_object *ipsec_conn_array = NULL;
 	struct json_object *ipsec_conn = NULL, *ig_conn = NULL, *ig_guest_conn = NULL;
 	struct json_object *ipsec_profile_h2n_array = NULL, *ipsec_profile_h2nv2_array = NULL, *ipsec_profile_other_array = NULL;
-	if(for_json){
-		ipsec_conn = json_object_new_array();
-		ig_conn = json_object_new_array();
-		ig_guest_conn = json_object_new_array();
-	}else{
-		ipsec_profile_h2n_array = json_object_new_array();
-		ipsec_profile_h2nv2_array = json_object_new_array();
-		ipsec_profile_other_array = json_object_new_array();
-	}
 
 	snprintf(cmd, sizeof(cmd), "%s", "ipsec statusall");
 	
 	if ((p_fp = popen(cmd, "r")) != NULL) {
+		if(for_json){
+			ipsec_conn = json_object_new_array();
+			ig_conn = json_object_new_array();
+			ig_guest_conn = json_object_new_array();
+		}else{
+			ipsec_profile_h2n_array = json_object_new_array();
+			ipsec_profile_h2nv2_array = json_object_new_array();
+			ipsec_profile_other_array = json_object_new_array();
+		}
 		ipsec_status_access_sessions_begin();
 		while (1) 
 		{
@@ -30612,10 +30612,16 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 		{
 			if(json_object_array_length(ipsec_profile_h2n_array))
 				json_object_object_add(ipsec_conn_obj, "Host-to-Net", ipsec_profile_h2n_array);
+			else
+				json_object_put(ipsec_profile_h2n_array);
 			if(json_object_array_length(ipsec_profile_h2nv2_array))
 				json_object_object_add(ipsec_conn_obj, "Host-to-Netv2", ipsec_profile_h2nv2_array);
+			else
+				json_object_put(ipsec_profile_h2nv2_array);
 			if(json_object_array_length(ipsec_profile_other_array))
 				json_object_object_add(ipsec_conn_obj, "other", ipsec_profile_other_array);
+			else
+				json_object_put(ipsec_profile_other_array);
 		}
 		ipsec_status_access_sessions_clear_unseen();
 		pclose(p_fp);
