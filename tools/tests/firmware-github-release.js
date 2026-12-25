@@ -4,6 +4,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '../..');
+const releasePipeline = fs.readFileSync(path.join(root, '.circleci/config.yml'), 'utf8');
 const checker = fs.readFileSync(path.join(root, 'release/src/router/rc/github_fw_check.c'), 'utf8');
 const target = fs.readFileSync(path.join(root, 'release/src-rt/target.mak'), 'utf8');
 const rcMakefile = fs.readFileSync(path.join(root, 'release/src/router/rc/Makefile'), 'utf8');
@@ -247,4 +248,15 @@ assert(notifications.includes("notification.desc[1] = 'A new firmware version ('
 assert(notifications.includes('if(ionupdate_support){'));
 assert(notifications.includes("location.href = 'Advanced_FirmwareUpgrade_Content.asp?confirm_show=0'"));
 
-console.log('IONUPDATE wiring, release selection, and native notification contracts passed');
+assert(releasePipeline.includes('RELEASE_SIGNING_FINGERPRINT'));
+assert(releasePipeline.includes('RELEASE-KEY.asc fingerprint does not match the pinned release fingerprint.'));
+assert(releasePipeline.includes('cp RELEASE-KEY.asc workspace/release/'));
+assert(releasePipeline.includes('sha256sum --check SHA256SUMS'));
+assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --import workspace/release/RELEASE-KEY.asc'));
+assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --verify SHA256SUMS.asc SHA256SUMS'));
+assert(releasePipeline.includes('gpg --homedir "$verify_gnupghome" --batch --verify "$f.asc" "$f"'));
+const stableWorkflow = releasePipeline.slice(releasePipeline.indexOf('workflows:'));
+assert.match(stableWorkflow, /- publish-github-release:[\s\S]*?requires:\s*- request-testing/);
+assert.match(stableWorkflow, /- publish-manifest-and-notes:[\s\S]*?requires:\s*- publish-github-release/);
+
+console.log('IONUPDATE and signed-release contracts passed');
