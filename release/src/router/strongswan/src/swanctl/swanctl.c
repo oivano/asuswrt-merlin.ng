@@ -48,10 +48,11 @@ settings_t *load_swanctl_conf(char *file)
 				 DIRECTORY_SEPARATOR, SWANCTL_CONF);
 	}
 
-	cfg = settings_create(file);
-	if (!cfg)
+	cfg = settings_create(NULL);
+	if (!cfg->load_files(cfg, file, FALSE))
 	{
-		fprintf(stderr, "parsing '%s' failed\n", file);
+		fprintf(stderr, "loading configuration '%s' failed\n", file);
+		cfg->destroy_clear(cfg);
 		return NULL;
 	}
 	free(swanctl_dir);
@@ -77,6 +78,33 @@ void print_label(const char *prefix, const char *value)
 			label->destroy(label);
 		}
 		chunk_free(&encoding);
+	}
+}
+
+/*
+ * Described in header
+ */
+void print_msg(vici_res_t *res, const char *prefix)
+{
+	chunk_t msg, line, sane;
+	char *pos;
+	int len;
+
+	msg.ptr = vici_find(res, &len, "msg");
+	msg.len = len;
+
+	while (msg.ptr)
+	{
+		line = msg;
+		pos = memchr(msg.ptr, '\n', msg.len);
+		if (pos)
+		{
+			line.len = pos - (char*)msg.ptr;
+		}
+		msg = chunk_skip(msg, line.len + 1);
+		chunk_printable(line, &sane, ' ');
+		printf("%s%.*s\n", prefix, (int)sane.len, (char*)sane.ptr ?: "");
+		chunk_free(&sane);
 	}
 }
 

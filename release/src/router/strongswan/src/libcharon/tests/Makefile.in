@@ -120,8 +120,10 @@ am_exchange_tests_OBJECTS =  \
 	suites/exchange_tests-test_child_rekey.$(OBJEXT) \
 	suites/exchange_tests-test_ike_delete.$(OBJEXT) \
 	suites/exchange_tests-test_ike_mid_sync.$(OBJEXT) \
+	suites/exchange_tests-test_ike_redirect.$(OBJEXT) \
 	suites/exchange_tests-test_ike_rekey.$(OBJEXT) \
 	suites/exchange_tests-test_childless.$(OBJEXT) \
+	suites/exchange_tests-test_informational.$(OBJEXT) \
 	utils/exchange_tests-exchange_test_asserts.$(OBJEXT) \
 	utils/exchange_tests-exchange_test_helper.$(OBJEXT) \
 	utils/exchange_tests-mock_eap.$(OBJEXT) \
@@ -182,7 +184,9 @@ am__depfiles_remade = ./$(DEPDIR)/exchange_tests-exchange_tests.Po \
 	suites/$(DEPDIR)/exchange_tests-test_childless.Po \
 	suites/$(DEPDIR)/exchange_tests-test_ike_delete.Po \
 	suites/$(DEPDIR)/exchange_tests-test_ike_mid_sync.Po \
+	suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po \
 	suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Po \
+	suites/$(DEPDIR)/exchange_tests-test_informational.Po \
 	suites/$(DEPDIR)/libcharon_tests-test_ike_cfg.Po \
 	suites/$(DEPDIR)/libcharon_tests-test_mem_pool.Po \
 	suites/$(DEPDIR)/libcharon_tests-test_message_chapoly.Po \
@@ -537,8 +541,10 @@ exchange_tests_SOURCES = \
   suites/test_child_rekey.c \
   suites/test_ike_delete.c \
   suites/test_ike_mid_sync.c \
+  suites/test_ike_redirect.c \
   suites/test_ike_rekey.c \
   suites/test_childless.c \
+  suites/test_informational.c \
   utils/exchange_test_asserts.h utils/exchange_test_asserts.c \
   utils/exchange_test_helper.h utils/exchange_test_helper.c \
   utils/job_asserts.h \
@@ -618,9 +624,13 @@ suites/exchange_tests-test_ike_delete.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/exchange_tests-test_ike_mid_sync.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
+suites/exchange_tests-test_ike_redirect.$(OBJEXT):  \
+	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/exchange_tests-test_ike_rekey.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 suites/exchange_tests-test_childless.$(OBJEXT):  \
+	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
+suites/exchange_tests-test_informational.$(OBJEXT):  \
 	suites/$(am__dirstamp) suites/$(DEPDIR)/$(am__dirstamp)
 utils/$(am__dirstamp):
 	@$(MKDIR_P) utils
@@ -677,7 +687,9 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_childless.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_ike_delete.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_ike_mid_sync.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/exchange_tests-test_informational.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libcharon_tests-test_ike_cfg.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libcharon_tests-test_mem_pool.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@suites/$(DEPDIR)/libcharon_tests-test_message_chapoly.Po@am__quote@ # am--include-marker
@@ -791,6 +803,20 @@ suites/exchange_tests-test_ike_mid_sync.obj: suites/test_ike_mid_sync.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_ike_mid_sync.obj `if test -f 'suites/test_ike_mid_sync.c'; then $(CYGPATH_W) 'suites/test_ike_mid_sync.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ike_mid_sync.c'; fi`
 
+suites/exchange_tests-test_ike_redirect.o: suites/test_ike_redirect.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT suites/exchange_tests-test_ike_redirect.o -MD -MP -MF suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Tpo -c -o suites/exchange_tests-test_ike_redirect.o `test -f 'suites/test_ike_redirect.c' || echo '$(srcdir)/'`suites/test_ike_redirect.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Tpo suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_ike_redirect.c' object='suites/exchange_tests-test_ike_redirect.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_ike_redirect.o `test -f 'suites/test_ike_redirect.c' || echo '$(srcdir)/'`suites/test_ike_redirect.c
+
+suites/exchange_tests-test_ike_redirect.obj: suites/test_ike_redirect.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT suites/exchange_tests-test_ike_redirect.obj -MD -MP -MF suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Tpo -c -o suites/exchange_tests-test_ike_redirect.obj `if test -f 'suites/test_ike_redirect.c'; then $(CYGPATH_W) 'suites/test_ike_redirect.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ike_redirect.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Tpo suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_ike_redirect.c' object='suites/exchange_tests-test_ike_redirect.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_ike_redirect.obj `if test -f 'suites/test_ike_redirect.c'; then $(CYGPATH_W) 'suites/test_ike_redirect.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_ike_redirect.c'; fi`
+
 suites/exchange_tests-test_ike_rekey.o: suites/test_ike_rekey.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT suites/exchange_tests-test_ike_rekey.o -MD -MP -MF suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Tpo -c -o suites/exchange_tests-test_ike_rekey.o `test -f 'suites/test_ike_rekey.c' || echo '$(srcdir)/'`suites/test_ike_rekey.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Tpo suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Po
@@ -818,6 +844,20 @@ suites/exchange_tests-test_childless.obj: suites/test_childless.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_childless.c' object='suites/exchange_tests-test_childless.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_childless.obj `if test -f 'suites/test_childless.c'; then $(CYGPATH_W) 'suites/test_childless.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_childless.c'; fi`
+
+suites/exchange_tests-test_informational.o: suites/test_informational.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT suites/exchange_tests-test_informational.o -MD -MP -MF suites/$(DEPDIR)/exchange_tests-test_informational.Tpo -c -o suites/exchange_tests-test_informational.o `test -f 'suites/test_informational.c' || echo '$(srcdir)/'`suites/test_informational.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/exchange_tests-test_informational.Tpo suites/$(DEPDIR)/exchange_tests-test_informational.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_informational.c' object='suites/exchange_tests-test_informational.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_informational.o `test -f 'suites/test_informational.c' || echo '$(srcdir)/'`suites/test_informational.c
+
+suites/exchange_tests-test_informational.obj: suites/test_informational.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT suites/exchange_tests-test_informational.obj -MD -MP -MF suites/$(DEPDIR)/exchange_tests-test_informational.Tpo -c -o suites/exchange_tests-test_informational.obj `if test -f 'suites/test_informational.c'; then $(CYGPATH_W) 'suites/test_informational.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_informational.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) suites/$(DEPDIR)/exchange_tests-test_informational.Tpo suites/$(DEPDIR)/exchange_tests-test_informational.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='suites/test_informational.c' object='suites/exchange_tests-test_informational.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -c -o suites/exchange_tests-test_informational.obj `if test -f 'suites/test_informational.c'; then $(CYGPATH_W) 'suites/test_informational.c'; else $(CYGPATH_W) '$(srcdir)/suites/test_informational.c'; fi`
 
 utils/exchange_tests-exchange_test_asserts.o: utils/exchange_test_asserts.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(exchange_tests_CFLAGS) $(CFLAGS) -MT utils/exchange_tests-exchange_test_asserts.o -MD -MP -MF utils/$(DEPDIR)/exchange_tests-exchange_test_asserts.Tpo -c -o utils/exchange_tests-exchange_test_asserts.o `test -f 'utils/exchange_test_asserts.c' || echo '$(srcdir)/'`utils/exchange_test_asserts.c
@@ -1253,7 +1293,9 @@ distclean: distclean-am
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_childless.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_delete.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_mid_sync.Po
+	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Po
+	-rm -f suites/$(DEPDIR)/exchange_tests-test_informational.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_ike_cfg.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_mem_pool.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_message_chapoly.Po
@@ -1319,7 +1361,9 @@ maintainer-clean: maintainer-clean-am
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_childless.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_delete.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_mid_sync.Po
+	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_redirect.Po
 	-rm -f suites/$(DEPDIR)/exchange_tests-test_ike_rekey.Po
+	-rm -f suites/$(DEPDIR)/exchange_tests-test_informational.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_ike_cfg.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_mem_pool.Po
 	-rm -f suites/$(DEPDIR)/libcharon_tests-test_message_chapoly.Po

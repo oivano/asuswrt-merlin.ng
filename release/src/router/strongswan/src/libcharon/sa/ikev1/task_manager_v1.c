@@ -860,6 +860,12 @@ static bool process_dpd(private_task_manager_t *this, message_t *message)
 	uint32_t seq;
 	chunk_t data;
 
+	/* only process DPDs once the SA is established */
+	if (this->ike_sa->get_state(this->ike_sa) != IKE_ESTABLISHED)
+	{
+		return FALSE;
+	}
+
 	type = DPD_R_U_THERE;
 	notify = message->get_notify(message, type);
 	if (!notify)
@@ -1240,13 +1246,25 @@ static status_t handle_fragment(private_task_manager_t *this, message_t *msg)
 		}
 	}
 	status = this->defrag->add_fragment(this->defrag, msg);
-	if (status == SUCCESS)
+	switch (status)
 	{
-		lib->processor->queue_job(lib->processor,
+		case SUCCESS:
+			lib->processor->queue_job(lib->processor,
 							(job_t*)process_message_job_create(this->defrag));
-		this->defrag = NULL;
-		/* do not process the last fragment */
-		status = NEED_MORE;
+			this->defrag = NULL;
+			/* do not process the last fragment */
+			status = NEED_MORE;
+			break;
+		case NEED_MORE:
+		case INVALID_ARG:
+			/* keep working on collecting valid fragments */
+			break;
+		default:
+			/* avoid preventing new fragments from getting processed after
+			 * failed reassembly if the message was oversized/invalid */
+			this->defrag->destroy(this->defrag);
+			this->defrag = NULL;
+			break;
 	}
 	return status;
 }
@@ -1319,19 +1337,6 @@ static status_t parse_message(private_task_manager_t *this, message_t *msg)
 		return handle_fragment(this, msg);
 	}
 	return status;
-}
-
-static void schedule_half_open_timeout(private_task_manager_t *this)
-{
-	job_t *job;
-	ike_sa_id_t *ike_sa_id;
-
-	ike_sa_id = this->ike_sa->get_id(this->ike_sa);
-	job = (job_t*)delete_ike_sa_job_create(ike_sa_id, FALSE);
-	lib->scheduler->schedule_job(lib->scheduler, job,
-			lib->settings->get_int(lib->settings,
-					"%s.half_open_timeout", HALF_OPEN_IKE_SA_TIMEOUT,
-					lib->ns));
 }
 
 /**
@@ -1521,43 +1526,19 @@ METHOD(task_manager_t, process_message, status_t,
 		}
 
 		msg->set_request(msg, TRUE);
-		if (this->ike_sa->get_state(this->ike_sa) == IKE_CREATED &&
-			(msg->get_exchange_type(msg) == ID_PROT ||
-			 msg->get_exchange_type(msg) == AGGRESSIVE) &&
-			msg->get_first_payload_type(msg) == PLV1_FRAGMENT &&
-			this->ike_sa->get_ike_cfg(this->ike_sa) == NULL)
+		charon->bus->message(charon->bus, msg, TRUE, FALSE);
+		status = parse_message(this, msg);
+		if (status == DESTROY_ME)
 		{
-			ike_cfg_t *ike_cfg;
-
-			ike_cfg = charon->backends->get_ike_cfg(charon->backends,
-				me, other, IKEV1);
-			if (ike_cfg == NULL)
-			{
-				DBG1(DBG_IKE, "no IKE config found for %H...%H, ignoring fragment",
-					 me, other);
-				return DESTROY_ME;
-			}
-			this->ike_sa->set_ike_cfg(this->ike_sa, ike_cfg);
-			ike_cfg->destroy(ike_cfg);
-			schedule_half_open_timeout(this);
+			return status;
 		}
-		if (!informational_parsed)
-		{
-			charon->bus->message(charon->bus, msg, TRUE, FALSE);
-			status = parse_message(this, msg);
-			if (status == NEED_MORE)
-			{
-				return SUCCESS;
-			}
-			if (status != SUCCESS)
-			{
-				return status;
-			}
-		}
-		/* if this IKE_SA is virgin, we check for a config */
+		/* if this IKE_SA is virgin, we check for a config. make sure to do this
+		 * also for incomplete fragmented messages, so a timeout is scheduled */
 		if (this->ike_sa->get_ike_cfg(this->ike_sa) == NULL)
 		{
+			ike_sa_id_t *ike_sa_id;
 			ike_cfg_t *ike_cfg;
+			job_t *job;
 
 			ike_cfg = charon->backends->get_ike_cfg(charon->backends,
 													me, other, IKEV1);
@@ -1572,7 +1553,30 @@ METHOD(task_manager_t, process_message, status_t,
 			this->ike_sa->set_ike_cfg(this->ike_sa, ike_cfg);
 			ike_cfg->destroy(ike_cfg);
 			/* add a timeout if peer does not establish it completely */
-			schedule_half_open_timeout(this);
+			ike_sa_id = this->ike_sa->get_id(this->ike_sa);
+			job = (job_t*)delete_ike_sa_job_create(ike_sa_id, FALSE);
+			lib->scheduler->schedule_job(lib->scheduler, job,
+					lib->settings->get_int(lib->settings,
+							"%s.half_open_timeout", HALF_OPEN_IKE_SA_TIMEOUT,
+							lib->ns));
+			/* for incomplete or invalid initial fragments, we update the hosts
+			 * and state so the half-open entry stays and the job queued above
+			 * will delete it */
+			if (status != SUCCESS &&
+				this->ike_sa->get_state(this->ike_sa) == IKE_CREATED)
+			{
+				this->ike_sa->update_hosts(this->ike_sa, me, other,
+										   UPDATE_HOSTS_FORCE_ADDRS);
+				this->ike_sa->set_state(this->ike_sa, IKE_CONNECTING);
+			}
+		}
+		if (status == NEED_MORE)
+		{
+			return SUCCESS;
+		}
+		if (status != SUCCESS)
+		{
+			return status;
 		}
 		this->ike_sa->update_hosts(this->ike_sa, me, other, UPDATE_HOSTS_FORCE_ADDRS);
 		charon->bus->message(charon->bus, msg, TRUE, TRUE);

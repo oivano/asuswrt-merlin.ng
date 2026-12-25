@@ -796,6 +796,11 @@ METHOD(crypter_t, decrypt, bool,
 	const uint32_t *iv_i;
 	uint8_t *in, *out;
 
+	if (this->has_iv && iv.len != AES_BLOCK_SIZE)
+	{
+		return FALSE;
+	}
+
 	if (decrypted)
 	{
 		*decrypted = chunk_alloc(data.len);
@@ -986,8 +991,7 @@ METHOD(crypter_t, set_key, bool,
 METHOD(crypter_t, destroy, void,
 	private_aes_crypter_t *this)
 {
-	memwipe(this, sizeof(*this));
-	free(this);
+	memwipe_free(this, sizeof(*this));
 }
 
 /*

@@ -117,14 +117,18 @@ START_TEST(test_asn1_known_oid)
 		{ OID_UNKNOWN,    chunk_from_chars(0x55, 0x04, 0x02) },
 		{ OID_COUNTRY,    chunk_from_chars(0x55, 0x04, 0x06) },
 		{ OID_STRONGSWAN, chunk_from_chars(0x2b, 0x06, 0x01, 0x04, 0x01,
-										   0x82, 0xa0, 0x2a, 0x01) }
+										   0x82, 0xa0, 0x2a, 0x01) },
+		{ OID_CERTIFICATE_POLICIES, chunk_from_chars(0x55, 0x1d, 0x20) },
+		{ OID_ANY_POLICY, chunk_from_chars(0x55, 0x1d, 0x20, 0x00) },
+		/* basicConstraints with suffix */
+		{ OID_UNKNOWN,    chunk_from_chars(0x55, 0x1d, 0x13, 0x01) },
 	};
 
 	int i;
 
 	for (i = 0; i < countof(test); i++)
 	{
-		ck_assert(asn1_known_oid(test[i].oid) == test[i].n);
+		ck_assert_int_eq(test[i].n, asn1_known_oid(test[i].oid));
 	}
 }
 END_TEST
@@ -181,6 +185,8 @@ START_TEST(test_asn1_oid_from_string)
 	testdata_t test[] = {
 		{ "",  chunk_empty },
 		{ " ", chunk_empty },
+		{ ".", chunk_empty },
+		{ "0", chunk_empty },
 		{ "0.2.262.1", chunk_from_chars(
 			0x02, 0x82, 0x06, 0x01) },
 		{ "1.2.840.10045.4.1", chunk_from_chars(
@@ -727,16 +733,16 @@ START_TEST(test_asn1_integer)
 	chunk_t b1 = chunk_from_chars(0x02, 0x01, 0x7f);
 	chunk_t b2 = chunk_from_chars(0x02, 0x02, 0x00, 0x80);
 
-	chunk_t c0 = chunk_empty;
-	chunk_t c1 = chunk_from_chars(0x7f);
-	chunk_t c2 = chunk_from_chars(0x80);
-	chunk_t c3 = chunk_from_chars(0x00, 0x80);
-
 	testdata_t test[] = {
-		{ b0, c0 },
-		{ b1, c1 },
-		{ b2, c2 },
-		{ b2, c3 }
+		{ b0, chunk_empty },
+		{ b0, chunk_from_chars(0x00) },
+		{ b0, chunk_from_chars(0x00, 0x00) },
+		{ b1, chunk_from_chars(0x7f) },
+		{ b1, chunk_from_chars(0x00, 0x7f) },
+		{ b1, chunk_from_chars(0x00, 0x00, 0x7f) },
+		{ b2, chunk_from_chars(0x80) },
+		{ b2, chunk_from_chars(0x00, 0x80) },
+		{ b2, chunk_from_chars(0x00, 0x00, 0x80) },
 	};
 
 	chunk_t a = chunk_empty;

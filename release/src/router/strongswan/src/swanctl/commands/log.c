@@ -15,6 +15,7 @@
  */
 
 #include "command.h"
+#include "swanctl.h"
 
 #include <errno.h>
 #include <unistd.h>
@@ -28,27 +29,18 @@ CALLBACK(log_cb, void,
 	}
 	else
 	{
-		char *current, *next;
+		char prefix[32];
 
-		current = vici_find_str(msg, NULL, "msg");
-		while (current)
-		{
-			next = strchr(current, '\n');
-			printf("%.2d[%s] ", vici_find_int(msg, 0, "thread"),
-				   vici_find_str(msg, "   ", "group"));
-			if (next == NULL)
-			{
-				printf("%s\n", current);
-				break;
-			}
-			printf("%.*s\n", (int)(next - current), current);
-			current = next + 1;
-		}
+		snprintf(prefix, sizeof(prefix), "%.2d[%s] ",
+				 vici_find_int(msg, 0, "thread"),
+				 vici_find_str(msg, "   ", "group"));
+		print_msg(msg, prefix);
 	}
 }
 
-static int logcmd(vici_conn_t *conn)
+static int logcmd()
 {
+	vici_conn_t *conn;
 	command_format_options_t format = COMMAND_FORMAT_NONE;
 	char *arg;
 	int ret;
@@ -73,6 +65,10 @@ static int logcmd(vici_conn_t *conn)
 		break;
 	}
 
+	if (!command_connect_vici(&conn))
+	{
+		return errno;
+	}
 	if (vici_register(conn, "log", log_cb, &format) != 0)
 	{
 		ret = errno;

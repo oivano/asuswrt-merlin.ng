@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2008 Martin Willi
- * Copyright (C) 2016-2022 Andreas Steffen
+ * Copyright (C) 2016-2024 Andreas Steffen
  *
  * Copyright (C) secunet Security Networks AG
  *
@@ -161,6 +161,8 @@ enum builder_part_t {
 	BUILD_SHARES,
 	/** minimum number of participating private key shares */
 	BUILD_THRESHOLD,
+	/** DER-encoded OID of a curve used for ECDSA, chunk_t */
+	BUILD_ECDSA_CURVE,
 	/** EdDSA public key blob */
 	BUILD_EDDSA_PUB,
 	/** DER encoded ASN.1 EdDSA private key */
@@ -181,5 +183,14 @@ enum builder_part_t {
  * enum names for build_part_t
  */
 extern enum_name_t *builder_part_names;
+
+/**
+ * Determine the builder part for a blob to load a certificate or key based
+ * on its guessed encoding.
+ *
+ * @param blob		blob to check
+ * @return			builder part (BUILD_BLOB_ASN1_DER or BUILD_BLOB)
+ */
+builder_part_t builder_part_for_blob(chunk_t blob);
 
 #endif /** BUILDER_H_ @}*/

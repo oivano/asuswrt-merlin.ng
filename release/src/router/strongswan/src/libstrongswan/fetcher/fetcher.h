@@ -96,6 +96,20 @@ enum fetcher_option_t {
 	FETCH_SOURCEIP,
 
 	/**
+	 * Limit number of redirects for a fetch (implementation-specific defaults).
+	 * Additional argument is an u_int (0 to disable redirects).
+	 */
+	FETCH_MAX_REDIRECTS,
+
+	/**
+	 * Limit the maximum size of the fetched data.  Fetchers that support this
+	 * option and load data from a remote host must abort fetching before or
+	 * once hitting this limit, not fetch all data first and drop it then.
+	 * Additional argument is an u_int for the limit in bytes (0 = unlimited).
+	 */
+	FETCH_MAX_SIZE,
+
+	/**
 	 * end of fetching options
 	 */
 	FETCH_END,

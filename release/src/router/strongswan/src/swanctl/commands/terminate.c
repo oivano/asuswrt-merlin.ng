@@ -15,6 +15,7 @@
  */
 
 #include "command.h"
+#include "swanctl.h"
 
 #include <errno.h>
 
@@ -27,14 +28,17 @@ CALLBACK(log_cb, void,
 	}
 	else
 	{
-		printf("[%s] %s\n",
-			   vici_find_str(msg, "   ", "group"),
-			   vici_find_str(msg, "", "msg"));
+		char prefix[16];
+
+		snprintf(prefix, sizeof(prefix), "[%s] ",
+				 vici_find_str(msg, "   ", "group"));
+		print_msg(msg, prefix);
 	}
 }
 
-static int terminate(vici_conn_t *conn)
+static int terminate()
 {
+	vici_conn_t *conn;
 	vici_req_t *req;
 	vici_res_t *res;
 	command_format_options_t format = COMMAND_FORMAT_NONE;
@@ -83,6 +87,10 @@ static int terminate(vici_conn_t *conn)
 		break;
 	}
 
+	if (!command_connect_vici(&conn))
+	{
+		return errno;
+	}
 	if (vici_register(conn, "control-log", log_cb, &format) != 0)
 	{
 		ret = errno;

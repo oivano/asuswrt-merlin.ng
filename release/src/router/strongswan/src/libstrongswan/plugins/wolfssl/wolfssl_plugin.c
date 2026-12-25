@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021 Andreas Steffen, strongSec GmbH
+ * Copyright (C) 2021-2024 Andreas Steffen, strongSec GmbH
  * Copyright (C) 2019-2024 Tobias Brunner, codelabs GmbH
  * Copyright (C) 2019 Sean Parkinson, wolfSSL Inc.
  *
@@ -36,6 +36,8 @@
 #include "wolfssl_ec_public_key.h"
 #include "wolfssl_ed_private_key.h"
 #include "wolfssl_ed_public_key.h"
+#include "wolfssl_ml_dsa_private_key.h"
+#include "wolfssl_ml_dsa_public_key.h"
 #include "wolfssl_hasher.h"
 #include "wolfssl_hmac.h"
 #include "wolfssl_kdf.h"
@@ -284,47 +286,55 @@ METHOD(plugin_t, get_features, int,
 #ifndef NO_DH
 		/* MODP DH groups */
 		PLUGIN_REGISTER(KE, wolfssl_diffie_hellman_create),
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (3072 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (3072 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 3072) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 3072)
 			PLUGIN_PROVIDE(KE, MODP_3072_BIT),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (4096 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (4096 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 4096) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 4096)
 			PLUGIN_PROVIDE(KE, MODP_4096_BIT),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (6144 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (6144 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 6144) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 6144)
 			PLUGIN_PROVIDE(KE, MODP_6144_BIT),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (8192 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (8192 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 8192) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 8192)
 			PLUGIN_PROVIDE(KE, MODP_8192_BIT),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (2048 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (2048 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 2048) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 2048)
 			PLUGIN_PROVIDE(KE, MODP_2048_BIT),
 			PLUGIN_PROVIDE(KE, MODP_2048_224),
 			PLUGIN_PROVIDE(KE, MODP_2048_256),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (1536 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (1536 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 1536) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 1536)
 			PLUGIN_PROVIDE(KE, MODP_1536_BIT),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (1024 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (1024 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 1024) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 1024)
 			PLUGIN_PROVIDE(KE, MODP_1024_BIT),
 			PLUGIN_PROVIDE(KE, MODP_1024_160),
 	#endif
-	#if (defined(USE_FAST_MATH) && FP_MAX_BITS >= (768 * 2)) || \
+	#if ((defined(USE_FAST_MATH) && FP_MAX_BITS >= (768 * 2)) || \
 		(defined(WOLFSSL_SP_MATH_ALL) && SP_INT_BITS >= 768) || \
-		defined(USE_INTEGER_HEAP_MATH)
+		defined(USE_INTEGER_HEAP_MATH)) && \
+		(!defined(DH_MIN_SIZE) || DH_MIN_SIZE <= 768)
 			PLUGIN_PROVIDE(KE, MODP_768_BIT),
 	#endif
 			PLUGIN_PROVIDE(KE, MODP_CUSTOM),
@@ -510,10 +520,68 @@ METHOD(plugin_t, get_features, int,
 	#ifdef HAVE_ED448_VERIFY
 		PLUGIN_PROVIDE(PUBKEY_VERIFY, SIGN_ED448),
 	#endif
+#endif /* HAVE_ED25519 || HAVE_ED448 */
+#if defined(WOLFSSL_HAVE_MLDSA)
+		/* ML-DSA public key loading */
+		PLUGIN_REGISTER(PUBKEY, wolfssl_ml_dsa_public_key_load, TRUE),
+	#ifndef WOLFSSL_NO_ML_DSA_44
+			PLUGIN_PROVIDE(PUBKEY, KEY_ML_DSA_44),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_65
+			PLUGIN_PROVIDE(PUBKEY, KEY_ML_DSA_65),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_87
+			PLUGIN_PROVIDE(PUBKEY, KEY_ML_DSA_87),
+	#endif
+			PLUGIN_PROVIDE(PUBKEY, KEY_ANY),
+		/* ML-DSA private key loading */
+		PLUGIN_REGISTER(PRIVKEY, wolfssl_ml_dsa_private_key_load, TRUE),
+	#ifndef WOLFSSL_NO_ML_DSA_44
+			PLUGIN_PROVIDE(PRIVKEY, KEY_ML_DSA_44),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_65
+			PLUGIN_PROVIDE(PRIVKEY, KEY_ML_DSA_65),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_87
+			PLUGIN_PROVIDE(PRIVKEY, KEY_ML_DSA_87),
+	#endif
+		/* ML-DSA private key generation */
+		PLUGIN_REGISTER(PRIVKEY_GEN, wolfssl_ml_dsa_private_key_gen, FALSE),
+	#ifndef WOLFSSL_NO_ML_DSA_44
+			PLUGIN_PROVIDE(PRIVKEY_GEN, KEY_ML_DSA_44),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_65
+			PLUGIN_PROVIDE(PRIVKEY_GEN, KEY_ML_DSA_65),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_87
+			PLUGIN_PROVIDE(PRIVKEY_GEN, KEY_ML_DSA_87),
+	#endif
+		/* ML-DSA signature schemes */
+	#ifndef WOLFSSL_NO_ML_DSA_44
+		PLUGIN_PROVIDE(PRIVKEY_SIGN, SIGN_ML_DSA_44),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_65
+		PLUGIN_PROVIDE(PRIVKEY_SIGN, SIGN_ML_DSA_65),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_87
+		PLUGIN_PROVIDE(PRIVKEY_SIGN, SIGN_ML_DSA_87),
+	#endif
+		/* ML-DSA signature verification schemes */
+	#ifndef WOLFSSL_NO_ML_DSA_44
+		PLUGIN_PROVIDE(PUBKEY_VERIFY, SIGN_ML_DSA_44),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_65
+		PLUGIN_PROVIDE(PUBKEY_VERIFY, SIGN_ML_DSA_65),
+	#endif
+	#ifndef WOLFSSL_NO_ML_DSA_87
+		PLUGIN_PROVIDE(PUBKEY_VERIFY, SIGN_ML_DSA_87),
+	#endif
+#endif /* WOLFSSL_HAVE_MLDSA */
+#if defined(HAVE_ED25519) || defined(HAVE_ED448) || defined(WOLFSSL_HAVE_MLDSA)
 		/* register a pro forma identity hasher, never instantiated */
 		PLUGIN_REGISTER(HASHER, return_null),
 			PLUGIN_PROVIDE(HASHER, HASH_IDENTITY),
-#endif /* HAVE_ED25519 || HAVE_ED448 */
+#endif /* HAVE_ED25519 || HAVE_ED448 || WOLFSSL_HAVE_MLDSA */
 #ifndef WC_NO_RNG
 		/* generic key loader */
 		PLUGIN_REGISTER(RNG, wolfssl_rng_create),

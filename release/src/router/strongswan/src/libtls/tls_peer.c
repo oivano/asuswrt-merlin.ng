@@ -322,6 +322,13 @@ static status_t process_server_hello(private_tls_peer_t *this,
 
 	if (this->tls->get_version_max(this->tls) < TLS_1_3)
 	{
+		if (is_retry_request)
+		{
+			DBG1(DBG_TLS, "received HelloRetryRequest for %N",
+				 tls_version_names, version);
+			this->alert->add(this->alert, TLS_FATAL, TLS_ILLEGAL_PARAMETER);
+			return NEED_MORE;
+		}
 		if (chunk_equals(this->session, session))
 		{
 			suite = this->crypto->resume_session(this->crypto, session,
@@ -406,6 +413,7 @@ static status_t process_server_hello(private_tls_peer_t *this,
 
 		DESTROY_IF(this->dh);
 		this->dh = NULL;
+		chunk_free(&this->session);
 		this->original_suite = suite;
 		this->requested_curve = key_type;
 		this->cookie = chunk_clone(cookie);
@@ -592,6 +600,7 @@ static status_t process_certificate(private_tls_peer_t *this,
 			{
 				DBG1(DBG_TLS, "failed to read extensions of CertificateEntry");
 				this->alert->add(this->alert, TLS_FATAL, TLS_DECODE_ERROR);
+				certs->destroy(certs);
 				return NEED_MORE;
 			}
 		}

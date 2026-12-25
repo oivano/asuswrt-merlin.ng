@@ -148,10 +148,10 @@ LTLIBRARIES = $(ipseclib_LTLIBRARIES) $(noinst_LTLIBRARIES) \
 	$(plugin_LTLIBRARIES)
 libstrongswan_vici_la_LIBADD =
 am_libstrongswan_vici_la_OBJECTS = vici_socket.lo vici_message.lo \
-	vici_builder.lo vici_dispatcher.lo vici_cert_info.lo \
-	vici_query.lo vici_control.lo vici_config.lo vici_cred.lo \
-	vici_attribute.lo vici_authority.lo vici_logger.lo \
-	vici_plugin.lo
+	vici_builder.lo vici_dispatcher.lo vici_parse_utils.lo \
+	vici_cert_info.lo vici_query.lo vici_control.lo vici_config.lo \
+	vici_cred.lo vici_attribute.lo vici_authority.lo \
+	vici_logger.lo vici_plugin.lo
 libstrongswan_vici_la_OBJECTS = $(am_libstrongswan_vici_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -206,8 +206,9 @@ am__depfiles_remade = ./$(DEPDIR)/libvici.Plo \
 	./$(DEPDIR)/vici_config.Plo ./$(DEPDIR)/vici_control.Plo \
 	./$(DEPDIR)/vici_cred.Plo ./$(DEPDIR)/vici_dispatcher.Plo \
 	./$(DEPDIR)/vici_logger.Plo ./$(DEPDIR)/vici_message.Plo \
-	./$(DEPDIR)/vici_plugin.Plo ./$(DEPDIR)/vici_query.Plo \
-	./$(DEPDIR)/vici_socket.Plo ./$(DEPDIR)/vici_tests-libvici.Po \
+	./$(DEPDIR)/vici_parse_utils.Plo ./$(DEPDIR)/vici_plugin.Plo \
+	./$(DEPDIR)/vici_query.Plo ./$(DEPDIR)/vici_socket.Plo \
+	./$(DEPDIR)/vici_tests-libvici.Po \
 	./$(DEPDIR)/vici_tests-vici_builder.Po \
 	./$(DEPDIR)/vici_tests-vici_dispatcher.Po \
 	./$(DEPDIR)/vici_tests-vici_message.Po \
@@ -595,6 +596,7 @@ libstrongswan_vici_la_SOURCES = \
 	vici_message.h vici_message.c \
 	vici_builder.h vici_builder.c \
 	vici_dispatcher.h vici_dispatcher.c \
+	vici_parse_utils.h vici_parse_utils.c \
 	vici_cert_info.h vici_cert_info.c \
 	vici_query.h vici_query.c \
 	vici_control.h vici_control.c \
@@ -793,6 +795,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_dispatcher.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_logger.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_message.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_parse_utils.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_plugin.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_query.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vici_socket.Plo@am__quote@ # am--include-marker
@@ -1293,6 +1296,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/vici_dispatcher.Plo
 	-rm -f ./$(DEPDIR)/vici_logger.Plo
 	-rm -f ./$(DEPDIR)/vici_message.Plo
+	-rm -f ./$(DEPDIR)/vici_parse_utils.Plo
 	-rm -f ./$(DEPDIR)/vici_plugin.Plo
 	-rm -f ./$(DEPDIR)/vici_query.Plo
 	-rm -f ./$(DEPDIR)/vici_socket.Plo
@@ -1362,6 +1366,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/vici_dispatcher.Plo
 	-rm -f ./$(DEPDIR)/vici_logger.Plo
 	-rm -f ./$(DEPDIR)/vici_message.Plo
+	-rm -f ./$(DEPDIR)/vici_parse_utils.Plo
 	-rm -f ./$(DEPDIR)/vici_plugin.Plo
 	-rm -f ./$(DEPDIR)/vici_query.Plo
 	-rm -f ./$(DEPDIR)/vici_socket.Plo

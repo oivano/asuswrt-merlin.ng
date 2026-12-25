@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2015 Tobias Brunner
+ * Copyright (C) 2015-2026 Tobias Brunner
  *
  * Copyright (C) secunet Security Networks AG
  *
@@ -14,7 +14,10 @@
  * for more details.
  */
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <errno.h>
+#include <unistd.h>
 
 #include <library.h>
 #include <utils/debug.h>
@@ -37,6 +40,16 @@ struct private_files_fetcher_t {
 	 * Callback function
 	 */
 	fetcher_callback_t cb;
+
+	/**
+	 * Whether to deny symlinks
+	 */
+	bool no_symlinks;
+
+	/**
+	 * Maximum size allowed
+	 */
+	u_int max_size;
 };
 
 METHOD(fetcher_t, fetch, status_t,
@@ -44,7 +57,16 @@ METHOD(fetcher_t, fetch, status_t,
 {
 	chunk_t *data;
 	status_t status = FAILED;
+	int fd, flags = O_RDONLY;
 
+#ifdef WIN32
+	flags |= O_BINARY;
+#else
+	if (this->no_symlinks)
+	{
+		flags |= O_NOFOLLOW;
+	}
+#endif
 	if (this->cb == fetcher_default_callback)
 	{
 		*(chunk_t*)userdata = chunk_empty;
@@ -54,7 +76,32 @@ METHOD(fetcher_t, fetch, status_t,
 		return NOT_SUPPORTED;
 	}
 	uri = uri + strlen("file://");
-	data = chunk_map(uri, FALSE);
+	fd = open(uri, flags);
+	if (fd == -1)
+	{
+		DBG1(DBG_LIB, "  opening '%s' failed: %s", uri, strerror(errno));
+		return FAILED;
+	}
+	if (this->max_size)
+	{
+		struct stat sb;
+
+		if (fstat(fd, &sb) == -1)
+		{
+			DBG1(DBG_LIB, "  getting stats for '%s' failed: %s", uri,
+				 strerror(errno));
+			close(fd);
+			return FAILED;
+		}
+		if (sb.st_size > this->max_size)
+		{
+			DBG1(DBG_LIB, "  file '%s' exceeds maximum size of %u", uri,
+				 this->max_size);
+			close(fd);
+			return FAILED;
+		}
+	}
+	data = chunk_map_fd(fd, FALSE);
 	if (!data)
 	{
 		DBG1(DBG_LIB, "  opening '%s' failed: %s", uri, strerror(errno));
@@ -84,6 +131,14 @@ METHOD(fetcher_t, set_option, bool,
 		}
 		case FETCH_TIMEOUT:
 			/* irrelevant, but fine if requested */
+			break;
+		case FETCH_MAX_REDIRECTS:
+			/* we don't enforce a specific limit, but we prevent following
+			 * symlinks if redirects are not allowed */
+			this->no_symlinks = va_arg(args, u_int) == 0;
+			break;
+		case FETCH_MAX_SIZE:
+			this->max_size = va_arg(args, u_int);
 			break;
 		default:
 			supported = FALSE;

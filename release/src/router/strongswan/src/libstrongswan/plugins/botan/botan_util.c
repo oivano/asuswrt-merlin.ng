@@ -100,6 +100,30 @@ const char *botan_get_hash(hash_algorithm_t hash)
 	}
 }
 
+/*
+ * Described in header
+ */
+bool botan_get_pubkey_field_bits(botan_pubkey_t key, const char *field,
+								 size_t *bits)
+{
+	botan_mp_t val;
+
+	if (botan_mp_init(&val))
+	{
+		return FALSE;
+	}
+
+	if (botan_pubkey_get_field(val, key, field) ||
+		botan_mp_num_bits(val, bits))
+	{
+		botan_mp_destroy(val);
+		return FALSE;
+	}
+
+	botan_mp_destroy(val);
+	return TRUE;
+}
+
 /**
  * Encode the given RSA public key parameter as chunk.
  */
@@ -176,6 +200,10 @@ bool botan_get_encoding(botan_pubkey_t pubkey, cred_encoding_type_t type,
 		else if (streq(algo, "Ed25519"))
 		{
 			part = CRED_PART_EDDSA_PUB_ASN1_DER;
+		}
+		else if (streq(algo, "ML-DSA"))
+		{
+			part = CRED_PART_PUB_ASN1_DER;
 		}
 		success = lib->encoding->encode(lib->encoding, type, NULL, encoding,
 										part, asn1_encoding, CRED_PART_END);

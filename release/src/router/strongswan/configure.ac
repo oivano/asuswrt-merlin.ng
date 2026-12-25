@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2007-2022 Tobias Brunner
+# Copyright (C) 2007-2026 Tobias Brunner
 # Copyright (C) 2006-2022 Andreas Steffen
 # Copyright (C) 2006-2014 Martin Willi
 #
@@ -20,7 +20,7 @@
 #  initialize & set some vars
 # ============================
 
-AC_INIT([strongSwan],[6.1.0])
+AC_INIT([strongSwan],[6.2.0])
 AM_INIT_AUTOMAKE(m4_esyscmd([
 	echo tar-ustar
 	echo subdir-objects
@@ -69,6 +69,9 @@ ARG_WITH_SET([printf-hooks],         [auto], [force the use of a specific printf
 ARG_WITH_SET([rubygemdir],           ["gem environment gemdir"], [path to install ruby gems to])
 ARG_WITH_SET([testable-ke],          [yes], [make key exchange implementations testable by providing a set_seed() method])
 ARG_WITH_SET([plugins-packaged-separately], [no], [changes e.g. log messages for distributions that package plugins separately])
+
+AC_DEFINE_UNQUOTED(IPSEC_ROUTING_TABLE, [$routing_table], [routing table for IPsec routes])
+AC_DEFINE_UNQUOTED(IPSEC_ROUTING_TABLE_PRIO, [$routing_table_prio], [priority for IPsec routing table])
 
 if test -n "$PKG_CONFIG"; then
 	systemdsystemunitdir_default=$($PKG_CONFIG --variable=systemdsystemunitdir systemd)
@@ -158,6 +161,7 @@ ARG_ENABL_SET([sha2],           [enable SHA256/SHA384/SHA512 software implementa
 ARG_ENABL_SET([sha3],           [enable SHA3_224/SHA3_256/SHA3_384/SHA3_512 software implementation plugin.])
 ARG_DISBL_SET([xcbc],           [disable xcbc crypto implementation plugin.])
 # encoding/decoding plugins
+ARG_DISBL_SET([compsigs],       [disable ML-DSA composite key/signature decoding and wrapper plugin.])
 ARG_DISBL_SET([dnskey],         [disable DNS RR key decoding plugin.])
 ARG_DISBL_SET([pem],            [disable PEM decoding plugin.])
 ARG_DISBL_SET([pgp],            [disable PGP key decoding plugin.])
@@ -679,6 +683,9 @@ AC_CHECK_FUNC(
 
 AC_CHECK_FUNCS(prctl mallinfo mallinfo2 getpass closefrom getpwnam_r getgrnam_r getpwuid_r chown)
 AC_CHECK_FUNCS(fmemopen funopen mmap memrchr setlinebuf strptime dirfd sigwaitinfo explicit_bzero)
+AC_CHECK_FUNCS(posix_spawn posix_spawn_file_actions_addclosefrom_np posix_spawn_file_actions_addinherit_np)
+
+AC_CHECK_DECLS([POSIX_SPAWN_CLOEXEC_DEFAULT], [], [], [[#include <spawn.h>]])
 
 AC_CHECK_FUNC([syslog], [
 	AC_DEFINE([HAVE_SYSLOG], [], [have syslog(3) and friends])
@@ -1145,7 +1152,7 @@ if test x$botan = xtrue; then
 	AC_SUBST(botan_LIBS)
 	saved_LIBS=$LIBS
 	LIBS="$botan_LIBS"
-	AC_CHECK_FUNCS(botan_rng_init_custom botan_pubkey_ecc_key_used_explicit_encoding)
+	AC_CHECK_FUNCS(botan_rng_init_custom botan_pubkey_ecc_key_used_explicit_encoding botan_oid_from_string)
 	LIBS=$saved_LIBS
 fi
 
@@ -1471,7 +1478,7 @@ ADD_PLUGIN([x509],                 [s charon swanctl pki scripts attest nm cmd a
 ADD_PLUGIN([revocation],           [s charon pki nm cmd])
 ADD_PLUGIN([constraints],          [s charon pki nm cmd])
 ADD_PLUGIN([acert],                [s charon])
-ADD_PLUGIN([pubkey],               [s charon swanctl pki cmd aikgen])
+ADD_PLUGIN([pubkey],               [s charon swanctl cmd aikgen])
 ADD_PLUGIN([pkcs1],                [s charon swanctl pki scripts attest nm cmd aikgen fd fc])
 ADD_PLUGIN([pkcs7],                [s charon swanctl pki scripts nm cmd])
 ADD_PLUGIN([pkcs12],               [s charon swanctl pki scripts cmd])
@@ -1485,6 +1492,7 @@ ADD_PLUGIN([openssl],              [s charon swanctl pki scripts attest nm cmd a
 ADD_PLUGIN([wolfssl],              [s charon swanctl pki scripts attest nm cmd aikgen])
 ADD_PLUGIN([botan],                [s charon swanctl pki scripts attest nm cmd aikgen])
 ADD_PLUGIN([pkcs8],                [s charon swanctl pki scripts attest nm cmd])
+ADD_PLUGIN([compsigs],             [s charon swanctl pki scripts nm cmd fd fc])
 ADD_PLUGIN([fips-prf],             [s charon nm cmd])
 ADD_PLUGIN([gmp],                  [s charon swanctl pki scripts attest nm cmd aikgen fc])
 ADD_PLUGIN([curve25519],           [s charon swanctl pki scripts nm cmd])
@@ -1497,7 +1505,7 @@ ADD_PLUGIN([kdf],                  [s charon swanctl pki scripts nm cmd])
 ADD_PLUGIN([ctr],                  [s charon scripts nm cmd])
 ADD_PLUGIN([ccm],                  [s charon scripts nm cmd])
 ADD_PLUGIN([gcm],                  [s charon scripts nm cmd])
-ADD_PLUGIN([ml],                   [s charon scripts nm cmd])
+ADD_PLUGIN([ml],                   [s charon swanctl pki scripts nm cmd])
 ADD_PLUGIN([drbg],                 [s charon swanctl pki scripts nm cmd])
 ADD_PLUGIN([curl],                 [s charon pki scripts nm cmd])
 ADD_PLUGIN([files],                [s charon pki scripts nm cmd])
@@ -1650,6 +1658,7 @@ AM_CONDITIONAL(USE_CCM, test x$ccm = xtrue)
 AM_CONDITIONAL(USE_GCM, test x$gcm = xtrue)
 AM_CONDITIONAL(USE_DRBG, test x$drbg = xtrue)
 AM_CONDITIONAL(USE_ML, test x$ml = xtrue)
+AM_CONDITIONAL(USE_COMPSIGS, test x$compsigs = xtrue)
 
 #  charon plugins
 # ----------------
@@ -1856,6 +1865,7 @@ AM_COND_IF([USE_NM], [strongswan_options=${strongswan_options}" charon-nm"])
 AM_COND_IF([USE_PKI], [strongswan_options=${strongswan_options}" pki"])
 AM_COND_IF([USE_SWANCTL], [strongswan_options=${strongswan_options}" swanctl"])
 AM_COND_IF([USE_SYSTEMD], [strongswan_options=${strongswan_options}" charon-systemd"])
+AM_COND_IF([USE_TKM], [strongswan_options=${strongswan_options}" charon-tkm"])
 
 AC_SUBST(strongswan_options)
 
@@ -1876,6 +1886,7 @@ AC_CONFIG_FILES([
 	src/libstrongswan/Makefile
 	src/libstrongswan/plugins/aes/Makefile
 	src/libstrongswan/plugins/cmac/Makefile
+	src/libstrongswan/plugins/compsigs/Makefile
 	src/libstrongswan/plugins/des/Makefile
 	src/libstrongswan/plugins/rc2/Makefile
 	src/libstrongswan/plugins/md4/Makefile
@@ -2067,6 +2078,7 @@ AC_CONFIG_FILES([
 	src/charon-cmd/charon-cmd.8
 	src/pki/man/pki.1
 	src/pki/man/pki---acert.1
+	src/pki/man/pki---bundle.1
 	src/pki/man/pki---dn.1
 	src/pki/man/pki---est.1
 	src/pki/man/pki---estca.1

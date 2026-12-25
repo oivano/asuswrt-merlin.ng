@@ -116,17 +116,17 @@ am__installdirs = "$(DESTDIR)$(bindir)"
 PROGRAMS = $(bin_PROGRAMS)
 am__dirstamp = $(am__leading_dot)dirstamp
 am_pki_OBJECTS = pki.$(OBJEXT) pki_cert.$(OBJEXT) command.$(OBJEXT) \
-	commands/acert.$(OBJEXT) commands/dn.$(OBJEXT) \
-	commands/est.$(OBJEXT) commands/estca.$(OBJEXT) \
-	commands/gen.$(OBJEXT) commands/issue.$(OBJEXT) \
-	commands/keyid.$(OBJEXT) commands/ocsp.$(OBJEXT) \
-	commands/pkcs12.$(OBJEXT) commands/pkcs7.$(OBJEXT) \
-	commands/print.$(OBJEXT) commands/pub.$(OBJEXT) \
-	commands/req.$(OBJEXT) commands/scep.$(OBJEXT) \
-	commands/scepca.$(OBJEXT) commands/self.$(OBJEXT) \
-	commands/signcrl.$(OBJEXT) commands/verify.$(OBJEXT) \
-	est/est_tls.$(OBJEXT) ocsp/index_responder.$(OBJEXT) \
-	scep/scep.$(OBJEXT)
+	commands/acert.$(OBJEXT) commands/bundle.$(OBJEXT) \
+	commands/dn.$(OBJEXT) commands/est.$(OBJEXT) \
+	commands/estca.$(OBJEXT) commands/gen.$(OBJEXT) \
+	commands/issue.$(OBJEXT) commands/keyid.$(OBJEXT) \
+	commands/ocsp.$(OBJEXT) commands/pkcs12.$(OBJEXT) \
+	commands/pkcs7.$(OBJEXT) commands/print.$(OBJEXT) \
+	commands/pub.$(OBJEXT) commands/req.$(OBJEXT) \
+	commands/scep.$(OBJEXT) commands/scepca.$(OBJEXT) \
+	commands/self.$(OBJEXT) commands/signcrl.$(OBJEXT) \
+	commands/verify.$(OBJEXT) est/est_tls.$(OBJEXT) \
+	ocsp/index_responder.$(OBJEXT) scep/scep.$(OBJEXT)
 pki_OBJECTS = $(am_pki_OBJECTS)
 am__DEPENDENCIES_1 =
 pki_DEPENDENCIES = $(top_builddir)/src/libstrongswan/libstrongswan.la \
@@ -153,16 +153,17 @@ depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/command.Po ./$(DEPDIR)/pki.Po \
 	./$(DEPDIR)/pki_cert.Po commands/$(DEPDIR)/acert.Po \
-	commands/$(DEPDIR)/dn.Po commands/$(DEPDIR)/est.Po \
-	commands/$(DEPDIR)/estca.Po commands/$(DEPDIR)/gen.Po \
-	commands/$(DEPDIR)/issue.Po commands/$(DEPDIR)/keyid.Po \
-	commands/$(DEPDIR)/ocsp.Po commands/$(DEPDIR)/pkcs12.Po \
-	commands/$(DEPDIR)/pkcs7.Po commands/$(DEPDIR)/print.Po \
-	commands/$(DEPDIR)/pub.Po commands/$(DEPDIR)/req.Po \
-	commands/$(DEPDIR)/scep.Po commands/$(DEPDIR)/scepca.Po \
-	commands/$(DEPDIR)/self.Po commands/$(DEPDIR)/signcrl.Po \
-	commands/$(DEPDIR)/verify.Po est/$(DEPDIR)/est_tls.Po \
-	ocsp/$(DEPDIR)/index_responder.Po scep/$(DEPDIR)/scep.Po
+	commands/$(DEPDIR)/bundle.Po commands/$(DEPDIR)/dn.Po \
+	commands/$(DEPDIR)/est.Po commands/$(DEPDIR)/estca.Po \
+	commands/$(DEPDIR)/gen.Po commands/$(DEPDIR)/issue.Po \
+	commands/$(DEPDIR)/keyid.Po commands/$(DEPDIR)/ocsp.Po \
+	commands/$(DEPDIR)/pkcs12.Po commands/$(DEPDIR)/pkcs7.Po \
+	commands/$(DEPDIR)/print.Po commands/$(DEPDIR)/pub.Po \
+	commands/$(DEPDIR)/req.Po commands/$(DEPDIR)/scep.Po \
+	commands/$(DEPDIR)/scepca.Po commands/$(DEPDIR)/self.Po \
+	commands/$(DEPDIR)/signcrl.Po commands/$(DEPDIR)/verify.Po \
+	est/$(DEPDIR)/est_tls.Po ocsp/$(DEPDIR)/index_responder.Po \
+	scep/$(DEPDIR)/scep.Po
 am__mv = mv -f
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
 	$(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)
@@ -501,6 +502,7 @@ wolfssl_LIBS = @wolfssl_LIBS@
 SUBDIRS = man
 pki_SOURCES = pki.c pki.h pki_cert.c pki_cert.h command.c command.h \
 	commands/acert.c \
+	commands/bundle.c \
 	commands/dn.c \
 	commands/est.c \
 	commands/estca.c \
@@ -617,6 +619,8 @@ commands/$(DEPDIR)/$(am__dirstamp):
 	@: >>commands/$(DEPDIR)/$(am__dirstamp)
 commands/acert.$(OBJEXT): commands/$(am__dirstamp) \
 	commands/$(DEPDIR)/$(am__dirstamp)
+commands/bundle.$(OBJEXT): commands/$(am__dirstamp) \
+	commands/$(DEPDIR)/$(am__dirstamp)
 commands/dn.$(OBJEXT): commands/$(am__dirstamp) \
 	commands/$(DEPDIR)/$(am__dirstamp)
 commands/est.$(OBJEXT): commands/$(am__dirstamp) \
@@ -694,6 +698,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pki.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pki_cert.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@commands/$(DEPDIR)/acert.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@commands/$(DEPDIR)/bundle.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@commands/$(DEPDIR)/dn.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@commands/$(DEPDIR)/est.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@commands/$(DEPDIR)/estca.Po@am__quote@ # am--include-marker
@@ -963,6 +968,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/pki.Po
 	-rm -f ./$(DEPDIR)/pki_cert.Po
 	-rm -f commands/$(DEPDIR)/acert.Po
+	-rm -f commands/$(DEPDIR)/bundle.Po
 	-rm -f commands/$(DEPDIR)/dn.Po
 	-rm -f commands/$(DEPDIR)/est.Po
 	-rm -f commands/$(DEPDIR)/estca.Po
@@ -1032,6 +1038,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/pki.Po
 	-rm -f ./$(DEPDIR)/pki_cert.Po
 	-rm -f commands/$(DEPDIR)/acert.Po
+	-rm -f commands/$(DEPDIR)/bundle.Po
 	-rm -f commands/$(DEPDIR)/dn.Po
 	-rm -f commands/$(DEPDIR)/est.Po
 	-rm -f commands/$(DEPDIR)/estca.Po

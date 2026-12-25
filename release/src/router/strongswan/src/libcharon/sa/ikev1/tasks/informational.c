@@ -96,20 +96,45 @@ METHOD(task_t, process_r, status_t,
 		{
 			case PLV1_NOTIFY:
 				notify = (notify_payload_t*)payload;
-				type = notify->get_notify_type(notify);
-
 				if (!message->has_verified_hash(message))
 				{
 					DBG1(DBG_IKE, "ignoring unprotected %N notify",
-						 notify_type_names, type);
-					if (type < 16384 &&
-						this->ike_sa->get_state(this->ike_sa) == IKE_CONNECTING)
-					{
-						status = FAILED;
-					}
+						 notify_type_names,
+						 notify->get_notify_type(notify));
 					continue;
 				}
-				if (type == INITIAL_CONTACT_IKEV1)
+				type = notify->get_notify_type(notify);
+
+				if (type < 16384)
+				{
+					DBG1(DBG_IKE, "received %N error notify",
+						 notify_type_names, type);
+					if (this->ike_sa->get_state(this->ike_sa) == IKE_CONNECTING &&
+						this->ike_sa->has_condition(this->ike_sa,
+													COND_ORIGINAL_INITIATOR))
+					{	/* only critical during main mode as initiator */
+						status = FAILED;
+					}
+					else if (this->ike_sa->get_state(this->ike_sa) == IKE_ESTABLISHED)
+					{
+						switch (type)
+						{
+							case INVALID_ID_INFORMATION:
+							case NO_PROPOSAL_CHOSEN:
+								cancel_quick_mode(this);
+								break;
+							default:
+								break;
+						}
+					}
+					break;
+				}
+				else if (this->ike_sa->get_state(this->ike_sa) != IKE_ESTABLISHED)
+				{
+					DBG1(DBG_IKE, "ignoring unprotected %N notify",
+						 notify_type_names, type);
+				}
+				else if (type == INITIAL_CONTACT_IKEV1)
 				{
 					this->ike_sa->set_condition(this->ike_sa,
 												COND_INIT_CONTACT_SEEN, TRUE);
@@ -119,15 +144,17 @@ METHOD(task_t, process_r, status_t,
 					host_t *redirect, *me;
 					chunk_t data;
 
-					if (!this->ike_sa->get_id(this->ike_sa)->is_initiator(
-												this->ike_sa->get_id(this->ike_sa)) ||
-						this->ike_sa->get_state(this->ike_sa) != IKE_ESTABLISHED ||
-						!this->ike_sa->get_peer_cfg(this->ike_sa))
+					if (!this->ike_sa->has_condition(this->ike_sa,
+													 COND_ORIGINAL_INITIATOR) ||
+						!this->ike_sa->supports_extension(this->ike_sa,
+														  EXT_CISCO_UNITY))
 					{
-						DBG1(DBG_IKE, "ignoring %N notify for ineligible IKE_SA",
+						DBG1(DBG_IKE, "ignoring %N notify as responder or "
+							 "because Unity extensions are not supported",
 							 notify_type_names, type);
 						continue;
 					}
+
 					data = notify->get_notification_data(notify);
 					redirect = host_create_from_chunk(AF_INET, data,
 													  IKEV2_UDP_PORT);
@@ -149,25 +176,6 @@ METHOD(task_t, process_r, status_t,
 						DBG1(DBG_IKE, "received %N notify, invalid address",
 							 notify_type_names, type);
 					}
-				}
-				else if (type < 16384)
-				{
-					DBG1(DBG_IKE, "received %N error notify",
-						 notify_type_names, type);
-					if (this->ike_sa->get_state(this->ike_sa) == IKE_CONNECTING)
-					{	/* only critical during main mode */
-						status = FAILED;
-					}
-					switch (type)
-					{
-						case INVALID_ID_INFORMATION:
-						case NO_PROPOSAL_CHOSEN:
-							cancel_quick_mode(this);
-							break;
-						default:
-							break;
-					}
-					break;
 				}
 				else
 				{
