@@ -14,6 +14,11 @@ assert.match(parser, /ipsec_status_read_line\(p_fp, line, sizeof\(line\)\)/);
 assert.match(parser, /ipsec_status_parse_peer\(line, ipaddr, sizeof\(ipaddr\), peer_identity, sizeof\(peer_identity\)\)/);
 assert.match(parser, /snprintf\(access_key, sizeof\(access_key\), "%s\|%s", profile_name, ipaddr\)/);
 assert.doesNotMatch(parser, /fgets\(line, sizeof\(line\), p_fp\)|strncpy\(/);
+assert.match(parser, /struct json_object \*ipsec_conn_array = NULL;/);
+assert.ok(parser.indexOf('popen(cmd, "r")') < parser.indexOf('ipsec_conn = json_object_new_array()'));
+for (const category of ['h2n', 'h2nv2', 'other']) {
+    assert.match(parser, new RegExp(`if\\(json_object_array_length\\(ipsec_profile_${category}_array\\)\\)[\\s\\S]*?else\\s+json_object_put\\(ipsec_profile_${category}_array\\);`));
+}
 
 const extractFunction = name => {
     const namePosition = web.indexOf(`${name}(`);
