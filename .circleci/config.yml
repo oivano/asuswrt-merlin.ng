@@ -1,5 +1,10 @@
 version: 2.1
 
+parameters:
+  run_release_signing_smoke:
+    type: boolean
+    default: false
+
 jobs:
   getcode:
     docker:
@@ -17,20 +22,8 @@ jobs:
               echo "Not a stable release tag; skipping signature check."
               exit 0
             fi
-            : "${RELEASE_SIGNING_FINGERPRINT:?Set the trusted release-key fingerprint in CircleCI project environment variables.}"
-            expected_fingerprint=$(printf '%s' "$RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
-            [[ "$expected_fingerprint" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]] || { echo "RELEASE_SIGNING_FINGERPRINT must be a full OpenPGP fingerprint."; exit 1; }
-            [ -f RELEASE-KEY.asc ] || { echo "RELEASE-KEY.asc missing: commit the release public key first."; exit 1; }
-            command -v gpg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq gnupg; }
-            export GNUPGHOME="$(mktemp -d)"
-            chmod 700 "$GNUPGHOME"
-            trap 'rm -rf "$GNUPGHOME"' EXIT
-            gpg --batch --import RELEASE-KEY.asc
-            actual_fingerprint=$(gpg --batch --with-colons --fingerprint --list-keys | awk -F: '$1 == "fpr" { print toupper($10); exit }')
-            [ "$actual_fingerprint" = "$expected_fingerprint" ] || { echo "RELEASE-KEY.asc fingerprint does not match the pinned release fingerprint."; exit 1; }
             git fetch -q --force origin "refs/tags/$CIRCLE_TAG:refs/tags/$CIRCLE_TAG"
-            [ "$(git cat-file -t "refs/tags/$CIRCLE_TAG")" = tag ] || { echo "$CIRCLE_TAG is not an annotated, signed tag."; exit 1; }
-            git tag -v "$CIRCLE_TAG"
+            bash .circleci/verify-release-tag.sh "$CIRCLE_TAG" RELEASE-KEY.asc
       - run:
           name: Get code
           shell: /bin/bash
@@ -249,6 +242,7 @@ jobs:
     docker:
       - image: cibuilds/github:latest
     steps:
+      - checkout
       - attach_workspace:
           at: workspace
       - run: ls workspace/release
@@ -256,47 +250,57 @@ jobs:
           name: "Sign release files"
           shell: /bin/bash
           command: |
-            # The release-signing context supplies the armored secret signing
-            # subkey (base64), its passphrase and its key ID.
-            set -euo pipefail
-            : "${GPG_SIGNING_KEY:?Missing GPG_SIGNING_KEY in release-signing context.}"
-            : "${GPG_PASSPHRASE:?Missing GPG_PASSPHRASE in release-signing context.}"
-            : "${GPG_KEY_ID:?Missing GPG_KEY_ID in release-signing context.}"
-            : "${RELEASE_SIGNING_FINGERPRINT:?Missing pinned release-key fingerprint.}"
-            command -v gpg >/dev/null || apk add --no-cache gnupg
-            export GNUPGHOME="$(mktemp -d)"
-            chmod 700 "$GNUPGHOME"
-            verify_gnupghome="$(mktemp -d)"
-            chmod 700 "$verify_gnupghome"
-            trap 'rm -rf "$GNUPGHOME" "$verify_gnupghome"' EXIT
-            gpg --batch --import workspace/release/RELEASE-KEY.asc
-            expected_fingerprint=$(printf '%s' "$RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')
-            actual_fingerprint=$(gpg --batch --with-colons --fingerprint --list-keys | awk -F: '$1 == "fpr" { print toupper($10); exit }')
-            [ "$actual_fingerprint" = "$expected_fingerprint" ] || { echo "Release public-key fingerprint mismatch."; exit 1; }
-            gpg --homedir "$verify_gnupghome" --batch --import workspace/release/RELEASE-KEY.asc
-            printf '%s' "$GPG_SIGNING_KEY" | base64 -d | gpg --batch --import
-            gpg --batch --list-secret-keys "$GPG_KEY_ID" >/dev/null
-            cd workspace/release
-            shopt -s nullglob
-            firmware_images=( *.trx )
-            ((${#firmware_images[@]} > 0)) || { echo "No firmware .trx files found to sign."; exit 1; }
-            sha256sum "${firmware_images[@]}" > SHA256SUMS
-            for f in SHA256SUMS "${firmware_images[@]}"; do
-              printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
-                --passphrase-fd 0 --local-user "$GPG_KEY_ID" \
-                --armor --detach-sign --output "$f.asc" "$f"
-            done
-            sha256sum --check SHA256SUMS
-            gpg --homedir "$verify_gnupghome" --batch --verify SHA256SUMS.asc SHA256SUMS
-            for f in "${firmware_images[@]}"; do
-              gpg --homedir "$verify_gnupghome" --batch --verify "$f.asc" "$f"
-            done
+            bash .circleci/sign-artifacts.sh workspace/release
       - run:
           name: "Publish Release on Github"
           command: |
             echo "Uploading release..."
             RELEASE_TITLE="Stable: ${CIRCLE_TAG}"
             ghr -t ${GITHUB_TOKEN} -u ${CIRCLE_PROJECT_USERNAME} -r ${CIRCLE_PROJECT_REPONAME} -c ${CIRCLE_SHA1} -delete -n "${RELEASE_TITLE}" -b "$(cat workspace/release/CHANGELOG.md)" ${CIRCLE_TAG} workspace/release/
+  release-signing-smoke:
+    docker:
+      - image: cibuilds/github:latest
+    steps:
+      - checkout
+      - run:
+          name: Sign and verify disposable release artifacts
+          shell: /bin/bash
+          command: |
+            set -euo pipefail
+            smoke_dir=$(mktemp -d)
+            trap 'rm -rf "$smoke_dir"' EXIT
+            cp RELEASE-KEY.asc "$smoke_dir/"
+            printf 'CircleCI release-signing smoke test\n' > "$smoke_dir/smoke.trx"
+            bash .circleci/sign-artifacts.sh "$smoke_dir"
+      - run:
+          name: Sign and verify disposable annotated tag
+          shell: /bin/bash
+          command: |
+            set -euo pipefail
+            project_dir=$(pwd)
+            smoke_dir=$(mktemp -d)
+            trap 'rm -rf "$smoke_dir"' EXIT
+            export GNUPGHOME="$smoke_dir/gnupg"
+            mkdir -m 700 "$GNUPGHOME"
+            printf '%s' "$GPG_SIGNING_KEY" | base64 -d | gpg --batch --import
+            printf '%s' "$GPG_PASSPHRASE" > "$smoke_dir/passphrase"
+            chmod 600 "$smoke_dir/passphrase"
+            export GPG_PASSPHRASE_FILE="$smoke_dir/passphrase"
+            gpg_wrapper="$smoke_dir/gpg-loopback"
+            printf '%s\n' '#!/bin/sh' 'exec gpg --batch --yes --pinentry-mode loopback --passphrase-file "$GPG_PASSPHRASE_FILE" "$@"' > "$gpg_wrapper"
+            chmod 700 "$gpg_wrapper"
+            repo="$smoke_dir/repo"
+            mkdir "$repo"
+            git -C "$repo" init -q
+            git -C "$repo" config user.name "Release Signing Smoke Test"
+            git -C "$repo" config user.email "release-signing-smoke@example.invalid"
+            printf 'temporary signed tag test\n' > "$repo/smoke.txt"
+            git -C "$repo" add smoke.txt
+            git -C "$repo" -c commit.gpgsign=false commit -qm "temporary release-signing tag test"
+            tag_name="release-signing-smoke-$(date +%s)"
+            git -C "$repo" -c gpg.program="$gpg_wrapper" tag -s -u "${GPG_KEY_ID}!" -m "$tag_name" "$tag_name"
+            cd "$repo"
+            bash "$project_dir/.circleci/verify-release-tag.sh" "$tag_name" "$project_dir/RELEASE-KEY.asc"
   publish-github-ci-pre-release:
     docker:
       - image: cibuilds/github:latest
@@ -314,6 +318,7 @@ jobs:
 workflows:
   version: 2.1
   build_and_release:
+    unless: << pipeline.parameters.run_release_signing_smoke >>
     jobs:
       - getcode:
           filters:
@@ -369,6 +374,11 @@ workflows:
               ignore: /.*/
           requires:
             - build_dsl-ac68u
+  release_signing_smoke:
+    when: << pipeline.parameters.run_release_signing_smoke >>
+    jobs:
+      - release-signing-smoke:
+          context: release-signing
 notify:
   webhooks:
     - url: https://webhooks.gitter.im/e/fe1ed0d17eff95999455
