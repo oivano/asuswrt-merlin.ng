@@ -27,21 +27,48 @@ const extractFunction = name => {
     assert.fail(`unterminated ${name}`);
 };
 
-const helpers = ['ipsec_status_copy_span', 'ipsec_status_parse_peer', 'ipsec_status_read_line', 'ipsec_status_copy_value']
+const helpers = ['ipsec_status_copy_span', 'ipsec_status_parse_peer', 'ipsec_status_read_line', 'ipsec_status_copy_value', 'ipsec_status_access_sessions_begin', 'ipsec_status_access_sessions_clear_unseen', 'ipsec_status_access_start', 'ipsec_status_format_access_time']
     .map(extractFunction).join('\n');
 const harness = `
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#define IPSEC_ACCESS_START_LIMIT 32
+typedef struct {
+    char key[128];
+    time_t start;
+    int seen;
+} ipsec_access_start_t;
+static ipsec_access_start_t ipsec_access_starts[IPSEC_ACCESS_START_LIMIT];
 ${helpers}
 int main(void)
 {
     char address[16] = {0}, identity[33] = {0}, line[1024] = {0};
-    char long_identity[401], oversized[601];
+    char access_time[32] = {0}, rekey_time[32] = {0}, fresh_time[32] = {0}, zero_time[32] = {0}, comma_time[32] = {0}, long_identity[401], oversized[601];
     FILE *stream;
     const char *valid = "Host-to-Netv2[1]: ESTABLISHED, 2 hours, 192.0.2.1[local]...198.51.100.7[peer]\\n";
 
     assert(ipsec_status_parse_peer(valid, address, sizeof(address), identity, sizeof(identity)));
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 2 hours ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer", access_time, sizeof(access_time));
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 10 minutes ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer", rekey_time, sizeof(rekey_time));
+    assert(strlen(access_time) == 19);
+    assert(strcmp(access_time, rekey_time) == 0);
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 0 seconds ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer-zero", zero_time, sizeof(zero_time));
+    assert(strlen(zero_time) == 19);
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED, 1 minute, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer-comma", comma_time, sizeof(comma_time));
+    assert(strlen(comma_time) == 19);
+    ipsec_status_access_sessions_begin();
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 10 minutes ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer", rekey_time, sizeof(rekey_time));
+    ipsec_status_access_sessions_clear_unseen();
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 9 minutes ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer", rekey_time, sizeof(rekey_time));
+    assert(strcmp(access_time, rekey_time) == 0);
+    ipsec_status_access_sessions_begin();
+    ipsec_status_access_sessions_clear_unseen();
+    ipsec_status_format_access_time("Host-to-Netv2[1]: ESTABLISHED 1 minute ago, 192.0.2.1[local]...198.51.100.7[peer]\\n", "Host-to-Netv2|198.51.100.7|peer", fresh_time, sizeof(fresh_time));
+    assert(strcmp(access_time, fresh_time) != 0);
     assert(strcmp(address, "198.51.100.7") == 0);
     assert(strcmp(identity, "peer") == 0);
 

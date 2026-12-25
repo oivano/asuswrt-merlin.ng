@@ -30137,6 +30137,126 @@ static void ipsec_status_copy_value(char *dest, size_t dest_size, const char *li
 	ipsec_status_copy_span(dest, dest_size, value, end);
 }
 
+#define IPSEC_ACCESS_START_LIMIT 32
+
+typedef struct {
+	char key[128];
+	time_t start;
+	int seen;
+} ipsec_access_start_t;
+
+static ipsec_access_start_t ipsec_access_starts[IPSEC_ACCESS_START_LIMIT];
+
+static void ipsec_status_access_sessions_begin(void)
+{
+	int i;
+
+	for(i = 0; i < IPSEC_ACCESS_START_LIMIT; i++)
+		ipsec_access_starts[i].seen = 0;
+}
+
+static void ipsec_status_access_sessions_clear_unseen(void)
+{
+	int i;
+
+	for(i = 0; i < IPSEC_ACCESS_START_LIMIT; i++) {
+		if(!ipsec_access_starts[i].seen)
+			ipsec_access_starts[i].key[0] = '\0';
+	}
+}
+
+static time_t ipsec_status_access_start(const char *key, time_t elapsed)
+{
+	time_t now = time(NULL);
+	time_t estimated_start = elapsed > now ? 0 : now - elapsed;
+	int i;
+
+	for(i = 0; i < IPSEC_ACCESS_START_LIMIT; i++) {
+		if(ipsec_access_starts[i].key[0] &&
+		   !strcmp(ipsec_access_starts[i].key, key)) {
+			ipsec_access_starts[i].seen = 1;
+			return ipsec_access_starts[i].start;
+		}
+	}
+
+	for(i = 0; i < IPSEC_ACCESS_START_LIMIT; i++) {
+		if(!ipsec_access_starts[i].key[0]) {
+			snprintf(ipsec_access_starts[i].key, sizeof(ipsec_access_starts[i].key), "%s", key);
+			ipsec_access_starts[i].start = estimated_start;
+			ipsec_access_starts[i].seen = 1;
+			return estimated_start;
+		}
+	}
+
+	return estimated_start;
+}
+
+static void ipsec_status_format_access_time(const char *line, const char *key, char *dest, size_t dest_size)
+{
+	const char *state, *cursor;
+	const char *start, *end;
+	time_t established;
+	struct tm tm;
+	long elapsed = 0;
+	char units[16];
+
+	if(dest_size == 0)
+		return;
+	dest[0] = '\0';
+	if(line == NULL || (state = strstr(line, "ESTABLISHED")) == NULL)
+		return;
+
+	cursor = state + sizeof("ESTABLISHED") - 1;
+	while(*cursor == ' ' || *cursor == '\t')
+		cursor++;
+	if(*cursor == ',') {
+		start = cursor + 1;
+		while(*start == ' ' || *start == '\t')
+			start++;
+		end = strchr(start, ',');
+		if(end == NULL)
+			end = start + strcspn(start, "\r\n");
+	}
+	else {
+		start = cursor;
+		end = strchr(start, ',');
+		if(end == NULL)
+			end = start + strcspn(start, "\r\n");
+	}
+	while(end > start && (end[-1] == ' ' || end[-1] == '\t'))
+		end--;
+
+	cursor = start;
+	while(cursor < end) {
+		char *number_end;
+		long amount;
+		while(cursor < end && (*cursor == ' ' || *cursor == '\t'))
+			cursor++;
+		amount = strtol(cursor, &number_end, 10);
+		if(number_end == cursor)
+			break;
+		cursor = number_end;
+		while(cursor < end && (*cursor == ' ' || *cursor == '\t'))
+			cursor++;
+		units[0] = '\0';
+		sscanf(cursor, "%15s", units);
+		if(strncmp(units, "day", 3) == 0)
+			elapsed += amount * 86400;
+		else if(strncmp(units, "hour", 4) == 0)
+			elapsed += amount * 3600;
+		else if(strncmp(units, "minute", 6) == 0)
+			elapsed += amount * 60;
+		else if(strncmp(units, "second", 6) == 0)
+			elapsed += amount;
+		while(cursor < end && *cursor != ' ' && *cursor != '\t')
+			cursor++;
+	}
+
+	established = ipsec_status_access_start(key, (time_t)elapsed);
+	if(established > 0 && localtime_r(&established, &tm))
+		strftime(dest, dest_size, "%Y-%m-%d %H:%M:%S", &tm);
+}
+
 static int ipsec_status_profile_name_matches(const char *nvram_name, const char *profile_name)
 {
 	char profile[1024] = {0};
@@ -30208,9 +30328,10 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 	char *tmp_name = NULL, *tmp_period_s = NULL, *tmp_period_e = NULL;
 	char *selector_start, *selector_end;
 	char dest_name[32] = {0}, peer_identity[33] = {0}, dev_name[33] = {0};
-	char profile_name[PROFILE_NAME_LENTH] = {0}, ipaddr[16] = {0}, conn_status[8] = {0}, conn_period[16] = {0}, xauth_account[33] = {0}, eap_account[33] = {0}, psk_reauth_time[16] = {0};
+	char profile_name[PROFILE_NAME_LENTH] = {0}, ipaddr[16] = {0}, conn_status[8] = {0}, conn_period[32] = {0}, xauth_account[33] = {0}, eap_account[33] = {0}, psk_reauth_time[16] = {0};
 	char ike_version[8] = {0}, ike_proposal[96] = {0}, child_selectors[128] = {0}, child_rekey_time[16] = {0};
 	char cmd[64] = {0}, bytes_buf[64] = {0}, bytes_i[64] = {0}, bytes_o[64] = {0};
+	char access_key[128] = {0};
 	char acc_group[16] = {0}, ig_account[33] = {0}, compare_account[33] = {0};
 	char word[256]={0}, *next=NULL;
 	FILE *p_fp;
@@ -30230,6 +30351,7 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 	snprintf(cmd, sizeof(cmd), "%s", "ipsec statusall");
 	
 	if ((p_fp = popen(cmd, "r")) != NULL) {
+		ipsec_status_access_sessions_begin();
 		while (1) 
 		{
 			if(change_to_new_profile != 1)
@@ -30280,14 +30402,9 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 
 				if(connection_state == 1) {
 					strlcpy(conn_status, "3", sizeof(conn_status)); /* phase 1 established */
-					/* connected period */
-					tmp_period_s = strchr(line, 'D');
-					tmp_period_e = strchr(line, ',');
-					if(tmp_period_s != NULL && tmp_period_e != NULL && tmp_period_e - line >= 4) {
-						tmp_period_s += 2;
-						tmp_period_e -= 4;
-						ipsec_status_copy_span(conn_period, sizeof(conn_period), tmp_period_s, tmp_period_e);
-					}
+					/* Keep the first IKE access start across subsequent CHILD-SA rekeys. */
+					snprintf(access_key, sizeof(access_key), "%s|%s|%s", profile_name, ipaddr, peer_identity);
+					ipsec_status_format_access_time(line, access_key, conn_period, sizeof(conn_period));
 
 					/* eap users of IKEv2 in the first line */
 					if(strlen(eap_account) == 0)
@@ -30459,6 +30576,7 @@ get_ipsec_conn_info(struct json_object *ipsec_conn_obj, int for_json)
 			if(json_object_array_length(ipsec_profile_other_array))
 				json_object_object_add(ipsec_conn_obj, "other", ipsec_profile_other_array);
 		}
+		ipsec_status_access_sessions_clear_unseen();
 		pclose(p_fp);
 	}
 	dbg("get_ipsec_conn_info:ipsec_conn_obj = %s\n", json_object_to_json_string(ipsec_conn_obj));
