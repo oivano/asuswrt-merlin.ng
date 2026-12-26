@@ -3,6 +3,7 @@ ion release asuswrt merlin changelog
 
 
 386.16_4-ion (unreleased)
+  - UPDATED: StrongSwan to 6.2.0  
   - FIXED:   StrongSwan IPsec startup and lifecycle now avoids duplicate
              initiations, fixed sleeps and stale state, restores tunnel
              initiation after WAN changes, loads kernel modules reliably,
