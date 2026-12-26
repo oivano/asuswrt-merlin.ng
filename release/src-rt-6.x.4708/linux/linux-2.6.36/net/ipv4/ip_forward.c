@@ -48,6 +48,9 @@ static int ip_forward_finish(struct sk_buff *skb)
 	if (unlikely(opt->optlen))
 		ip_forward_options(skb);
 
+	/* Prebuilt Broadcom osl_pktfree() zeroes skb->sp (CTFMAPPTR) without a put. */
+	secpath_reset(skb);
+
 	return dst_output(skb);
 }
 

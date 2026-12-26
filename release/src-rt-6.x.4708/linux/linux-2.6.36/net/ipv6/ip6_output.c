@@ -388,6 +388,8 @@ static int ip6_forward_proxy_check(struct sk_buff *skb)
 
 static inline int ip6_forward_finish(struct sk_buff *skb)
 {
+	/* Prebuilt Broadcom osl_pktfree() zeroes skb->sp (CTFMAPPTR) without a put. */
+	secpath_reset(skb);
 	return dst_output(skb);
 }
 
