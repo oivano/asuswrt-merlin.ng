@@ -14,6 +14,7 @@
  * for more details.
  */
 
+#include <errno.h>
 #include <net/if.h>
 
 #include "kernel_netlink_xfrmi.h"
@@ -79,9 +80,59 @@ static bool interface_up(private_kernel_netlink_xfrmi_t *this, char *name)
 	return TRUE;
 }
 
-METHOD(kernel_netlink_xfrmi_t, create, bool,
-	private_kernel_netlink_xfrmi_t *this, char *name, uint32_t if_id,
-	char *phys, uint32_t mtu)
+static status_t probe_send_ack(netlink_socket_t *socket, struct nlmsghdr *request)
+{
+	struct nlmsghdr *out, *hdr;
+	size_t len;
+	status_t status;
+
+	if (socket->send(socket, request, &out, &len) != SUCCESS)
+	{
+		return FAILED;
+	}
+	for (hdr = out; NLMSG_OK(hdr, len); hdr = NLMSG_NEXT(hdr, len))
+	{
+		if (hdr->nlmsg_type == NLMSG_ERROR)
+		{
+			struct nlmsgerr *err = NLMSG_DATA(hdr);
+
+			if (hdr->nlmsg_len < NLMSG_LENGTH(sizeof(*err)))
+			{
+				netlink_log_error(hdr, NULL);
+				free(out);
+				return FAILED;
+			}
+			switch (err->error)
+			{
+				case -EOPNOTSUPP:
+					status = NOT_SUPPORTED;
+					break;
+				case -EEXIST:
+					status = ALREADY_DONE;
+					break;
+				case -ESRCH:
+					status = NOT_FOUND;
+					break;
+				default:
+					netlink_log_error(hdr, NULL);
+					status = err->error ? FAILED : SUCCESS;
+					break;
+			}
+			free(out);
+			return status;
+		}
+		if (hdr->nlmsg_type == NLMSG_DONE)
+		{
+			break;
+		}
+	}
+	free(out);
+	DBG1(DBG_KNL, "netlink request not acknowledged");
+	return FAILED;
+}
+
+static bool create_xfrmi(private_kernel_netlink_xfrmi_t *this, char *name,
+						 uint32_t if_id, char *phys, uint32_t mtu, bool probe)
 {
 	netlink_buf_t request;
 	struct nlmsghdr *hdr;
@@ -135,18 +186,29 @@ METHOD(kernel_netlink_xfrmi_t, create, bool,
 	netlink_nested_end(hdr, info_data);
 	netlink_nested_end(hdr, linkinfo);
 
-	switch (this->socket->send_ack(this->socket, hdr))
+	switch (probe ? probe_send_ack(this->socket, hdr) :
+				this->socket->send_ack(this->socket, hdr))
 	{
 		case SUCCESS:
 			return interface_up(this, name);
 		case ALREADY_DONE:
 			DBG1(DBG_KNL, "XFRM interface '%s' already exists", name);
 			break;
+		case NOT_SUPPORTED:
+			DBG2(DBG_KNL, "XFRM interfaces not supported by kernel");
+			break;
 		default:
 			DBG1(DBG_KNL, "failed to create XFRM interface '%s'", name);
 			break;
 	}
 	return FALSE;
+}
+
+METHOD(kernel_netlink_xfrmi_t, create, bool,
+	private_kernel_netlink_xfrmi_t *this, char *name, uint32_t if_id,
+	char *phys, uint32_t mtu)
+{
+	return create_xfrmi(this, name, if_id, phys, mtu, FALSE);
 }
 
 /** enumerator over XFRM interfaces */
@@ -433,7 +495,7 @@ kernel_netlink_xfrmi_t *kernel_netlink_xfrmi_create(bool test)
 		if_id = random();
 		snprintf(name, sizeof(name), "xfrmi-test-%u", if_id);
 
-		if (!create(this, name, if_id, NULL, 0))
+		if (!create_xfrmi(this, name, if_id, NULL, 0, TRUE))
 		{
 			kernel_netlink_xfrmi_destroy(&this->public);
 			return NULL;

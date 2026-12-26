@@ -2839,6 +2839,10 @@ METHOD(kernel_net_t, del_route, status_t,
 	{
 		status = manage_srcroute(this, RTM_DELROUTE, 0, dst_net, prefixlen,
 								 gateway, src_ip, if_name, pass);
+		if (status == NOT_FOUND)
+		{
+			status = SUCCESS;
+		}
 	}
 	this->routes_lock->unlock(this->routes_lock);
 	return status;

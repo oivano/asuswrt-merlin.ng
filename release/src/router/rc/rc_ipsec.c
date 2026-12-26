@@ -3720,7 +3720,7 @@ static void _rc_ipsec_set(ipsec_conn_status_t conn_status, ipsec_prof_type_t pro
 		 * start charon before NTP: WAN up / the clock set start it then,
 		 * and SAs made before the clock jump expire at it */
 		clock_hold = (conn_status == IPSEC_SET && !nvram_get_int("ntp_ready"));
-		if(FALSE == ipsec_start_en && !clock_hold){
+		if(FALSE == ipsec_start_en && !clock_hold && conn_status != IPSEC_STOP){
 		if (!pids("charon"))
 			rc_ipsec_start(fp);
         ipsec_start_en = TRUE;
