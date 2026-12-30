@@ -1,0 +1,375 @@
+{
+  "target": "DSL-AC68U",
+  "entries": [
+    {
+      "area": "Base system",
+      "name": "BusyBox (including ntpd applet)",
+      "current": "1.36.1",
+      "selection": "Base",
+      "source": "release/src/router/busybox/Makefile",
+      "upstream": "https://busybox.net/"
+    },
+    {
+      "area": "Base system",
+      "name": "ASUSWRT rc, httpd and NVRAM tools",
+      "current": "Firmware-tree version",
+      "selection": "Base",
+      "source": "release/src/router/rc/ and httpd/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "Network map, infosvr, rstats, cstats and sysstate",
+      "current": "Vendor/in-tree; no standalone version",
+      "selection": "Base",
+      "source": "release/src/router/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DNS and discovery",
+      "name": "dnsmasq",
+      "current": "2.93",
+      "selection": "Base",
+      "source": "release/src/router/dnsmasq/VERSION",
+      "upstream": "https://thekelleys.org.uk/dnsmasq/",
+      "tracking": "dnsmasq_marker",
+      "latest": "2.93",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "DNS and discovery",
+      "name": "dnscrypt-proxy",
+      "current": "2.1.20",
+      "selection": "DNSCRYPT=y",
+      "source": "release/src/router/dnscrypt-proxy/prebuild/DSL-AC68U/VERSION",
+      "upstream": "https://github.com/DNSCrypt/dnscrypt-proxy",
+      "github_repo": "DNSCrypt/dnscrypt-proxy",
+      "latest": "2.1.22",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "DNS and discovery",
+      "name": "Avahi (mDNS)",
+      "current": "0.8",
+      "selection": "MDNS=y",
+      "source": "release/src/router/avahi/configure.ac",
+      "upstream": "https://github.com/avahi/avahi",
+      "github_repo": "avahi/avahi",
+      "latest": "v0.8",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "DNS and discovery",
+      "name": "wsdd2",
+      "current": "Bundled; version not declared",
+      "selection": "Base",
+      "source": "release/src/router/wsdd2/",
+      "upstream": "https://github.com/Netgear/wsdd2"
+    },
+    {
+      "area": "Remote access",
+      "name": "Dropbear",
+      "current": "2026.94",
+      "selection": "SSH=y",
+      "source": "release/src/router/dropbear/src/sysoptions.h",
+      "upstream": "https://github.com/mkj/dropbear",
+      "github_repo": "mkj/dropbear",
+      "latest": "DROPBEAR_2026.95",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "Remote access",
+      "name": "OpenSSH",
+      "current": "10.4",
+      "selection": "SSH=y",
+      "source": "release/src/router/openssh/version.h",
+      "upstream": "https://github.com/openssh/openssh-portable",
+      "github_repo": "openssh/openssh-portable",
+      "latest": "V_10_7_P2",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "VPN and routing",
+      "name": "OpenVPN",
+      "current": "2.7.10",
+      "selection": "OPENVPN=y",
+      "source": "release/src/router/openvpn/version.m4",
+      "upstream": "https://github.com/OpenVPN/openvpn",
+      "github_repo": "OpenVPN/openvpn",
+      "latest": "v2.7.10",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "VPN and routing",
+      "name": "strongSwan",
+      "current": "6.2.0",
+      "selection": "IPSEC=STRONGSWAN",
+      "source": "release/src/router/strongswan/configure.ac",
+      "upstream": "https://github.com/strongswan/strongswan",
+      "github_repo": "strongswan/strongswan",
+      "latest": "6.2.0",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "VPN and routing",
+      "name": "OpenConnect",
+      "current": "9.21",
+      "selection": "OPENCONNECT=y",
+      "source": "release/src/router/openconnect/configure.ac",
+      "upstream": "https://gitlab.com/openconnect/openconnect"
+    },
+    {
+      "area": "VPN and routing",
+      "name": "FRR",
+      "current": "8.1",
+      "selection": "FRR=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/FRRouting/frr/tree/stable/8.1",
+      "github_repo": "FRRouting/frr",
+      "tracking": "branch_commits",
+      "branch": "stable/8.1",
+      "update_policy": "Stay on 8.1; review and port relevant stable/8.1 commits"
+    },
+    {
+      "area": "File services",
+      "name": "Samba",
+      "current": "3.6.25",
+      "selection": "SAMBA3=3.6.x",
+      "source": "release/src/router/samba-3.6.x_opwrt/package/Makefile",
+      "upstream": "https://www.samba.org/"
+    },
+    {
+      "area": "File services",
+      "name": "NFS utilities",
+      "current": "1.3.3 (source; package directory says 1.3.4)",
+      "selection": "NFS=y",
+      "source": "release/src/router/nfs-utils-1.3.4/configure.ac",
+      "upstream": "https://git.linux-nfs.org/"
+    },
+    {
+      "area": "File services",
+      "name": "portmap",
+      "current": "Bundled; version not declared",
+      "selection": "NFS=y",
+      "source": "release/src/router/portmap/",
+      "upstream": "https://sourceforge.net/projects/rpcbind/"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "inadyn",
+      "current": "Bundled; version not declared",
+      "selection": "INADYN=y",
+      "source": "release/src/router/inadyn/",
+      "upstream": "https://github.com/troglobit/inadyn"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "phddns",
+      "current": "ASUS-integrated; version not declared",
+      "selection": "Base",
+      "source": "release/src/router/phddns/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "acme.sh",
+      "current": "2.8.3",
+      "selection": "LETSENCRYPT=y",
+      "source": "release/src/router/acme.sh/acme.sh",
+      "upstream": "https://github.com/acmesh-official/acme.sh",
+      "github_repo": "acmesh-official/acme.sh",
+      "latest": "v3.1.8",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "OpenSSL",
+      "current": "3.5.10",
+      "selection": "HTTPS/LETSENCRYPT/VPN dependencies",
+      "source": "release/src/router/openssl-3.5/VERSION.dat",
+      "upstream": "https://github.com/openssl/openssl",
+      "github_repo": "openssl/openssl",
+      "version_major": 3,
+      "update_policy": "3.x only",
+      "latest": "openssl-3.6.5",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "curl",
+      "current": "8.24.0",
+      "selection": "HTTPS/DNSCRYPT/LETSENCRYPT dependencies",
+      "source": "release/src/router/curl/include/curl/curlver.h",
+      "upstream": "https://github.com/curl/curl",
+      "github_repo": "curl/curl",
+      "latest": "curl-8_24_0",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "WAN and certificates",
+      "name": "socat",
+      "current": "Bundled; version not declared",
+      "selection": "LETSENCRYPT=y",
+      "source": "release/src/router/socat/",
+      "upstream": "http://www.dest-unreach.org/socat/"
+    },
+    {
+      "area": "UPnP and multicast",
+      "name": "miniupnpd",
+      "current": "2.3.11",
+      "selection": "Base",
+      "source": "release/src/router/miniupnpd/VERSION",
+      "upstream": "https://github.com/miniupnp/miniupnp",
+      "github_repo": "miniupnp/miniupnp",
+      "latest": "miniupnpd_2_3_14",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "UPnP and multicast",
+      "name": "igmpproxy",
+      "current": "0.1.2",
+      "selection": "Base",
+      "source": "release/src/router/igmpproxy/configure.ac",
+      "upstream": "https://github.com/pali/igmpproxy",
+      "github_repo": "pali/igmpproxy",
+      "latest": "0.4",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "UPnP and multicast",
+      "name": "udpxy and snooper",
+      "current": "Bundled; versions not declared",
+      "selection": "Base",
+      "source": "release/src/router/udpxy/ and snooper/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "iptables",
+      "current": "1.4.21",
+      "selection": "Base",
+      "source": "release/src/router/iptables-1.4.x/configure.ac",
+      "upstream": "https://git.netfilter.org/iptables/"
+    },
+    {
+      "area": "Network tools",
+      "name": "iproute2",
+      "current": "3.x branch; exact release not identified",
+      "selection": "Base",
+      "source": "release/src/router/iproute2-3.x/",
+      "upstream": "https://git.kernel.org/pub/scm/network/iproute2/iproute2.git"
+    },
+    {
+      "area": "Network tools",
+      "name": "conntrack-tools",
+      "current": "1.4.5",
+      "selection": "CONNTRACK=y",
+      "source": "release/src/router/conntrack/configure.ac",
+      "upstream": "https://git.netfilter.org/conntrack-tools/"
+    },
+    {
+      "area": "Network tools",
+      "name": "ipset",
+      "current": "7.6",
+      "selection": "BCMARM=y",
+      "source": "release/src/router/ipset-7.6/configure.ac",
+      "upstream": "https://git.netfilter.org/ipset/"
+    },
+    {
+      "area": "Network tools",
+      "name": "ebtables",
+      "current": "Bundled; version not declared",
+      "selection": "EBTABLES=y",
+      "source": "release/src/router/ebtables/",
+      "upstream": "https://www.netfilter.org/projects/ebtables/"
+    },
+    {
+      "area": "Network tools",
+      "name": "ndisc6",
+      "current": "1.0.2",
+      "selection": "IPV6SUPP=y",
+      "source": "release/src/router/ndisc6/config.status",
+      "upstream": "https://www.remlab.net/ndisc6/"
+    },
+    {
+      "area": "Network tools",
+      "name": "mtr",
+      "current": "Source snapshot; generated version",
+      "selection": "TRACEROUTE=y",
+      "source": "release/src/router/mtr/configure.ac",
+      "upstream": "https://github.com/traviscross/mtr",
+      "github_repo": "traviscross/mtr",
+      "latest": "v0.97",
+      "latest_status": "Compare manually",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "Network tools",
+      "name": "haveged",
+      "current": "1.9.27",
+      "selection": "Base",
+      "source": "release/src/router/haveged/configure",
+      "upstream": "https://github.com/jirka-h/haveged",
+      "github_repo": "jirka-h/haveged",
+      "latest": "v1.9.27",
+      "latest_status": "Current",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "Network tools",
+      "name": "pppd and rp-pppoe",
+      "current": "Bundled; versions not declared in target package names",
+      "selection": "PPP base",
+      "source": "release/src/router/pppd/ and rp-pppoe/",
+      "upstream": "https://ppp.samba.org/"
+    },
+    {
+      "area": "Storage tools",
+      "name": "e2fsprogs",
+      "current": "1.45.6",
+      "selection": "EXT4FS=y",
+      "source": "release/src/router/e2fsprogs/e2fsprogs.lsm",
+      "upstream": "https://github.com/tytso/e2fsprogs",
+      "github_repo": "tytso/e2fsprogs",
+      "latest": "v1.47.4",
+      "latest_status": "Update available",
+      "latest_checked": "2026-12-30 22:58 UTC"
+    },
+    {
+      "area": "Storage tools",
+      "name": "scsi-idle and hub-ctrl",
+      "current": "Bundled; versions not declared",
+      "selection": "USB=y",
+      "source": "release/src/router/scsi-idle/ and hub-ctrl/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DSL and wireless platform",
+      "name": "DSL control/diagnostic tools (xdslctl, atmctl, dsldiagd, dsl_drv_tool)",
+      "current": "Vendor binaries; version not declared",
+      "selection": "DSL=y; DSL_REMOTE=y",
+      "source": "release/src/router/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DSL and wireless platform",
+      "name": "Broadcom wireless tools and daemons (wl, nas, eapd, acsd, wlconf)",
+      "current": "Vendor binaries; version not declared",
+      "selection": "BCMARM/BCMWL6 target",
+      "source": "release/src/router/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    }
+  ]
+}
