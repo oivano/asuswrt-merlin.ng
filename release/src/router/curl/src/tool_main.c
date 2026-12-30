@@ -29,11 +29,6 @@
 
 #include <signal.h>
 
-#ifdef __linux__
-#include <time.h>
-#include <unistd.h>
-#endif
-
 #ifdef HAVE_FCNTL_H
 #include <fcntl.h>
 #endif
@@ -142,100 +137,6 @@ static void memory_tracking_init(void)
 #  define memory_tracking_init() tool_nop_stmt
 #endif
 
-#ifdef __linux__
-#define CURL_AUDIT_CMD_MAX 1024
-#define CURL_AUDIT_DEPTH_MAX 8
-
-static int curl_audit_read_cmdline(int pid, char *cmdline, size_t cmdline_size)
-{
-  char path[64];
-  FILE *fp;
-  size_t used = 0;
-  int ch;
-
-  snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
-  fp = fopen(path, "r");
-  if(!fp)
-    return 0;
-
-  while((ch = fgetc(fp)) != EOF && used + 1 < cmdline_size) {
-    if(ch == '\0')
-      ch = ' ';
-    else if(ch < 32 || ch == 127)
-      ch = '?';
-    cmdline[used++] = (char)ch;
-  }
-  fclose(fp);
-
-  while(used && cmdline[used - 1] == ' ')
-    --used;
-  cmdline[used] = '\0';
-  return used != 0;
-}
-
-static int curl_audit_get_parent(int pid)
-{
-  char path[64];
-  char line[128];
-  FILE *fp;
-  int parent = 0;
-
-  snprintf(path, sizeof(path), "/proc/%d/status", pid);
-  fp = fopen(path, "r");
-  if(!fp)
-    return 0;
-
-  while(fgets(line, sizeof(line), fp)) {
-    if(!strncmp(line, "PPid:", 5)) {
-      (void)sscanf(line + 5, "%d", &parent);
-      break;
-    }
-  }
-  fclose(fp);
-  return parent;
-}
-
-static void curl_audit_log(void)
-{
-  static const char log_path[] = "/jffs/curllst";
-  static const char backup_path[] = "/jffs/curllst.1";
-  FILE *fp;
-  long log_size = 0;
-  int pid = (int)getpid();
-  int depth;
-
-  fp = fopen(log_path, "r");
-  if(fp) {
-    if(fseek(fp, 0, SEEK_END) == 0)
-      log_size = ftell(fp);
-    fclose(fp);
-  }
-  if(log_size >= 10 * 1024) {
-    (void)remove(backup_path);
-    if(rename(log_path, backup_path))
-      return;
-  }
-
-  fp = fopen(log_path, "a");
-  if(!fp)
-    return;
-
-  for(depth = 0; depth < CURL_AUDIT_DEPTH_MAX && pid > 1; ++depth) {
-    char cmdline[CURL_AUDIT_CMD_MAX];
-    int parent;
-
-    if(!curl_audit_read_cmdline(pid, cmdline, sizeof(cmdline)))
-      break;
-    parent = curl_audit_get_parent(pid);
-    fprintf(fp, "[%u](%d)%s\n", (unsigned)time(NULL), parent, cmdline);
-    if(parent <= 1 || parent == pid)
-      break;
-    pid = parent;
-  }
-  fclose(fp);
-}
-#endif
-
 /*
  * curl tool main function.
  */
@@ -253,21 +154,16 @@ int main(int argc, char *argv[])
 {
   CURLcode result = CURLE_OK;
 
-  tool_init_stderr();
+  CURL_MSVC_CRTDBG_INIT();
 
-#ifdef __linux__
-  curl_audit_log();
-#endif
+  tool_init_stderr();
 
 #ifdef _WIN32
   /* Undocumented diagnostic option to list the full paths of all loaded
      modules. This is purposely pre-init. */
   if(argc == 2 && !_tcscmp(argv[1], _TEXT("--dump-module-paths"))) {
-    struct curl_slist *item, *head = GetLoadedModulePaths();
-    for(item = head; item; item = item->next)
-      curl_mprintf("%s\n", item->data);
-    curl_slist_free_all(head);
-    return head ? 0 : 1;
+    CURL_DUMP_MODULE_PATHS(curl_mprintf);
+    return 0;
   }
 
   /* win32_init must be called before other init routines. */
