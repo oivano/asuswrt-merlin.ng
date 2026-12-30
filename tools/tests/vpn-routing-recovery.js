@@ -14,6 +14,7 @@ const vpnc = read('release/src/router/rc/vpnc.c');
 const service = read('release/src/router/rc/services.c');
 const openvpn = read('release/src/router/libovpn/openvpn_control.c');
 const ipsec = read('release/src/router/rc/rc_ipsec.c');
+const ping = read('release/src/router/busybox/networking/ping.c');
 
 assert.match(wan, /add_multi_routes\(0, wan_unit\);[\s\S]*?stop_ovpn_eas\(\);\s*notify_rc\("start_vpnrouting"\);/);
 assert.match(wan, /add_multi_routes\(1, -1\);\s*#ifdef RTCONFIG_OPENVPN\s*notify_rc\("start_vpnrouting"\);/);
@@ -28,4 +29,41 @@ assert.match(service, /rc_ipsec_reapply_director_rules\(\);/);
 
 assert.match(ipsec, /void rc_ipsec_reapply_director_rules\(void\)[\s\S]*?state-%d[\s\S]*?rules-%d[\s\S]*?_ipsec_director_rules_set\(unit, rules, 1\)[\s\S]*?"pref", "102"/);
 assert.match(ipsec, /static bool ipsec_init_done = FALSE;[\s\S]*?if \(conn_status != IPSEC_SET \|\| ipsec_init_done\)\s*pre_bitmap_en\[prof_count\] = cur_bitmap_en_p\[prof_count\];[\s\S]*?if \(conn_status == IPSEC_INIT\)\s*ipsec_init_done = TRUE;/);
+const probe = wanduck.slice(wanduck.indexOf('int do_ping_detect('), wanduck.indexOf('static int wanduck_ping_detect('));
+assert.match(probe, /get_wan_ifname\(wan_unit\)/);
+assert.match(probe, /getaddrinfo\(/);
+assert.match(probe, /_getifaddr\(wan_ifname,\s*[^,]+,\s*0,/);
+assert.match(probe, /-I '%s' -I '%s'/);
+assert.match(ping, /#define OPT_STRING "[^"\n]*I:\*/);
+assert.match(ping, /llist_t \*interfaces = NULL/);
+assert.match(ping, /while \(interfaces\)/);
+assert.match(ping, /if_nametoindex\(interface\)/);
+assert.match(ping, /source_lsa = xdotted2sockaddr\(interface, 0\)/);
+assert.match(ping, /if \(str_I && setsockopt_bindtodevice\(pingsock, str_I\) != 0\)\s*exit\(EXIT_FAILURE\)/);
+assert.match(probe, /if \(!found\)\s*return 0/);
+assert.match(probe, /strspn\(wan_ifname,[\s\S]*?!= strlen\(wan_ifname\)\)\s*return 0/);
+assert.match(probe, /getaddrinfo\(target, NULL, &hints, &results\) != 0\)\s*return 0/);
+assert.match(ping, /if \(source_lsa && source_lsa->u.sa.sa_family != lsa->u.sa.sa_family\)\s*\{\s*if \(str_I\)\s*bb_simple_error_msg_and_die/);
+
+function selectProbe(interfaceName, addresses, answers) {
+	if (!interfaceName || interfaceName.length >= 16 || !/^[a-zA-Z0-9_.:-]+$/.test(interfaceName)) return null;
+	for (const answer of answers) {
+		const source = addresses[answer.family];
+		if (source) return { interfaceName, source, target: answer.address };
+	}
+	return null;
+}
+
+const ipv4 = { family: 4, address: '1.1.1.1' };
+const ipv6 = { family: 6, address: '2001:4860:4860::8888' };
+assert.deepStrictEqual(selectProbe('vlan4', { 4: '10.0.0.51' }, [ipv4]),
+	{ interfaceName: 'vlan4', source: '10.0.0.51', target: '1.1.1.1' });
+assert.deepStrictEqual(selectProbe('ppp0', { 4: '198.51.100.10' }, [ipv6, ipv4]),
+	{ interfaceName: 'ppp0', source: '198.51.100.10', target: '1.1.1.1' });
+assert.deepStrictEqual(selectProbe('ppp0', { 6: '2001:db8::1' }, [ipv6]),
+	{ interfaceName: 'ppp0', source: '2001:db8::1', target: ipv6.address });
+assert.strictEqual(selectProbe('vlan4', {}, [ipv4]), null);
+assert.strictEqual(selectProbe('vlan4', { 4: '10.0.0.51' }, [ipv6]), null);
+assert.strictEqual(selectProbe("vlan4';true", { 4: '10.0.0.51' }, [ipv4]), null);
+assert.strictEqual(selectProbe('vlan4', { 4: '10.0.0.51' }, []), null);
 console.log('VPN routing recovery contracts passed');

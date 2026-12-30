@@ -398,7 +398,7 @@ static int common_ping_main(sa_family_t af, char **argv)
 
 /* Full(er) version */
 
-#define OPT_STRING "qvAc:s:t:w:W:I:np:M:i:4" IF_PING6("6")
+#define OPT_STRING "qvAc:s:t:w:W:I:*np:M:i:4" IF_PING6("6")
 enum {
 	OPT_QUIET = 1 << 0,
 	OPT_VERBOSE = 1 << 1,
@@ -944,8 +944,8 @@ static void ping(len_and_sockaddr *lsa)
 
 	create_icmp_socket(lsa);
 	/* untested whether "-I addr" really works for IPv6: */
-	if (str_I)
-		setsockopt_bindtodevice(pingsock, str_I);
+	if (str_I && setsockopt_bindtodevice(pingsock, str_I) != 0)
+		exit(EXIT_FAILURE);
 
 	G.sizeof_rcv_packet = datalen + MAXIPLEN + MAXICMPLEN;
 	G.rcv_packet = xzalloc(G.sizeof_rcv_packet);
@@ -966,6 +966,8 @@ static void ping(len_and_sockaddr *lsa)
 static int common_ping_main(int opt, char **argv)
 {
 	len_and_sockaddr *lsa;
+	llist_t *interfaces = NULL;
+	char *interface;
 	char *str_s, *str_p, *str_M, *str_i = (char *)"1";
 	duration_t interval;
 
@@ -973,15 +975,20 @@ static int common_ping_main(int opt, char **argv)
 
 	/* exactly one argument needed; -v and -q don't mix; -c NUM, -t NUM, -w NUM, -W NUM */
 	opt |= getopt32(argv, "^" OPT_STRING "\0=1:q--v:v--q:c+:t+:w+:W+",
-		&pingcount, &str_s, &opt_ttl, &G.deadline_us, &timeout, &str_I, &str_p, &str_M, &str_i);
+		&pingcount, &str_s, &opt_ttl, &G.deadline_us, &timeout, &interfaces, &str_p, &str_M, &str_i);
 	if (opt & OPT_s)
 		datalen = xatou16(str_s); // -s
-	if (opt & OPT_I) { // -I
-		if_index = if_nametoindex(str_I);
-		if (!if_index) {
-			/* TODO: I'm not sure it takes IPv6 unless in [XX:XX..] format */
-			source_lsa = xdotted2sockaddr(str_I, 0);
-			str_I = NULL; /* don't try to bind to device later */
+	while (interfaces) {
+		unsigned index;
+
+		interface = llist_pop(&interfaces);
+		index = if_nametoindex(interface);
+		if (index) {
+			if_index = index;
+			str_I = interface;
+		} else {
+			free(source_lsa);
+			source_lsa = xdotted2sockaddr(interface, 0);
 		}
 	}
 	if (opt & OPT_p)
@@ -1025,9 +1032,12 @@ static int common_ping_main(int opt, char **argv)
 	lsa = xhost_and_af2sockaddr(hostname, 0, AF_INET);
 #endif
 
-	if (source_lsa && source_lsa->u.sa.sa_family != lsa->u.sa.sa_family)
+	if (source_lsa && source_lsa->u.sa.sa_family != lsa->u.sa.sa_family) {
+		if (str_I)
+			bb_simple_error_msg_and_die("source address family mismatch");
 		/* leaking it here... */
 		source_lsa = NULL;
+	}
 
 	dotted = xmalloc_sockaddr2dotted_noport(&lsa->u.sa);
 	ping(lsa);

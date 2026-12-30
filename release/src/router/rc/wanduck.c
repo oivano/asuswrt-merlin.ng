@@ -638,7 +638,10 @@ int do_ping_detect(int wan_unit, const char *target)
 {
 	FILE *fp;
 	char cmd[512];
-	int count, ret = -1;
+	char wan_ifname[IFNAMSIZ], source[INET6_ADDRSTRLEN], address[INET6_ADDRSTRLEN];
+	struct addrinfo hints, *results, *result;
+	const void *destination;
+	int count, found = 0, ret = -1;
 	int debug = nvram_get_int("ping_debug");
 #if defined(RTCONFIG_IPV6) && defined(RTCONFIG_USB_MODEM)
 	struct in6_addr pdp_target;
@@ -661,8 +664,36 @@ int do_ping_detect(int wan_unit, const char *target)
 	if (debug)
 		_dprintf("%s: %s %s\n", __FUNCTION__, "check", target);
 
-	snprintf(cmd, sizeof(cmd), "ping -c1 -w2 -s32 %s -Mdont '%s' 2>&1",
-		 nvram_get_int("ttl_spoof_enable") ? "" : "-t128", target);
+	if (strlcpy(wan_ifname, get_wan_ifname(wan_unit), sizeof(wan_ifname)) >= sizeof(wan_ifname) ||
+	    !*wan_ifname || strspn(wan_ifname, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-") != strlen(wan_ifname))
+		return 0;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_DGRAM;
+	if (getaddrinfo(target, NULL, &hints, &results) != 0)
+		return 0;
+	for (result = results; result; result = result->ai_next) {
+		if (result->ai_family == AF_INET)
+			destination = &((struct sockaddr_in *)result->ai_addr)->sin_addr;
+#ifdef RTCONFIG_IPV6
+		else if (result->ai_family == AF_INET6)
+			destination = &((struct sockaddr_in6 *)result->ai_addr)->sin6_addr;
+#endif
+		else
+			continue;
+		if (_getifaddr(wan_ifname, result->ai_family, 0, source, sizeof(source)) &&
+		    inet_ntop(result->ai_family, destination, address, sizeof(address))) {
+			found = 1;
+			break;
+		}
+	}
+	freeaddrinfo(results);
+	if (!found)
+		return 0;
+
+	snprintf(cmd, sizeof(cmd), "ping -c1 -w2 -s32 %s -Mdont -I '%s' -I '%s' '%s' 2>&1",
+		 nvram_get_int("ttl_spoof_enable") ? "" : "-t128", wan_ifname, source, address);
 	if ((fp = popen(cmd, "r")) != NULL) {
 		while (fgets(cmd, sizeof(cmd), fp) != NULL) {
 			if (sscanf(cmd, "%*s %*s transmitted, %d %*s received", &count) == 1) {
