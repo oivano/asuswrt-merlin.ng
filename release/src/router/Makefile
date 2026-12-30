@@ -1598,7 +1598,7 @@ obj-y += libnfnetlink-1.0.1
 obj-y += libmnl-1.0.4
 obj-y += ipset-7.6
 endif
-obj-$(RTCONFIG_NFS) += nfs-utils-1.3.4
+obj-$(RTCONFIG_NFS) += nfs-utils-2.8.5
 obj-$(RTCONFIG_NFS) += portmap
 # End merlin add-ons
 
@@ -7952,30 +7952,42 @@ nfs-utils-install:
 	install -D nfs-utils/support/lib/libnfs.so $(INSTALLDIR)/nfs-utils/usr/lib/libnfs.so
 	$(STRIP) $(INSTALLDIR)/nfs-utils/usr/sbin/* $(INSTALLDIR)/nfs-utils/usr/lib/libnfs.so
 
-nfs-utils-1.3.4/stamp-h1:
-	cd nfs-utils-1.3.4 && CPPFLAGS="$(EXTRACFLAGS) -Os" \
+nfs-utils-2.8.5/stamp-h1:
+	cd nfs-utils-2.8.5 && CPPFLAGS="$(EXTRACFLAGS) -Os -D_GNU_SOURCE -DASUS_NFSV3_ONLY" \
 	CFLAGS="-Os $(EXTRACFLAGS) $(NETWORK_DAEMON_HARDEN_CFLAGS)" \
 	LDFLAGS="$(EXTRALDFLAGS) $(NETWORK_DAEMON_HARDEN_LDFLAGS)" \
 	knfsd_cv_bsd_signals=no \
-	CC_FOR_BUILD=$(CC) $(CONFIGURE) --enable-nfsv3 --disable-nfsv4 --disable-nfsv41 \
-	--disable-ipv6 --disable-tirpc --disable-nfsdcltrack \
-	--disable-uuid --disable-gss --disable-mount --without-tcp-wrappers
+	CC_FOR_BUILD=$(HOSTCC) $(CONFIGURE) --disable-nfsv4 \
+	--disable-ipv6 --disable-tirpc --disable-nfsdcltrack --disable-nfsdctl \
+	--disable-uuid --disable-gss --disable-mount --disable-nfsrahead \
+	--disable-junction --without-tcp-wrappers
 	@touch $@
 
-nfs-utils-1.3.4: nfs-utils-1.3.4/stamp-h1
-	$(MAKE) -C $@
+nfs-utils-2.8.5: nfs-utils-2.8.5/stamp-h1
+	$(MAKE) -C $@/support/export
+	$(MAKE) -C $@/support/include
+	$(MAKE) -C $@/support/misc
+	$(MAKE) -C $@/support/nfs
+	$(MAKE) -C $@/support/nsm
+	$(MAKE) -C $@/support/reexport libreexport.a
+	$(MAKE) -C $@/utils/exportfs
+	$(MAKE) -C $@/utils/mountd
+	$(MAKE) -C $@/utils/nfsd
+	$(MAKE) -C $@/utils/showmount
+	$(MAKE) -C $@/utils/statd
 
-nfs-utils-1.3.4-clean:
-	-@$(MAKE) -C nfs-utils-1.3.4 distclean
-	@rm -f nfs-utils-1.3.4/stamp-h1
+nfs-utils-2.8.5-clean:
+	-@$(MAKE) -C nfs-utils-2.8.5 distclean
+	@rm -f nfs-utils-2.8.5/stamp-h1
 
-nfs-utils-1.3.4-install:
-	install -D nfs-utils-1.3.4/utils/nfsd/nfsd $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/nfsd
-	install -D nfs-utils-1.3.4/utils/mountd/mountd $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/mountd
-	install -D nfs-utils-1.3.4/utils/exportfs/exportfs $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/exportfs
-	install -D nfs-utils-1.3.4/utils/showmount/showmount $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/showmount
-	install -D nfs-utils-1.3.4/utils/statd/statd $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/statd
-	$(STRIP) $(INSTALLDIR)/nfs-utils-1.3.4/usr/sbin/*
+nfs-utils-2.8.5-install:
+	install -D nfs-utils-2.8.5/utils/nfsd/nfsd $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/nfsd
+	install -D nfs-utils-2.8.5/utils/mountd/mountd $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/mountd
+	install -D nfs-utils-2.8.5/utils/exportfs/exportfs $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/exportfs
+	install -D nfs-utils-2.8.5/utils/showmount/showmount $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/showmount
+	install -D nfs-utils-2.8.5/utils/statd/statd $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/statd
+	install -D nfs-utils-2.8.5/utils/statd/sm-notify $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/sm-notify
+	$(STRIP) $(INSTALLDIR)/nfs-utils-2.8.5/usr/sbin/*
 
 portmap: portmap/Makefile
 	$(MAKE) -C $@ EXTRACFLAGS="$(EXTRACFLAGS) -Os $(NETWORK_DAEMON_HARDEN_CFLAGS)" \
