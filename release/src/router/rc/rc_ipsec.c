@@ -5262,24 +5262,79 @@ static void _ipsec_flush_stale_snat(const char *my_net, const char *peer_net)
 	_eval(argv, ">/dev/null", 0, NULL);
 }
 
-/*
- * A full tunnel (remote 0.0.0.0/0) moves the router's own traffic between
- * the WAN and the tunnel when it comes up or goes down: its source address
- * changes under every connection in progress. dnscrypt-proxy is started at
- * the NTP sync, like IPsec; caught in its start-up (resolver list download,
- * certificate fetch) by that change it stays up without ever answering, and
- * the LAN has no DNS. Start it afresh on the new path. Detached: this hook
- * must not wait for rc.
- */
 static void _ipsec_restart_local_dns(const char *peer_net)
 {
 #ifdef RTCONFIG_DNSCRYPT
 	char *argv[] = { "service", "restart_dnscrypt", NULL };
+	const char *pending = FILE_PATH_IPSEC_PRIVATE_DIR "/dnscrypt-restart";
+	FILE *fp;
 	pid_t pid;
+	unsigned int delay;
+	int lock, fd, restart;
 
 	if (!nvram_get_int("dnscrypt_enable") || !peer_net || strcmp(peer_net, "0.0.0.0/0"))
 		return;
-	logmessage("ipsec_route", "full tunnel changed the router's own path: restarting dnscrypt-proxy");
+	lock = file_lock("ipsec-dns");
+	if (lock < 0)
+		goto restart_dns;
+	if (ipsec_private_dir(FILE_PATH_IPSEC_PRIVATE_DIR) < 0) {
+		file_unlock(lock);
+		goto restart_dns;
+	}
+	fp = ipsec_state_open(pending, 1);
+	if (fp) {
+		if (fclose(fp) != 0) {
+			unlink(pending);
+			file_unlock(lock);
+			goto restart_dns;
+		}
+	} else if (errno != EEXIST) {
+		file_unlock(lock);
+		goto restart_dns;
+	}
+	file_unlock(lock);
+
+	pid = fork();
+	if (pid < 0)
+		goto restart_dns;
+	if (pid > 0)
+		return;
+
+	fd = open("/dev/null", O_RDWR);
+	if (fd >= 0) {
+		dup2(fd, STDIN_FILENO);
+		dup2(fd, STDOUT_FILENO);
+		dup2(fd, STDERR_FILENO);
+		if (fd > STDERR_FILENO)
+			close(fd);
+	} else {
+		close(STDIN_FILENO);
+		close(STDOUT_FILENO);
+		close(STDERR_FILENO);
+	}
+	delay = 2;
+	while ((delay = sleep(delay)) != 0)
+		;
+	lock = file_lock("ipsec-dns");
+	if (lock < 0)
+		goto restart_worker;
+	restart = unlink(pending) == 0;
+	if (!restart && errno != ENOENT)
+		restart = 1;
+	if (restart && nvram_get_int("dnscrypt_enable")) {
+		logmessage("ipsec_route", "full tunnel callback: restarting dnscrypt-proxy");
+		_eval(argv, NULL, 0, &pid);
+	}
+	file_unlock(lock);
+	_exit(0);
+
+restart_worker:
+	if (nvram_get_int("dnscrypt_enable"))
+		_eval(argv, NULL, 0, &pid);
+	_exit(0);
+
+restart_dns:
+	logmessage("ipsec_route", "cannot coalesce DNSCrypt restart; restarting directly");
 	_eval(argv, NULL, 0, &pid);
 #endif
 }

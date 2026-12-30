@@ -29,6 +29,34 @@ assert.match(service, /rc_ipsec_reapply_director_rules\(\);/);
 
 assert.match(ipsec, /void rc_ipsec_reapply_director_rules\(void\)[\s\S]*?state-%d[\s\S]*?rules-%d[\s\S]*?_ipsec_director_rules_set\(unit, rules, 1\)[\s\S]*?"pref", "102"/);
 assert.match(ipsec, /static bool ipsec_init_done = FALSE;[\s\S]*?if \(conn_status != IPSEC_SET \|\| ipsec_init_done\)\s*pre_bitmap_en\[prof_count\] = cur_bitmap_en_p\[prof_count\];[\s\S]*?if \(conn_status == IPSEC_INIT\)\s*ipsec_init_done = TRUE;/);
+const dnsRestart = ipsec.slice(ipsec.indexOf('static void _ipsec_restart_local_dns('), ipsec.indexOf('static void _ipsec_updown_net_net('));
+assert.match(dnsRestart, /file_lock\("ipsec-dns"\)/);
+assert.match(dnsRestart, /ipsec_state_open\(.*?, 1\)/);
+assert.match(dnsRestart, /fork\(\)/);
+assert.match(dnsRestart, /delay = 2;[\s\S]*?sleep\(delay\)/);
+assert.match(dnsRestart, /dup2\(fd, STDOUT_FILENO\)/);
+assert.match(dnsRestart, /file_lock\("ipsec-dns"\);[\s\S]*?unlink\(pending\) == 0;[\s\S]*?nvram_get_int\("dnscrypt_enable"\)[\s\S]*?_eval\(argv, NULL, 0, &pid\);[\s\S]*?file_unlock\(lock\)/);
+assert.match(dnsRestart, /pid < 0\)\s*goto restart_dns/);
+assert.match(dnsRestart, /restart_dns:[\s\S]*?_eval\(argv, NULL, 0, &pid\)/);
+assert.match(dnsRestart, /"service", "restart_dnscrypt"/);
+const updown = ipsec.slice(ipsec.indexOf('static void _ipsec_updown_net_net('), ipsec.indexOf('int ipsec_updown_main('));
+assert.strictEqual((updown.match(/if \(!v6\)\s*_ipsec_restart_local_dns\(peer_net\);/g) || []).length, 2);
+
+function coalescedRestarts(events) {
+	let pending = false;
+	let restarts = 0;
+	for (const event of events) {
+		if (event === 'callback') pending = true;
+		else if (event === 'timer' && pending) {
+			pending = false;
+			restarts++;
+		}
+	}
+	return restarts;
+}
+assert.strictEqual(coalescedRestarts(['callback', 'callback', 'timer', 'timer']), 1);
+assert.strictEqual(coalescedRestarts(['callback', 'timer', 'callback', 'timer']), 2);
+assert.strictEqual(coalescedRestarts(['callback', 'callback', 'timer', 'callback', 'timer', 'timer']), 2);
 const probe = wanduck.slice(wanduck.indexOf('int do_ping_detect('), wanduck.indexOf('static int wanduck_ping_detect('));
 assert.match(probe, /get_wan_ifname\(wan_unit\)/);
 assert.match(probe, /getaddrinfo\(/);
