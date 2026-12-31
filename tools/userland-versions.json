@@ -40,14 +40,14 @@
     {
       "area": "DNS and discovery",
       "name": "dnscrypt-proxy",
-      "current": "2.1.20",
+      "current": "2.1.22",
       "selection": "DNSCRYPT=y",
       "source": "release/src/router/dnscrypt-proxy/prebuild/DSL-AC68U/VERSION",
       "upstream": "https://github.com/DNSCrypt/dnscrypt-proxy",
       "github_repo": "DNSCrypt/dnscrypt-proxy",
       "latest": "2.1.22",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_status": "Current",
+      "latest_checked": "2026-12-31 09:29 UTC"
     },
     {
       "area": "DNS and discovery",
