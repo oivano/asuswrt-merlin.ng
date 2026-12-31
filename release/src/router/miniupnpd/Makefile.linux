@@ -1,6 +1,6 @@
 # $Id: Makefile.linux,v 1.113 2025/03/30 22:36:04 nanard Exp $
 # MiniUPnP project
-# (c) 2006-2025 Thomas Bernard
+# (c) 2006-2026 Thomas Bernard
 # http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
 # Author : Thomas Bernard
 # for use with GNU Make
@@ -32,13 +32,12 @@ ifeq ($(filter -D_FORTIFY_SOURCE=% -Wp$(,)-D_FORTIFY_SOURCE=%,$(CPPFLAGS) $(CFLA
 CPPFLAGS += -D_FORTIFY_SOURCE=2
 endif
 CPPFLAGS += -D_GNU_SOURCE
+CPPFLAGS += -iquote .
 
-#CFLAGS = -O -g -DDEBUG
 CFLAGS ?= -Os
 CFLAGS += -fno-strict-aliasing
 CFLAGS += -fno-common
-CFLAGS += $(if $(QCA),-fno-stack-protector,-fstack-protector) -fPIE
-CPPFLAGS += -D_GNU_SOURCE
+CFLAGS += -fstack-protector -fPIE
 CFLAGS += -Wall
 CFLAGS += -Wextra -Wstrict-prototypes -Wdeclaration-after-statement
 CFLAGS += $(EXTRACFLAGS)
@@ -89,7 +88,7 @@ EXECUTABLES += testupnpdescgen testgetifstats \
                testupnppermissions testgetifaddr \
                testgetroute testasyncsendto testportinuse \
                testssdppktgen testminissdp testifacewatcher \
-               teststun
+               teststun testupnphttp
 endif
 
 .PHONY:	all clean install dox

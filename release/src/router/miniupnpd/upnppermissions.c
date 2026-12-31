@@ -196,44 +196,6 @@ get_addr_or_mask(const char * s, struct in_addr * addr)
 	return s + i;
 }
 
-/* get_mask(s, mask)
- * parse a netmask which is either a bare CIDR bit count (e.g. "24" or "0")
- * or a dotted-quad mask (e.g. "255.255.255.0").
- * The bit-count form is detected and parsed with strtoul() *before* any
- * call to inet_aton(), because inet_aton()'s legacy support for "shorthand"
- * bare-number addresses (used by some code to funnel a bit count through
- * inet_aton()) is not guaranteed portable across libc implementations :
- * some reject a plain decimal number with no dots, which would otherwise
- * make every CIDR-style mask (e.g. "0.0.0.0/0") fail to parse. */
-static const char *
-get_mask(const char * s, struct in_addr * mask)
-{
-	const char * q;
-
-	if(!isdigit(*s))
-		return NULL;
-
-	for(q = s; isdigit(*q); q++)
-		;
-
-	if(*q == '.')
-	{
-		unsigned int dot_cnt;
-		return get_addr(s, mask, &dot_cnt);
-	}
-	else
-	{
-		char * end;
-		unsigned long n_bits;
-
-		n_bits = strtoul(s, &end, 10);
-		if(end != q || n_bits > 32)
-			return NULL;
-		mask->s_addr = !n_bits ? 0 : htonl(0xffffffffu << (32 - n_bits));
-		return q;
-	}
-}
-
 /* get_next_token(s, &token, raw)
  * put the unquoted/unescaped token in token and returns
  * a pointer to the begining of the next token
@@ -571,15 +533,17 @@ check_upnp_rule_against_permissions(const struct upnpperm * permary,
 	return 1;	/* Default : accept */
 }
 
-void
+int
 get_permitted_ext_ports(uint32_t * allowed,
                         const struct upnpperm * permary, int n_perms,
                         in_addr_t addr, u_short iport)
 {
 	int i, j;
+	int regex_rule = 0;
 
 	/* build allowed external ports array */
 	memset(allowed, 0xff, 65536 / 8);	/* everything allowed by default */
+	allowed[0] &= ~(uint32_t)1;	/* except port 0 */
 
 	for (i = n_perms - 1; i >= 0; i--)
 	{
@@ -588,6 +552,8 @@ get_permitted_ext_ports(uint32_t * allowed,
 			continue;
 		if( (iport < permary[i].iport_min) || (permary[i].iport_max < iport))
 			continue;
+		if (permary[i].re != NULL)
+			regex_rule = 1;
 		for (j = (int)permary[i].eport_min ; j <= (int)permary[i].eport_max; )
 		{
 			if ((j % 32) == 0 && ((int)permary[i].eport_max >= (j + 31)))
@@ -602,13 +568,31 @@ get_permitted_ext_ports(uint32_t * allowed,
 				{
 					/* one bit at once */
 					if (permary[i].type == UPNPPERM_ALLOW)
-						allowed[j / 32] |= (1 << (j % 32));
+						allowed[j / 32] |= (1U << (j % 32));
 					else
-						allowed[j / 32] &= ~(1 << (j % 32));
+						allowed[j / 32] &= ~(1U << (j % 32));
 					j++;
 				}
 				while ((j % 32) != 0 && (j <= (int)permary[i].eport_max));
 			}
 		}
 	}
+	if (regex_rule)
+		return -1;	/* a regex applies */
+	/* count the number of allowed ports (maximum 65535) */
+	i = 0;
+	for (j = 0; j < 65536 / 32; j++) {
+		uint32_t n = allowed[j];
+		if (n == 0) continue;
+#if defined(__GNUC__) || defined(__clang__)
+		i += (int)__builtin_popcount(n);
+#else
+		n = ((n & 0xaaaaaaaa) >> 1) + (n & 0x55555555);
+		n = ((n & 0xcccccccc) >> 2) + (n & 0x33333333);
+		n = ((n & 0xf0f0f0f0) >> 4) + (n & 0x0f0f0f0f);
+		n = ((n & 0xff00ff00) >> 8) + (n & 0x00ff00ff);
+		i += ((n & 0xffff0000) >> 16) + (n & 0x0000ffff);
+#endif
+	}
+	return i;
 }

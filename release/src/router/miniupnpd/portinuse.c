@@ -61,7 +61,7 @@
 #	ifdef TOMATO
 		const char *chains_to_check[] = { "WANPREROUTING" , 0 };
 #	else
-		const char *chains_to_check[] = { "VSERVER" , 0 };
+		const char *chains_to_check[] = { "PREROUTING" , 0 };
 #	endif
 #endif
 

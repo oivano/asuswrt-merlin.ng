@@ -83,14 +83,9 @@ enum upnpconfigoptions {
 #ifdef ENABLE_UPNPPINHOLE
 	UPNPLEASEFILE6,			/*!< lease_file v6 */
 #endif
-#ifdef ENABLE_AURASYNC
-	UPNPENABLEAURASYNC,
-#endif
-#ifdef ENABLE_NVGFN
-	UPNPENABLENVGFN,
-#endif
 #endif
 	UPNPMINISSDPDSOCKET,	/*!< minissdpdsocket */
+	UPNPLOGLEVEL,			/*!< log_level */
 #ifdef IGD_V2
 	UPNPFORCEIGDDESCV1,		/*!< force_igd_desc_v1 */
 #endif

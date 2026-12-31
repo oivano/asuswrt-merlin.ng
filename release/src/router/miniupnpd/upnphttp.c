@@ -3,7 +3,7 @@
  * Project :  miniupnp
  * Website :  http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
  * Author :   Thomas Bernard
- * Copyright (c) 2005-2025 Thomas Bernard
+ * Copyright (c) 2005-2026 Thomas Bernard
  * This software is subject to the conditions detailed in the
  * LICENCE file included in this distribution.
  * */
@@ -30,6 +30,14 @@
 #if defined(RANDOMIZE_URLS) || defined(DYNAMIC_OS_VERSION) || defined(IGD_V2)
 #include "upnpglobalvars.h"
 #endif /* RANDOMIZE_URLS */
+
+#ifndef CONTENT_LENGTH_LIMIT
+#define CONTENT_LENGTH_LIMIT UPNP_HTTP_MAX_BODY_SIZE
+#endif
+
+#ifndef HEADERS_LENGTH_LIMIT
+#define HEADERS_LENGTH_LIMIT UPNP_HTTP_MAX_HEADER_SIZE
+#endif
 
 #ifdef ENABLE_HTTPS
 #include <openssl/err.h>
@@ -138,6 +146,7 @@ New_upnphttp(int s)
 	ret->accepted = ret->last_activity;
 	if(!set_non_blocking(s))
 		syslog(LOG_WARNING, "New_upnphttp::set_non_blocking(): %m");
+	memcpy(ret->HttpVer, "HTTP/0.9", 9);	/* HTTP/0.9 by default */
 	return ret;
 }
 
@@ -244,7 +253,7 @@ ParseHttpHeaders(struct upnphttp * h)
 				while(*endptr == ' ' || *endptr == '\t')
 					endptr++;
 				if(p == endptr || errno == ERANGE || content_length < 0 ||
-				   content_length > UPNP_HTTP_MAX_BODY_SIZE ||
+				   content_length > CONTENT_LENGTH_LIMIT ||
 				   (*endptr != '\r' && *endptr != '\n')) {
 					syslog(LOG_WARNING, "ParseHttpHeaders() invalid or oversized Content-Length");
 					return -1;
@@ -364,8 +373,15 @@ intervening space) by either an integer or the keyword "infinite". */
 				p = colon + 1;
 				while((*p == ' ') || (*p == '\t'))
 					p++;
-				if(strncasecmp(p, "Second-", 7)==0) {
-					h->req_Timeout = atoi(p+7);
+				if((p + 8) < (h->req_buf + h->req_contentoff)
+				   && (strncasecmp(p, "Second-", 7) == 0)) {
+					p += 7;
+					if((p + 8) < (h->req_buf + h->req_contentoff)
+					   && (strncasecmp(p, "infinite", 8) == 0)) {
+						h->req_Timeout = 0;
+					} else if(*p >= '0' && *p <= '9') {
+						h->req_Timeout = atoi(p);
+					}
 				}
 			}
 #ifdef UPNP_STRICT
@@ -391,6 +407,17 @@ intervening space) by either an integer or the keyword "infinite". */
 		line += 2;
 	}
 	return 0;
+}
+
+static void
+Send400(struct upnphttp * h)
+{
+	static const char err400str[] =
+		"<html><body>Bad request</body></html>";
+	h->respflags = FLAG_HTML;
+	BuildResp2_upnphttp(h, 400, "Bad Request",
+	                    err400str, sizeof(err400str) - 1);
+	SendRespAndClose_upnphttp(h);
 }
 
 /* very minimalistic 404 error message */
@@ -419,6 +446,17 @@ Send405(struct upnphttp * h)
 	h->respflags |= FLAG_HTML;
 	BuildResp2_upnphttp(h, 405, "Method Not Allowed",
 	                    body405, sizeof(body405) - 1);
+	SendRespAndClose_upnphttp(h);
+}
+
+static void
+Send500(struct upnphttp * h)
+{
+	static const char error500[] = "<HTML><HEAD><TITLE>Error 500</TITLE>"
+	   "</HEAD><BODY>Internal Server Error</BODY></HTML>\r\n";
+	h->respflags = FLAG_HTML;
+	BuildResp2_upnphttp(h, 500, "Internal Server Error",
+	                    error500, sizeof(error500)-1);
 	SendRespAndClose_upnphttp(h);
 }
 
@@ -487,17 +525,11 @@ sendXMLdesc(struct upnphttp * h, char * (f)(int *, int))
 #endif
 	if(!desc)
 	{
-		static const char error500[] = "<HTML><HEAD><TITLE>Error 500</TITLE>"
-		   "</HEAD><BODY>Internal Server Error</BODY></HTML>\r\n";
 		syslog(LOG_ERR, "Failed to generate XML description");
-		h->respflags = FLAG_HTML;
-		BuildResp2_upnphttp(h, 500, "Internal Server Error",
-		                    error500, sizeof(error500)-1);
+		Send500(h);
+		return;
 	}
-	else
-	{
-		BuildResp_upnphttp(h, desc, len);
-	}
+	BuildResp_upnphttp(h, desc, len);
 	SendRespAndClose_upnphttp(h);
 	free(desc);
 }
@@ -521,13 +553,8 @@ ProcessHTTPPOST_upnphttp(struct upnphttp * h)
 		}
 		else
 		{
-			static const char err400str[] =
-				"<html><body>Bad request</body></html>";
 			syslog(LOG_INFO, "No SOAPAction in HTTP headers");
-			h->respflags = FLAG_HTML;
-			BuildResp2_upnphttp(h, 400, "Bad Request",
-			                    err400str, sizeof(err400str) - 1);
-			SendRespAndClose_upnphttp(h);
+			Send400(h);
 		}
 	}
 	else if(h->respflags & FLAG_CONTINUE)
@@ -535,6 +562,11 @@ ProcessHTTPPOST_upnphttp(struct upnphttp * h)
 		/* Sending the 100 Continue response */
 		if(!h->res_buf) {
 			h->res_buf = malloc(256);
+			if(!h->res_buf) {
+				syslog(LOG_ERR, "malloc error in ProcessHTTPPOST_upnphttp()");
+				Send500(h);
+				return;
+			}
 			h->res_buf_alloclen = 256;
 		}
 		h->res_buflen = snprintf(h->res_buf, h->res_buf_alloclen,
@@ -792,12 +824,6 @@ ProcessHttpQuery_upnphttp(struct upnphttp * h)
 #ifdef ENABLE_DP_SERVICE
 		{ DP_PATH, genDP},
 #endif
-#ifdef ENABLE_AURASYNC
-		{ AS_PATH, genAS},
-#endif
-#ifdef ENABLE_NVGFN
-		{ NVGFN_PATH, genNVGFN},
-#endif
 		{ NULL, NULL}
 	};
 	char HttpCommand[16];
@@ -830,6 +856,12 @@ ProcessHttpQuery_upnphttp(struct upnphttp * h)
 	       h->clientaddr_str, HttpCommand, HttpUrl, HttpVer);
 	if(ParseHttpHeaders(h) < 0) {
 		h->state = EToDelete;
+		return;
+	}
+	if(h->req_contentlen > CONTENT_LENGTH_LIMIT) {
+		syslog(LOG_WARNING, "Content-Length over limit : %d", h->req_contentlen);
+		BuildResp2_upnphttp(h, 413, "Content Too Large", 0, 0);
+		SendRespAndClose_upnphttp(h);
 		return;
 	}
 	if(h->req_HostOff > 0 && h->req_HostLen > 0) {
@@ -909,7 +941,7 @@ ProcessHttpQuery_upnphttp(struct upnphttp * h)
 			return;
 		}
 #endif
-		syslog(LOG_INFO, "%s not found, responding ERROR 404", HttpUrl);
+		syslog(LOG_NOTICE, "%s not found, responding ERROR 404", HttpUrl);
 		Send404(h);
 	}
 #ifdef ENABLE_EVENTS
@@ -938,11 +970,40 @@ ProcessHttpQuery_upnphttp(struct upnphttp * h)
 }
 
 
+/*! make sure we have at least 2048 bytes available for receiving
+ * \return 0 for error
+ */
+static int
+upnphttp_adjust_buffer(struct upnphttp * h)
+{
+	if(h->req_bufalloc < (h->req_buflen + 2048)) {
+		char * h_tmp;
+		int old_bufalloc = h->req_bufalloc;
+		if(h->req_bufalloc == 0) {
+			h->req_bufalloc = 4096;
+		} else if (h->req_bufalloc < 256*1024) {
+			h->req_bufalloc += h->req_bufalloc;	/* double the buffer */
+		} else {
+			h->req_bufalloc += 256*1024;
+		}
+		/* if 1st arg of realloc() is null,
+		 * realloc behaves the same as malloc() */
+		h_tmp = (char *)realloc(h->req_buf, h->req_bufalloc);
+		if (h_tmp == NULL) {
+			syslog(LOG_WARNING, "Unable to allocate new memory for h->req_buf (%d bytes)", h->req_bufalloc);
+			h->req_bufalloc = old_bufalloc;
+			Send500(h);
+			return 0;
+		} else {
+			h->req_buf = h_tmp;
+		}
+	}
+	return 1;
+}
+
 void
 Process_upnphttp(struct upnphttp * h)
 {
-	char * h_tmp;
-	char buf[2048];
 	int n;
 
 	if(!h)
@@ -950,14 +1011,19 @@ Process_upnphttp(struct upnphttp * h)
 	switch(h->state)
 	{
 	case EWaitingForHttpRequest:
+		if(!upnphttp_adjust_buffer(h)) {
+			h->state = EToDelete;
+			return;
+		}
+		/* keep at least one byte free at the end of the buffer - to null terminate it */
 #ifdef ENABLE_HTTPS
 		if(h->ssl) {
-			n = SSL_read(h->ssl, buf, sizeof(buf));
+			n = SSL_read(h->ssl, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen - 1);
 		} else {
-			n = recv(h->socket, buf, sizeof(buf), 0);
+			n = recv(h->socket, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen - 1, 0);
 		}
 #else
-		n = recv(h->socket, buf, sizeof(buf), 0);
+		n = recv(h->socket, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen - 1, 0);
 #endif
 		if(n<0)
 		{
@@ -1006,54 +1072,58 @@ Process_upnphttp(struct upnphttp * h)
 		{
 			const char * endheaders;
 			if(h->req_buflen + n > UPNP_HTTP_MAX_REQUEST_SIZE) {
-				syslog(LOG_WARNING, "HTTP request exceeds maximum size");
 				h->state = EToDelete;
 				break;
 			}
-			/* if 1st arg of realloc() is null,
-			 * realloc behaves the same as malloc() */
-			h_tmp = (char *)realloc(h->req_buf, n + h->req_buflen + 1);
-			if (h_tmp == NULL)
-			{
-				syslog(LOG_WARNING, "Unable to allocate new memory for h->req_buf)");
-				h->state = EToDelete;
-			}
-			else
-			{
-				h->req_buf = h_tmp;
-				h->last_activity = time(NULL);
-				memcpy(h->req_buf + h->req_buflen, buf, n);
-				h->req_buflen += n;
+			h->last_activity = time(NULL);
+			h->req_buflen += n;
+			if(h->req_buflen < h->req_bufalloc)
 				h->req_buf[h->req_buflen] = '\0';
-			}
-			if(h->state != EToDelete) {
-				/* search for the string "\r\n\r\n" */
-				endheaders = findendheaders(h->req_buf, h->req_buflen);
-				if(endheaders && endheaders - h->req_buf + 4 > UPNP_HTTP_MAX_HEADER_SIZE) {
-					syslog(LOG_WARNING, "HTTP headers exceed maximum size");
-					h->state = EToDelete;
-				} else if(!endheaders && h->req_buflen > UPNP_HTTP_MAX_HEADER_SIZE) {
-					syslog(LOG_WARNING, "HTTP headers exceed maximum size");
-					h->state = EToDelete;
-				} else if(endheaders)
-			{
+			/* search for the string "\r\n\r\n" */
+			endheaders = findendheaders(h->req_buf, h->req_buflen);
+			if(endheaders) {
 				/* at this point, the request buffer (h->req_buf)
 				 * is guaranteed to contain the \r\n\r\n character sequence */
 				h->req_contentoff = endheaders - h->req_buf + 4;
+			}
+			if ((h->req_contentoff > HEADERS_LENGTH_LIMIT)
+			    || (!endheaders && h->req_buflen > HEADERS_LENGTH_LIMIT)) {
+				/* the headers are over limit */
+				char * p;
+				/* we need to know the HTTP version to answer properly */
+				h->req_buf[h->req_buflen-1] = '\0';
+				p = strstr(h->req_buf, "\r\n");
+				if(p) {
+					int i;
+					while(p > h->req_buf && p[-1] != ' ') {
+						p--;
+					}
+					for(i = 0; i < 15 && p[i] != '\r'; i++) {
+						h->HttpVer[i] = p[i];
+					}
+					h->HttpVer[i] = '\0';
+				}
+				Send400(h);
+				return;
+			}
+			if(endheaders) {
 				ProcessHttpQuery_upnphttp(h);
 			}
 		}
-		}
 		break;
 	case EWaitingForHttpContent:
+		if(!upnphttp_adjust_buffer(h)) {
+			h->state = EToDelete;
+			return;
+		}
 #ifdef ENABLE_HTTPS
 		if(h->ssl) {
-			n = SSL_read(h->ssl, buf, sizeof(buf));
+			n = SSL_read(h->ssl, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen);
 		} else {
-			n = recv(h->socket, buf, sizeof(buf), 0);
+			n = recv(h->socket, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen, 0);
 		}
 #else
-		n = recv(h->socket, buf, sizeof(buf), 0);
+		n = recv(h->socket, h->req_buf + h->req_buflen, h->req_bufalloc - h->req_buflen, 0);
 #endif
 		if(n<0)
 		{
@@ -1100,28 +1170,15 @@ Process_upnphttp(struct upnphttp * h)
 		}
 		else
 		{
-			void * tmp;
 			if(h->req_buflen + n > h->req_contentoff + UPNP_HTTP_MAX_BODY_SIZE) {
-				syslog(LOG_WARNING, "HTTP request body exceeds maximum size");
 				h->state = EToDelete;
 				break;
 			}
-			tmp = realloc(h->req_buf, n + h->req_buflen);
-			if(!tmp)
+			h->last_activity = time(NULL);
+			h->req_buflen += n;
+			if((h->req_buflen - h->req_contentoff) >= h->req_contentlen)
 			{
-				syslog(LOG_ERR, "memory allocation error %m");
-				h->state = EToDelete;
-			}
-			else
-			{
-				h->req_buf = tmp;
-				h->last_activity = time(NULL);
-				memcpy(h->req_buf + h->req_buflen, buf, n);
-				h->req_buflen += n;
-				if((h->req_buflen - h->req_contentoff) >= h->req_contentlen)
-				{
-					ProcessHTTPPOST_upnphttp(h);
-				}
+				ProcessHTTPPOST_upnphttp(h);
 			}
 		}
 		break;

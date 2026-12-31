@@ -119,30 +119,10 @@ newSubscriber(const char * eventurl, const char * callback, int callbacklen)
 	else if(strcmp(eventurl, DP_EVENTURL)==0)
 		tmp->service = EDP;
 #endif
-#ifdef ENABLE_AURASYNC
-	else if(strcmp(eventurl, AS_EVENTURL)==0 && GETFLAG(ENABLEAURASYNCMASK))
-		tmp->service = EAS;
-#endif
-#ifdef ENABLE_NVGFN
-	else if(strcmp(eventurl, NVGFN_EVENTURL)==0 && GETFLAG(ENABLENVGFNMASK))
-		tmp->service = ENVGFN;
-#endif
 	else {
 		free(tmp);
 		return NULL;
 	}
-#ifdef ENABLE_AURASYNC
-	if (aura_standalone && (tmp->service != EAS)) {
-		free(tmp);
-		return NULL;
-	}
-#endif
-#ifdef ENABLE_NVGFN
-	if (gfn_only && (tmp->service != ENVGFN)) {
-		free(tmp);
-		return NULL;
-	}
-#endif
 	memcpy(tmp->callback, callback, callbacklen);
 	tmp->callback[callbacklen] = '\0';
 #if defined(LIB_UUID)
@@ -299,6 +279,9 @@ upnp_event_create_notify(struct subscriber * sub)
 #endif
 	if(obj->s<0) {
 		syslog(LOG_ERR, "%s: socket(): %m", "upnp_event_create_notify");
+		goto error;
+	} else if(obj->s >= FD_SETSIZE) {
+		syslog(LOG_ERR, "%s: fd %d is >= FD_SETSIZE", "upnp_event_create_notify", obj->s);
 		goto error;
 	}
 #if 0 /* does not work for non blocking connect() */
@@ -482,16 +465,6 @@ static void upnp_event_prepare(struct upnp_event_notify * obj)
 #ifdef ENABLE_DP_SERVICE
 	case EDP:
 		xml = getVarsDP(&l);
-		break;
-#endif
-#ifdef ENABLE_AURASYNC
-	case EAS:
-		xml = getVarsAS(&l);
-		break;
-#endif
-#ifdef ENABLE_NVGFN
-	case ENVGFN:
-		xml = getVarsNVGFN(&l);
 		break;
 #endif
 	default:

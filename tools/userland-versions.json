@@ -226,13 +226,13 @@
     {
       "area": "UPnP and multicast",
       "name": "miniupnpd",
-      "current": "2.3.11",
+      "current": "2.3.14",
       "selection": "Base",
       "source": "release/src/router/miniupnpd/VERSION",
       "upstream": "https://github.com/miniupnp/miniupnp",
       "github_repo": "miniupnp/miniupnp",
       "latest": "miniupnpd_2_3_14",
-      "latest_status": "Update available",
+      "latest_status": "Up to date",
       "latest_checked": "2026-12-30 22:58 UTC"
     },
     {

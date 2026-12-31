@@ -19,7 +19,35 @@ const soap = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/upnps
 const redirectHeader = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/upnpredirect.h'), 'utf8');
 const lan = fs.readFileSync(path.join(root, 'release/src/router/rc/lan.c'), 'utf8');
 const help = fs.readFileSync(path.join(root, 'release/src/router/www/help_content.js'), 'utf8');
+const miniupnpdConfigure = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/configure'), 'utf8');
+const miniupnpdLinuxMakefile = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/Makefile.linux'), 'utf8');
+const miniupnpdIfStats = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/linux/getifstats.c'), 'utf8');
+const miniupnpdIfAddr = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/getifaddr.c'), 'utf8');
+const miniupnpdHttp = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/upnphttp.c'), 'utf8');
+const miniupnpdHttpHeader = fs.readFileSync(path.join(root, 'release/src/router/miniupnpd/upnphttp.h'), 'utf8');
+const routerMakefile = fs.readFileSync(path.join(root, 'release/src/router/Makefile'), 'utf8');
 assert(help.includes('NAT-PMP and PCP are disabled in this mode'));
+assert.match(miniupnpdConfigure, /if \[ -d \.\.\/asuswebstorage \] \|\| \[ -f \.\.\/shared\/version\.h \]; then[\s\S]*?OS_NAME=AsusWRT[\s\S]*?PKG_CONFIG=/);
+assert.match(miniupnpdConfigure, /\tAsusWRT\)[\s\S]*?LEASEFILE_USE_REMAINING_TIME[\s\S]*?GETIFADDRS=1[\s\S]*?LIB_UUID[\s\S]*?FW=iptables/);
+assert.match(miniupnpdLinuxMakefile, /^CFLAGS \+= \$\(EXTRACFLAGS\)$/m);
+assert.match(miniupnpdLinuxMakefile, /^CPPFLAGS \+= -iquote \.$/m);
+assert.match(routerMakefile, /miniupnpd\/config\.h: shared\/version\.h miniupnpd\/configure miniupnpd\/Makefile\.linux miniupnpd\/VERSION/);
+assert.match(routerMakefile, /miniupnpd: \$\(IPTABLES\)[\s\S]*?LDLIBS="[^\n]*" miniupnpd\n/);
+assert.match(miniupnpdIfAddr, /#if defined\(BCMARM\)\s*#include "ifaddrs\.c"\s*#endif/);
+assert.match(miniupnpdHttpHeader, /#define UPNP_HTTP_MAX_HEADER_SIZE 8192/);
+assert.match(miniupnpdHttpHeader, /#define UPNP_HTTP_MAX_BODY_SIZE 16384/);
+assert.match(miniupnpdHttp, /#define CONTENT_LENGTH_LIMIT UPNP_HTTP_MAX_BODY_SIZE/);
+assert.match(miniupnpdHttp, /#define HEADERS_LENGTH_LIMIT UPNP_HTTP_MAX_HEADER_SIZE/);
+assert.match(miniupnpdHttp, /content_length = strtol\(p, &endptr, 10\);[\s\S]*?errno == ERANGE[\s\S]*?content_length > CONTENT_LENGTH_LIMIT[\s\S]*?return -1;/);
+assert.match(miniupnpdHttp, /if\(ParseHttpHeaders\(h\) < 0\)\s*\{\s*h->state = EToDelete;/);
+assert.match(miniupnpdHttp, /h->req_buflen \+ n > UPNP_HTTP_MAX_REQUEST_SIZE/);
+assert.match(miniupnpdHttp, /h->req_buflen \+ n > h->req_contentoff \+ UPNP_HTTP_MAX_BODY_SIZE/);
+assert.equal((miniupnpdHttp.match(/h->last_activity = time\(NULL\);/g) || []).length, 2);
+const speedClamp = miniupnpdIfStats.match(/data->baudrate = \(i < 4295\) \? 1000000UL\*i : 0xffffffffUL;/);
+assert(speedClamp);
+const clampSpeed = vm.runInNewContext(`(i) => ${speedClamp[0].replace('data->baudrate = ', '').replace(/UL/g, '')}`);
+assert.equal(clampSpeed(4294), 4294000000);
+assert.equal(clampSpeed(4295), 0xffffffff);
 
 assert.match(portInUse, /tcp6file = "\/proc\/net\/tcp6"/);
 assert.match(portInUse, /udp6file = "\/proc\/net\/udp6"/);
@@ -76,18 +104,18 @@ assert.match(leaseReload, /r = upnp_redirect\(rhost, eport, iaddr, iport, proto,
 assert.match(redirectInternal, /add_redirect_rule2\(ext_if_name, rhost, eport, iaddr, iport, proto,/);
 assert.match(natpmp, /upnp_redirect_internal\([\s\S]*?resp\[3\] = 3/);
 assert.match(pcp, /upnp_redirect_internal\([\s\S]*?if \(r < 0\)\s*return PCP_ERR_NO_RESOURCES;/);
-assert.match(soap, /case UPNP_REDIRECT_LIMIT_REACHED:\s*SoapError\(h, 728, "NoPortMapsAvailable"\);/);
+assert.match(soap, /case UPNP_REDIRECT_LIMIT_REACHED:\s*(?:SoapError\(h, 728, "NoPortMapsAvailable"\)|SoapError\(h, UPNP_ERR_728_NO_PORT_MAPS_AVAILABLE\));/);
 assert.match(soap, /r != 0 && r != -1 && r != UPNP_REDIRECT_LIMIT_REACHED/);
 assert.match(soap, /r == 0 \|\| r == -1 \|\| r == UPNP_REDIRECT_LIMIT_REACHED/);
 assert(!soap.includes('gethostbyname('));
-const internalClientGuards = [...soap.matchAll(/if \(inet_pton\(AF_INET, int_ip, &result_ip\) != 1\)\s*\{\s*ClearNameValueList\(&data\);\s*SoapError\(h, 402, "Invalid Args"\);\s*return;\s*\}/g)];
+const internalClientGuards = [...soap.matchAll(/if \(inet_pton\(AF_INET, int_ip, &result_ip\) != 1\)\s*\{\s*ClearNameValueList\(&data\);\s*SoapError\(h, (?:402, "Invalid Args"|UPNP_ERR_402_INVALID_ARGS)\);\s*return;\s*\}/g)];
 assert.equal(internalClientGuards.length, 2);
 for (const guard of internalClientGuards) {
 	const secureModeCheck = soap.indexOf('if(GETFLAG(SECUREMODEMASK))', guard.index);
 	assert(secureModeCheck > guard.index);
 }
 const validateInternalClient = vm.runInNewContext(`(function(int_ip) {
-	const AF_INET = 2, data = {}, h = {}, result_ip = {};
+	const AF_INET = 2, UPNP_ERR_402_INVALID_ARGS = 402, data = {}, h = {}, result_ip = {};
 	let error = 0, cleared = false;
 	const inet_pton = (family, text, address) => {
 		if (!/^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/.test(text) ||
@@ -192,13 +220,16 @@ assert(miniupnpd.indexOf(protocolPolicy) < miniupnpd.indexOf('OpenAndConfNATPMPS
 assert.match(miniupnpd, /if\(GETFLAG\(ENABLENATPMPMASK\)\)\s*\{\s*if\(OpenAndConfNATPMPSockets\(snatpmp\)/);
 assert.match(miniupnpd, /if\(GETFLAG\(ENABLENATPMPMASK\) && !GETFLAG\(IPV6DISABLEDMASK\)\) \{\s*spcp_v6 = OpenAndConfPCPv6Socket\(\);/);
 
-const pcpHandler = pcp.match(/int ProcessIncomingPCPPacket\([\s\S]*?\n\}/)[0];
+const pcpHandler = pcp.slice(pcp.indexOf('int ProcessIncomingPCPPacket('));
 const pcpPeerGuard = pcpHandler.match(/lan_addr = get_lan_for_peer\(senderaddr\);[\s\S]*?\n\t\}/)[0];
 assert(!pcpHandler.includes('PCP_ALLOWTHIRDPARTYMASK'));
-assert(pcpHandler.indexOf(pcpPeerGuard) < pcpHandler.indexOf('processPCPRequest('));
+assert(pcpHandler.indexOf(pcpPeerGuard) < pcpHandler.indexOf('if (processPCPRequest('));
 const checkPCPPeer = vm.runInNewContext(`(function(peerLan, senderaddr) {
 	let lan_addr;
 	const NULL = null;
+	const LOG_WARNING = 4;
+	const addr_str = 'test-peer';
+	const syslog = () => {};
 	const get_lan_for_peer = () => peerLan;
 	${pcpPeerGuard}
 	return true;

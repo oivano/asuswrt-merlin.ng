@@ -2,7 +2,7 @@
 /* vim: tabstop=4 shiftwidth=4 noexpandtab
  * MiniUPnP project
  * http://miniupnp.free.fr/ or https://miniupnp.tuxfamily.org/
- * (c) 2006-2025 Thomas Bernard
+ * (c) 2006-2026 Thomas Bernard
  * This software is subject to the conditions detailed
  * in the LICENCE file provided within the distribution */
 
@@ -216,7 +216,7 @@ OpenAndConfSSDPReceiveSocket(int ipv6)
 	{
 		syslog(LOG_WARNING, "setsockopt(udp, SO_REUSEPORT): %m");
 	}
-#endif
+#endif /* SO_REUSEPORT */
 #ifdef IP_RECVIF
 	/* BSD */
 	if(!ipv6) {
@@ -650,9 +650,6 @@ static struct {
 #ifdef ENABLE_6FC_SERVICE
 	{"urn:schemas-upnp-org:service:WANIPv6FirewallControl:", 1, uuidvalue_wcd},
 #endif
-#ifdef ENABLE_NVGFN
-	{"urn:nvidia-com:service:GeForceNow:", 1, uuidvalue_igd},
-#endif
 #else /* IGD_V2 */
 	/* IGD v1 */
 	{"urn:schemas-upnp-org:device:InternetGatewayDevice:", 1, uuidvalue_igd},
@@ -1018,7 +1015,7 @@ ProcessSSDPData(int s, const char *bufr, int n,
 #endif
 #endif
 #if defined(UPNP_STRICT) || defined(DELAY_MSEARCH_RESPONSE)
-	int mx_value = -1;
+	int mx_value = -1;	/* -1 => not set, -2 => invalid value (0 or negative) */
 #endif
 	unsigned int delay = 50; /* Non-zero default delay to prevent flooding */
 	/* UPnP Device Architecture v1.1.  1.3.3 Search response :
@@ -1063,8 +1060,8 @@ ProcessSSDPData(int s, const char *bufr, int n,
 	}
 	if(lan_addr == NULL)
 	{
-//		syslog(LOG_WARNING, "SSDP packet sender %s (if_index=%d) not from a LAN, ignoring",
-//		       sender_str, source_if);
+		syslog(LOG_WARNING, "SSDP packet sender %s (if_index=%d) not from a LAN, ignoring",
+		       sender_str, source_if);
 		return;
 	}
 
@@ -1116,7 +1113,16 @@ ProcessSSDPData(int s, const char *bufr, int n,
 				memset(atoi_buffer, 0, sizeof(atoi_buffer));
 				memcpy(atoi_buffer, mx, MIN((int)(sizeof(atoi_buffer) - 1), mx_len));
 				mx_value = atoi(atoi_buffer);
-				syslog(LOG_DEBUG, "MX: %.*s (value=%d)", mx_len, mx, mx_value);
+				/* UPnP Device Architechture v2.0 :
+				 * MX
+				 * Required. Field value contains maximum wait time in seconds.
+				 * shall be greater than or equal to 1 and should be less than
+				 * 5 inclusive. */
+				if (mx_value <= 0) {
+					syslog(LOG_WARNING, "MX: %.*s (value=%d) INVALID (must be between 1 and 5 incl.)", mx_len, mx, mx_value);
+				} else {
+					syslog(LOG_DEBUG, "MX: %.*s (value=%d)", mx_len, mx, mx_value);
+				}
 			}
 #endif /* defined(UPNP_STRICT) || defined(DELAY_MSEARCH_RESPONSE) */
 #if defined(UPNP_STRICT)
@@ -1143,8 +1149,11 @@ ProcessSSDPData(int s, const char *bufr, int n,
 		/* For multicast M-SEARCH requests, if the search request does
 		 * not contain an MX header field, the device MUST silently
 		 * discard and ignore the search request. */
-		if(mx_value < 0) {
+		if(mx_value == -1) {
 			syslog(LOG_INFO, "ignoring SSDP packet missing MX: header");
+			return;
+		} else if(mx_value <= 0) {
+			syslog(LOG_WARNING, "ignoring SSDP packet with invalid value for MX: header");
 			return;
 		} else if(mx_value > 5) {
 			/* If the MX header field specifies a field value greater
@@ -1153,7 +1162,7 @@ ProcessSSDPData(int s, const char *bufr, int n,
 			mx_value = 5;
 		}
 #elif defined(DELAY_MSEARCH_RESPONSE)
-		if(mx_value < 0) {
+		if(mx_value <= 0) {
 			mx_value = 1;
 		} else if(mx_value > 5) {
 			/* If the MX header field specifies a field value greater
@@ -1403,7 +1412,7 @@ ProcessSSDPData(int s, const char *bufr, int n,
 	}
 	else
 	{
-		syslog(LOG_INFO, "Unknown udp packet received from %s", sender_str);
+		syslog(LOG_NOTICE, "Unknown udp packet received from %s", sender_str);
 	}
 }
 
