@@ -306,7 +306,7 @@
     {
       "area": "Network tools",
       "name": "mtr",
-      "current": "Source snapshot; generated version",
+      "current": "0.97",
       "selection": "TRACEROUTE=y",
       "source": "release/src/router/mtr/configure.ac",
       "upstream": "https://github.com/traviscross/mtr",

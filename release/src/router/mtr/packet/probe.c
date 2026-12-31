@@ -289,7 +289,7 @@ void respond_to_probe(
 
 #if 0
 // This is the old code. I think the new code should do the same, but to be
-// sure, I want one commit with both versions side-by-side.
+// sure, I want one commit with both versions side-by-side. 
     int remaining_size;
     if (mpls_count) {
         format_mpls_string(mpls_str, COMMAND_BUFFER_SIZE, mpls_count,
@@ -308,9 +308,9 @@ void respond_to_probe(
         // Get the current length to use as an offset
         size_t current_len = strlen(response);
 
-        // snprintf returns the number of chars it *would* have written,
+        // snprintf returns the number of chars it *would* have written, 
         // but it safely stops at COMMAND_BUFFER_SIZE - 1.
-        snprintf(response + current_len, COMMAND_BUFFER_SIZE - current_len,
+        snprintf(response + current_len, COMMAND_BUFFER_SIZE - current_len, 
              " mpls %s", mpls_str);
     }
 #endif

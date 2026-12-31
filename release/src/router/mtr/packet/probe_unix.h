@@ -38,6 +38,9 @@ struct probe_platform_t {
 
     /*  The time at which the probe was sent  */
     struct timeval departure_time;
+
+    /*  true if the sequence number is carried in the UDP checksum  */
+    bool udp_sequence_in_checksum;
 };
 
 /*  We'll use rack sockets to send and receive probes on Unix systems  */
@@ -98,6 +101,9 @@ struct net_state_platform_t {
 
     /*  The next port number to use when creating a new probe  */
     int next_sequence;
+
+    /*  true once local-port has set the start of next_sequence  */
+    bool next_sequence_seeded;
 };
 
 struct net_state_t;

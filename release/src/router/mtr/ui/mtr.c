@@ -113,7 +113,7 @@ static void __attribute__ ((__noreturn__)) usage(FILE * out)
     fputs(" -U, --max-unknown NUMBER         maximum unknown host\n", out);
     fputs(" -E, --max-display-path NUMBER    maximum number of ECMP paths to display\n", out);
     fputs(" -P, --port PORT                  target port number for TCP, SCTP, or UDP\n", out);
-    fputs(" -L, --localport LOCALPORT        source port number for UDP\n", out);
+    fputs(" -L, --localport LOCALPORT        source port number for UDP, first one for TCP/SCTP\n", out);
     fputs(" -s, --psize PACKETSIZE           set the packet size used for probing\n", out);
     fputs(" -B, --bitpattern NUMBER          set bit pattern to use in payload\n", out);
     fputs(" -i, --interval SECONDS           ICMP echo request interval\n", out);
@@ -243,6 +243,7 @@ static void read_from_file(
     int close_input;
     int read_error;
     int read_errno;
+    int in_comment = 0;
 
     if (!filename || strcmp(filename, "-") == 0) {
         clearerr(stdin);
@@ -257,8 +258,22 @@ static void read_from_file(
     }
 
     while (fgets(line, sizeof(line), in)) {
-        char *name = trim(line, '\0');
-        append_to_names(names, name);
+        char *comment;
+        char *name;
+
+        if (in_comment) {
+            in_comment = strchr(line, '\n') == NULL;
+            continue;
+        }
+        comment = strchr(line, '#');
+        if (comment) {
+            in_comment = strchr(comment, '\n') == NULL;
+            *comment = '\0';
+        }
+        name = trim(line, '\0');
+        if (*name) {
+            append_to_names(names, name);
+        }
     }
 
     read_error = ferror(in);
@@ -1034,27 +1049,6 @@ static void unmap_v4mapped_addrinfo(
 #endif
 }
 
-static int mtr_getaddrinfo(
-    const char *name,
-    struct addrinfo *hints,
-    struct addrinfo **res)
-{
-    int gai_error;
-
-    gai_error = getaddrinfo(name, NULL, hints, res);
-#if defined(AI_IDN) && defined(EAI_BADFLAGS)
-    if (gai_error == EAI_BADFLAGS && hints != NULL &&
-        (hints->ai_flags & AI_IDN)) {
-        struct addrinfo fallback_hints = *hints;
-
-        fallback_hints.ai_flags &= ~AI_IDN;
-        gai_error = getaddrinfo(name, NULL, &fallback_hints, res);
-    }
-#endif
-
-    return gai_error;
-}
-
 /*
     For historical reasons, we need a hostent structure to represent
     our remote target for probing.  The obsolete way of doing this
@@ -1076,7 +1070,13 @@ int get_addrinfo_from_name(
 #ifdef AI_IDN
     hints.ai_flags = AI_IDN;
 #endif
-    gai_error = mtr_getaddrinfo(name, &hints, res);
+    gai_error = getaddrinfo(name, NULL, &hints, res);
+#ifdef AI_IDN
+    if (gai_error == EAI_BADFLAGS) {
+        hints.ai_flags = 0;
+        gai_error = getaddrinfo(name, NULL, &hints, res);
+    }
+#endif
     if (gai_error) {
         if (gai_error == EAI_SYSTEM)
             error(0, 0, "Failed to resolve host: %s", name);
@@ -1124,7 +1124,13 @@ static int validate_report_targets(
 #ifdef AI_IDN
         hints.ai_flags = AI_IDN;
 #endif
-        gai_error = mtr_getaddrinfo(names->name, &hints, &res);
+        gai_error = getaddrinfo(names->name, NULL, &hints, &res);
+#ifdef AI_IDN
+        if (gai_error == EAI_BADFLAGS) {
+            hints.ai_flags = 0;
+            gai_error = getaddrinfo(names->name, NULL, &hints, &res);
+        }
+#endif
         if (gai_error) {
             if (gai_error == EAI_SYSTEM) {
                 error(0, 0, "Failed to resolve host: %s", names->name);

@@ -247,10 +247,10 @@ void execute_packet_child(
        the path to the mtr-packet executable.  This is necessary
        for debugging changes for mtr-packet.
      */
-    char * mtr_packet_path = NULL;
+    char * mtr_packet_path = NULL; 
 
-    // In the rare case that mtr-packet is not setuid-root,
-    // and a select group of users has sudo privileges to run
+    // In the rare case that mtr-packet is not setuid-root, 
+    // and a select group of users has sudo privileges to run 
     // mtr and not much else, THEN create /etc/mtr.is.run.under.sudo
     // to prevent a privilege escalation when one of those accounts
     // is compromised.  CVE-2025-49809
