@@ -72,14 +72,14 @@
     {
       "area": "Remote access",
       "name": "Dropbear",
-      "current": "2026.94",
+      "current": "2026.95",
       "selection": "SSH=y",
       "source": "release/src/router/dropbear/src/sysoptions.h",
       "upstream": "https://github.com/mkj/dropbear",
       "github_repo": "mkj/dropbear",
       "latest": "DROPBEAR_2026.95",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_status": "Current",
+      "latest_checked": "2026-12-31 08:46 UTC"
     },
     {
       "area": "Remote access",
