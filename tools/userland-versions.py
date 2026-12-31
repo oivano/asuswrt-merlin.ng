@@ -8,19 +8,22 @@ import pathlib
 import re
 import subprocess
 import sys
-import urllib.parse
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGISTRY = ROOT / 'tools/userland-versions.json'
-REPORT = ROOT / 'tools/userland-versions.md'
+REPORT = ROOT / 'docs/userland-versions.md'
+
+
 def version_key(value):
-    match = re.search(r'(?<![A-Za-z0-9])v?(\d+(?:[._]\d+)+|\d+)', value)
+    match = re.search(r'(?<![A-Za-z0-9])v?(\d+(?:[._]\d+)*)(?:[._]?p(\d+))?', value, re.I)
     if not match:
         return None
-    return tuple(int(part) for part in re.split(r'[._]', match.group(1)))
+    parts = [int(part) for part in re.split(r'[._]', match.group(1))]
+    if match.group(2) is not None:
+        parts.append(int(match.group(2)))
+    return tuple(parts)
 
 
 def request_text(url):
@@ -67,9 +70,9 @@ def compare_version(entry, latest):
     if current_key is None or latest_key is None:
         status = 'Compare manually'
     elif latest_key + (0,) * max(0, len(current_key) - len(latest_key)) > current_key + (0,) * max(0, len(latest_key) - len(current_key)):
-        status = 'Update available'
+        status = 'Newer upstream; compatibility unverified'
     else:
-        status = 'Current'
+        status = 'No newer upstream version found'
     return {'latest': latest, 'status': status}
 
 
@@ -90,54 +93,14 @@ def check_dnsmasq(entry):
     return result
 
 
-def branch_commits(entry):
-    repo = entry['github_repo']
-    branch = entry['branch']
-    encoded_branch = urllib.parse.quote(branch, safe='/')
-    feed = request_text('https://github.com/{}/commits/{}.atom'.format(repo, encoded_branch))
-    root = ET.fromstring(feed)
-    namespace = {'atom': 'http://www.w3.org/2005/Atom'}
-    candidates = []
-    for item in root.findall('atom:entry', namespace)[:10]:
-        commit_id = item.findtext('atom:id', '', namespace)
-        match = re.search(r'Commit/([0-9a-f]{40})$', commit_id)
-        if not match:
-            continue
-        title = item.findtext('atom:title', '', namespace)
-        date = item.findtext('atom:updated', '', namespace)
-        link = next((element.get('href', '') for element in item.findall('atom:link', namespace)
-                     if element.get('rel') == 'alternate'), '')
-        candidates.append({
-            'sha': match.group(1)[:12],
-            'message': ' '.join(title.split()),
-            'date': date[:10],
-            'url': link,
-        })
-    latest = candidates[0] if candidates else {}
-    return {
-        'latest': latest.get('sha', ''),
-        'status': 'Review stable/8.1 port candidates' if candidates else 'No commits returned',
-        'url': latest.get('url', entry['upstream']),
-        'commits': candidates,
-    }
-
-
 def check_upstream(entry):
+    if entry.get('tracking') == 'manual':
+        return {'latest': '', 'status': 'Manual check'}
     if entry.get('tracking') == 'dnsmasq_marker':
         return check_dnsmasq(entry)
     repo = entry.get('github_repo')
     if not repo:
         return {'latest': '', 'status': 'Manual check'}
-    if entry.get('tracking') == 'branch_commits':
-        try:
-            return branch_commits(entry)
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ET.ParseError) as error:
-            if isinstance(error, urllib.error.HTTPError):
-                return {'latest': '', 'status': 'Check failed (HTTP {})'.format(error.code)}
-            reason = getattr(error, 'reason', error)
-            return {'latest': '', 'status': 'Check failed ({})'.format(reason)}
-        except (subprocess.TimeoutExpired, FileNotFoundError, RuntimeError) as error:
-            return {'latest': '', 'status': 'Check failed ({})'.format(error)}
     try:
         latest = latest_tag(repo, entry.get('version_major'))
     except (subprocess.TimeoutExpired, FileNotFoundError, RuntimeError) as error:
@@ -161,7 +124,9 @@ def previous_report_results(entries):
         if not line.startswith('|'):
             continue
         cells = [cell.strip() for cell in line.strip('|').split('|')]
-        if len(cells) == 8:
+        if len(cells) == 9:
+            latest_index, status_index = 6, 7
+        elif len(cells) == 8:
             latest_index, status_index = 5, 6
         elif len(cells) == 7:
             latest_index, status_index = 4, 5
@@ -170,7 +135,7 @@ def previous_report_results(entries):
         if cells[1] not in entry_by_name:
             continue
         entry = entry_by_name[cells[1]]
-        if entry.get('tracking') == 'branch_commits':
+        if entry.get('tracking') == 'manual':
             continue
         latest = cells[latest_index]
         link = re.match(r'\[([^\]]+)\]\(', latest)
@@ -183,7 +148,7 @@ def previous_report_results(entries):
         if latest != '—' and not status.startswith('Check failed'):
             results[cells[1]] = {
                 'latest': latest,
-                'status': status,
+                'status': compare_version(entry, latest)['status'],
                 'checked_at': checked_at,
             }
     return results, checked_at
@@ -196,49 +161,86 @@ def clean_cached_status(status):
     return re.sub(r'\s+\(\d{4}-\d{2}-\d{2} [^)]+\)', '', status)
 
 
-def markdown(entries, checked_at, results):
+def build_log_directories(text, build):
+    lines = text.splitlines()
+    marker = '/router/arm-uclibc/install/'
+    loops = [line for line in lines if line.startswith('for dir in ') and marker in line]
+    if len(loops) != 1:
+        raise ValueError('expected exactly one image assembly loop')
+    image = 'DSL-AC68U_{}.trx'.format(build)
+    if not any(line.startswith('Creating ASUS DSL-AC68U firmware to ') and line.endswith('/' + image)
+               for line in lines):
+        raise ValueError('matching firmware image creation not found')
+    return {token.split(marker, 1)[1].rstrip(';') for token in loops[0].split() if marker in token}
+
+
+def validate_assembly_snapshot(snapshot, entries):
+    directories = snapshot['directories']
+    groups = snapshot['groups']
+    grouped = [directory for group in groups.values() for directory in group]
+    if len(directories) != len(set(directories)) or len(grouped) != len(set(grouped)):
+        raise ValueError('duplicate assembly directory')
+    if set(directories) != set(grouped):
+        raise ValueError('assembly directories do not match inventory groups')
+    if set(groups) - {entry['name'] for entry in entries}:
+        raise ValueError('assembly group has no inventory entry')
+
+
+def markdown(entries, checked_at, results, assembly_snapshot=None):
     lines = [
         '<!-- Generated by tools/userland-versions.py; edit tools/userland-versions.json. -->',
         '# DSL-AC68U Userland Versions',
         '',
-        'This inventory lists named userland applications and services selected by the DSL-AC68U target. It excludes transitive libraries and individual BusyBox applets. Version policies can intentionally constrain tracking to a supported line.',
+        'This inventory covers identified DSL-AC68U userland packages, including libraries. BusyBox applets are grouped under BusyBox. The source selection and the running firmware can differ; installed filenames alone do not prove package provenance or version. This is not a verified complete firmware manifest.',
         '',
-        'Check upstream versions and review FRR 8.1 port candidates:',
+        'Check upstream versions:',
         '',
         '```sh',
         'python3 tools/userland-versions.py --check',
         'python3 tools/userland-versions.py --refresh',
         '```',
         '',
-        '`--check` exits with status 1 if an update is available and 2 if a configured check fails. GitHub versions are read with `git ls-remote`, not the REST API. OpenSSL tracks only 3.x tags. FRR remains at 8.1 and reads recent commits from the `stable/8.1` Atom feed for porting review; this does not determine whether a commit is already ported locally. `--refresh` rewrites this report with the latest results; a failed check retains a valid last result and marks it stale. Neither command downloads or replaces source.',
+        '`--check` exits with status 2 if a configured check fails, otherwise 1 if a newer upstream version is found. GitHub versions are read with `git ls-remote`, not the REST API. Comparisons do not establish compatibility, patch equivalence, or installed firmware versions. OpenSSL tracks only 3.x tags; FRR remains at 8.1 and is checked manually. `--refresh` rewrites this report; a failed check retains a valid last result and marks it stale. Neither command downloads or replaces source.',
         '',
         'Last checked: {}'.format(checked_at or 'not checked yet'),
         '',
-        '| Area | Application | Target selection | Update policy | Current source | Latest upstream | Status | Upstream |',
-        '|---|---|---|---|---|---|---|---|',
+        '| Area | Package or component | Target selection | Build directories | Update policy | Current source | Latest upstream | Status | Upstream |',
+        '|---|---|---|---|---|---|---|---|---|',
     ]
     for entry in entries:
-        result = results.get(entry['name'], {'latest': '', 'status': 'Not checked'})
+        automatic = entry.get('tracking') != 'manual' and (entry.get('github_repo') or entry.get('tracking') == 'dnsmasq_marker')
+        default_status = 'Not checked' if automatic else 'Manual check'
+        result = results.get(entry['name'], {'latest': '', 'status': default_status})
         source = entry['source']
         if source.startswith('release/') and (ROOT / source).is_file():
-            source_cell = '[{}]({})'.format(source, source)
+            source_cell = '[{}](../{})'.format(source, source)
         else:
             source_cell = '`{}`'.format(source)
         latest = result['latest'] or '—'
-        policy = entry.get('update_policy', 'Latest compatible version')
+        policy = entry.get('update_policy', 'Upstream comparison' if automatic else 'Manual review')
         latest_cell = '[{}]({})'.format(latest, result['url']) if latest != '—' and result.get('url') else latest
-        lines.append('| {} | {} | {} | {} | {} ({}) | {} | {} | [upstream]({}) |'.format(
-            entry['area'], entry['name'], entry['selection'], policy, entry['current'],
+        groups = assembly_snapshot['groups'] if assembly_snapshot else {}
+        build_cell = ', '.join('`{}`'.format(name) for name in groups.get(entry['name'], [])) or '—'
+        lines.append('| {} | {} | {} | {} | {} | {} ({}) | {} | {} | [upstream]({}) |'.format(
+            entry['area'], entry['name'], entry['selection'], build_cell, policy, entry['current'],
             source_cell, latest_cell, result['status'], entry['upstream']))
-    branch_candidates = results.get('FRR', {}).get('commits', [])
-    if branch_candidates:
-        lines.extend(['', '## FRR 8.1 Port Candidates', '',
-                      'These are recent commits on upstream `stable/8.1`, not a claim that they apply cleanly or are absent locally. Review each against the local patches before porting.'])
-        for candidate in branch_candidates:
-            lines.append('- [{}]({}) {}: {}'.format(
-                candidate['sha'], candidate['url'], candidate['date'], candidate['message']))
-    lines.append('')
-    return '\n'.join(lines)
+    if assembly_snapshot:
+        directories = assembly_snapshot['directories']
+        lines.extend([
+            '',
+            '## Build Assembly Snapshot',
+            '',
+            'Build `{}` listed the {} unique install directories shown in the table in its image assembly loop. '
+            'A listed directory may be empty or absent; this list is not a file-ownership manifest. '
+            'Some packages install directly into the target or another directory, and toolchain '
+            'files are added separately. The current source tree may differ from this build.'.format(
+                assembly_snapshot['build'], len(directories)),
+            '',
+            'Verify against the corresponding saved build log: '
+            '`python3 tools/userland-versions.py --verify-build-log PATH`.',
+            '',
+        ])
+    return '\n'.join(lines).rstrip() + '\n'
 
 
 def main():
@@ -247,22 +249,45 @@ def main():
     mode.add_argument('--check', action='store_true', help='check configured upstream versions without changing files')
     mode.add_argument('--refresh', action='store_true', help='check upstream versions and regenerate the Markdown report')
     mode.add_argument('--offline', action='store_true', help='regenerate the report without network checks')
+    mode.add_argument('--verify-build-log', type=pathlib.Path, metavar='PATH',
+                      help='compare a saved build log with the assembly snapshot')
     args = parser.parse_args()
 
     registry = json.loads(REGISTRY.read_text(encoding='utf-8'))
     entries = registry['entries']
+    if registry.get('assembly_snapshot'):
+        try:
+            validate_assembly_snapshot(registry['assembly_snapshot'], entries)
+        except (KeyError, ValueError) as error:
+            print('Invalid assembly snapshot: {}'.format(error), file=sys.stderr)
+            return 2
+    if args.verify_build_log:
+        snapshot = registry['assembly_snapshot']
+        try:
+            actual = build_log_directories(args.verify_build_log.read_text(encoding='utf-8', errors='replace'),
+                                           snapshot['build'])
+        except (OSError, ValueError) as error:
+            print('Build log verification failed: {}'.format(error), file=sys.stderr)
+            return 2
+        expected = set(snapshot['directories'])
+        if actual != expected:
+            print('Missing from log: {}'.format(', '.join(sorted(expected - actual)) or 'none'), file=sys.stderr)
+            print('Not in snapshot: {}'.format(', '.join(sorted(actual - expected)) or 'none'), file=sys.stderr)
+            return 1
+        print('Matched {} unique assembly directories for {}'.format(len(actual), snapshot['build']))
+        return 0
     results = {}
     cached, previous_checked_at = previous_report_results(entries)
     for entry in entries:
         if entry.get('latest'):
             cached_version = version_key(entry['latest'])
-            if entry.get('tracking') == 'branch_commits':
+            if entry.get('tracking') == 'manual':
                 continue
             if entry.get('version_major') and (cached_version is None or cached_version[0] != entry['version_major']):
                 continue
             cached[entry['name']] = {
                 'latest': entry['latest'],
-                'status': clean_cached_status(entry.get('latest_status', 'Cached')),
+                'status': compare_version(entry, entry['latest'])['status'],
                 'checked_at': entry.get('latest_checked', previous_checked_at),
             }
 
@@ -270,15 +295,15 @@ def main():
     if not args.offline:
         checked_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         for entry in entries:
+            entry.pop('latest_status', None)
             result = check_upstream(entry)
             if result['status'].startswith('Check failed'):
                 old = cached.get(entry['name'])
                 if old:
                     result['latest'] = old['latest']
                     result['status'] += '; cached {} from {}'.format(old['status'], old['checked_at'])
-            elif result['status'] != 'Manual check' and result['status'] != 'Review stable/8.1 port candidates':
+            elif result['status'] != 'Manual check':
                 entry['latest'] = result['latest']
-                entry['latest_status'] = result['status']
                 entry['latest_checked'] = checked_at
             results[entry['name']] = result
     else:
@@ -293,25 +318,23 @@ def main():
         REPORT.parent.mkdir(parents=True, exist_ok=True)
         if args.refresh:
             REGISTRY.write_text(json.dumps(registry, indent=2) + '\n', encoding='utf-8')
-        REPORT.write_text(markdown(entries, checked_at, results), encoding='utf-8')
+        REPORT.write_text(markdown(entries, checked_at, results, registry.get('assembly_snapshot')), encoding='utf-8')
         print('Wrote {}'.format(REPORT.relative_to(ROOT)))
 
-    newer = [name for name, result in results.items() if result['status'] == 'Update available']
+    newer = [name for name, result in results.items() if result['status'] == 'Newer upstream; compatibility unverified']
     failures = [name for name, result in results.items() if result['status'].startswith('Check failed')]
     if args.check or args.refresh:
         for entry in entries:
             result = results[entry['name']]
             print('{:<54} {:<18} {}'.format(entry['name'], result['latest'] or '—', result['status']))
-            for candidate in result.get('commits', []):
-                print('  {} {}: {}'.format(candidate['sha'], candidate['date'], candidate['message']))
         if newer:
-            print('\nUpdates available: {}'.format(', '.join(newer)))
+            print('\nNewer upstream versions (compatibility unverified): {}'.format(', '.join(newer)))
         if failures:
             print('\nChecks failed: {}'.format(', '.join(failures)), file=sys.stderr)
-    if args.check and newer:
-        return 1
     if args.check and failures:
         return 2
+    if args.check and newer:
+        return 1
     return 0
 
 

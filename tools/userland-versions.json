@@ -1,5 +1,111 @@
 {
   "target": "DSL-AC68U",
+  "assembly_snapshot": {
+    "build": "386.16-DEV-7f86309-20261231",
+    "directories": [
+      "6relayd", "acme.sh", "acsd_arm", "ahs", "avahi", "bridge", "busybox",
+      "bwdpi_stub", "conntrack", "cstats", "curl", "dnscrypt-proxy", "dnsmasq",
+      "dropbear", "dsl_drv_tool", "e2fsprogs", "eapd_arm/linux", "ebtables",
+      "emf_arm", "expat-2.8.3", "frr", "haveged", "hotplug2", "htop", "httpd",
+      "hub-ctrl", "igmpproxy", "igs_arm", "inadyn", "infosvr", "ipaddr",
+      "iproute2-3.x", "ipset-7.6", "iptables-1.4.x", "jansson-2.7", "json-c",
+      "libasc", "libasuslog", "libbcm", "libbcmcrypto", "libcap", "libcap-ng",
+      "libdaemon", "libdisk", "libiconv-1.14", "libletsencrypt", "libmnl-1.0.4",
+      "libnetfilter_conntrack-1.0.7", "libnetfilter_cttimeout-1.0.0",
+      "libnfnetlink-1.0.1", "libovpn", "libpasswd", "libupnp_arm", "libusb",
+      "libusb10", "libxml2", "libyang2", "lltdc", "lz4", "lzo", "ministun",
+      "miniupnpd", "mssl", "mtr", "nas_arm", "ncurses-6.0", "ndisc6",
+      "netstat-nat", "networkmap", "nfs-utils-2.8.5", "nvram_arm", "odhcp6c",
+      "openconnect", "openpam", "openssh", "openssl", "openvpn", "others",
+      "pcre-8.31", "phddns", "portmap", "pppd", "rc", "readline-8.1", "rom",
+      "rp-pppoe", "rstats", "samba-3.6.x_opwrt", "scsi-idle", "sd-idle", "shared",
+      "snooper", "socat", "spectrum", "strongswan", "sw-hw-auth", "sysstate",
+      "taskset", "udev", "udpxy", "utils_arm", "wget", "wlconf_arm",
+      "wpa_supplicant", "wps_arm", "wsdd2", "www", "zlib"
+    ],
+    "groups": {
+      "BusyBox (including ntpd applet)": ["busybox"],
+      "ASUSWRT rc, httpd and NVRAM tools": ["rc", "httpd", "nvram_arm"],
+      "Network map, infosvr, rstats, cstats and sysstate": ["networkmap", "infosvr", "rstats", "cstats", "sysstate"],
+      "dnsmasq": ["dnsmasq"],
+      "dnscrypt-proxy": ["dnscrypt-proxy"],
+      "Avahi (mDNS)": ["avahi"],
+      "wsdd2": ["wsdd2"],
+      "Dropbear": ["dropbear"],
+      "OpenSSH": ["openssh"],
+      "OpenVPN": ["openvpn"],
+      "strongSwan": ["strongswan"],
+      "OpenConnect": ["openconnect"],
+      "FRR": ["frr"],
+      "Samba": ["samba-3.6.x_opwrt"],
+      "NFS utilities": ["nfs-utils-2.8.5"],
+      "portmap": ["portmap"],
+      "inadyn": ["inadyn"],
+      "phddns": ["phddns"],
+      "acme.sh": ["acme.sh"],
+      "OpenSSL": ["openssl"],
+      "curl": ["curl"],
+      "socat": ["socat"],
+      "miniupnpd": ["miniupnpd"],
+      "igmpproxy": ["igmpproxy"],
+      "udpxy and snooper": ["udpxy", "snooper"],
+      "iptables": ["iptables-1.4.x"],
+      "iproute2": ["iproute2-3.x"],
+      "conntrack-tools": ["conntrack"],
+      "ipset": ["ipset-7.6"],
+      "ebtables": ["ebtables"],
+      "ndisc6": ["ndisc6"],
+      "mtr": ["mtr"],
+      "haveged": ["haveged"],
+      "pppd and rp-pppoe": ["pppd", "rp-pppoe"],
+      "e2fsprogs": ["e2fsprogs"],
+      "scsi-idle and hub-ctrl": ["scsi-idle", "hub-ctrl"],
+      "DSL control/diagnostic tools (xdslctl, atmctl, dsldiagd, dsl_drv_tool)": ["dsl_drv_tool"],
+      "Broadcom wireless tools and daemons (wl, nas, eapd, acsd, wlconf)": ["nas_arm", "eapd_arm/linux", "acsd_arm", "wlconf_arm"],
+      "wpa_supplicant and wpa_cli": ["wpa_supplicant"],
+      "Broadcom EMF and IGS tools": ["emf_arm", "igs_arm"],
+      "bridge-utils": ["bridge"],
+      "odhcp6c": ["odhcp6c"],
+      "6relayd": ["6relayd"],
+      "netstat-nat": ["netstat-nat"],
+      "ministun": ["ministun"],
+      "wget": ["wget"],
+      "htop": ["htop"],
+      "hotplug2": ["hotplug2"],
+      "udevtrigger": ["udev"],
+      "AHS": ["ahs"],
+      "LLTD client": ["lltdc"],
+      "json-c": ["json-c"],
+      "libxml2": ["libxml2"],
+      "libyang": ["libyang2"],
+      "PCRE": ["pcre-8.31"],
+      "zlib": ["zlib"],
+      "LZ4": ["lz4"],
+      "LZO": ["lzo"],
+      "libcap": ["libcap"],
+      "libcap-ng": ["libcap-ng"],
+      "libdaemon": ["libdaemon"],
+      "Expat": ["expat-2.8.3"],
+      "ncurses": ["ncurses-6.0"],
+      "readline": ["readline-8.1"],
+      "libiconv": ["libiconv-1.14"],
+      "libusb": ["libusb10"],
+      "libusb-compat": ["libusb"],
+      "libmnl": ["libmnl-1.0.4"],
+      "libnfnetlink": ["libnfnetlink-1.0.1"],
+      "libnetfilter_conntrack": ["libnetfilter_conntrack-1.0.7"],
+      "libnetfilter_cttimeout": ["libnetfilter_cttimeout-1.0.0"],
+      "OpenPAM": ["openpam"],
+      "Jansson": ["jansson-2.7"],
+      "ASUS and Broadcom firmware libraries": ["shared", "libasuslog", "libletsencrypt", "libasc", "libovpn", "libpasswd", "libbcm", "libbcmcrypto", "libupnp_arm", "mssl", "libdisk", "ipaddr", "bwdpi_stub"],
+      "Firmware resources and web interface": ["rom", "others", "www"],
+      "Software and hardware authentication support": ["sw-hw-auth"],
+      "spectrum": ["spectrum"],
+      "Broadcom WPS and utilities": ["wps_arm", "utils_arm"],
+      "taskset": ["taskset"],
+      "sd-idle": ["sd-idle"]
+    }
+  },
   "entries": [
     {
       "area": "Base system",
@@ -34,8 +140,7 @@
       "upstream": "https://thekelleys.org.uk/dnsmasq/",
       "tracking": "dnsmasq_marker",
       "latest": "2.93",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "DNS and discovery",
@@ -46,8 +151,7 @@
       "upstream": "https://github.com/DNSCrypt/dnscrypt-proxy",
       "github_repo": "DNSCrypt/dnscrypt-proxy",
       "latest": "2.1.22",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-31 09:29 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "DNS and discovery",
@@ -58,8 +162,7 @@
       "upstream": "https://github.com/avahi/avahi",
       "github_repo": "avahi/avahi",
       "latest": "v0.8",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "DNS and discovery",
@@ -78,20 +181,18 @@
       "upstream": "https://github.com/mkj/dropbear",
       "github_repo": "mkj/dropbear",
       "latest": "DROPBEAR_2026.95",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-31 08:46 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "Remote access",
       "name": "OpenSSH",
-      "current": "10.4",
+      "current": "10.4p1",
       "selection": "SSH=y",
       "source": "release/src/router/openssh/version.h",
       "upstream": "https://github.com/openssh/openssh-portable",
       "github_repo": "openssh/openssh-portable",
       "latest": "V_10_7_P2",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "VPN and routing",
@@ -102,8 +203,7 @@
       "upstream": "https://github.com/OpenVPN/openvpn",
       "github_repo": "OpenVPN/openvpn",
       "latest": "v2.7.10",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "VPN and routing",
@@ -114,8 +214,7 @@
       "upstream": "https://github.com/strongswan/strongswan",
       "github_repo": "strongswan/strongswan",
       "latest": "6.2.0",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "VPN and routing",
@@ -132,10 +231,8 @@
       "selection": "FRR=y",
       "source": "release/src/router/Makefile",
       "upstream": "https://github.com/FRRouting/frr/tree/stable/8.1",
-      "github_repo": "FRRouting/frr",
-      "tracking": "branch_commits",
-      "branch": "stable/8.1",
-      "update_policy": "Stay on 8.1; review and port relevant stable/8.1 commits"
+      "tracking": "manual",
+      "update_policy": "Stay on 8.1"
     },
     {
       "area": "File services",
@@ -148,10 +245,11 @@
     {
       "area": "File services",
       "name": "NFS utilities",
-      "current": "1.3.3 (source; package directory says 1.3.4)",
+      "current": "2.8.5 (NFSv3 port; hardware validation pending)",
       "selection": "NFS=y",
-      "source": "release/src/router/nfs-utils-1.3.4/configure.ac",
-      "upstream": "https://git.linux-nfs.org/"
+      "source": "release/src/router/nfs-utils-2.8.5/configure.ac",
+      "upstream": "https://www.kernel.org/pub/linux/utils/nfs-utils/",
+      "update_policy": "Stay on 2.8.5; newer releases require compatibility review"
     },
     {
       "area": "File services",
@@ -186,8 +284,7 @@
       "upstream": "https://github.com/acmesh-official/acme.sh",
       "github_repo": "acmesh-official/acme.sh",
       "latest": "v3.1.8",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "WAN and certificates",
@@ -200,8 +297,7 @@
       "version_major": 3,
       "update_policy": "3.x only",
       "latest": "openssl-3.6.5",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "WAN and certificates",
@@ -212,15 +308,14 @@
       "upstream": "https://github.com/curl/curl",
       "github_repo": "curl/curl",
       "latest": "curl-8_24_0",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "WAN and certificates",
       "name": "socat",
-      "current": "Bundled; version not declared",
+      "current": "1.7.3.2",
       "selection": "LETSENCRYPT=y",
-      "source": "release/src/router/socat/",
+      "source": "release/src/router/socat/VERSION",
       "upstream": "http://www.dest-unreach.org/socat/"
     },
     {
@@ -232,8 +327,7 @@
       "upstream": "https://github.com/miniupnp/miniupnp",
       "github_repo": "miniupnp/miniupnp",
       "latest": "miniupnpd_2_3_14",
-      "latest_status": "Up to date",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "UPnP and multicast",
@@ -244,8 +338,7 @@
       "upstream": "https://github.com/pali/igmpproxy",
       "github_repo": "pali/igmpproxy",
       "latest": "0.4",
-      "latest_status": "Update available",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "UPnP and multicast",
@@ -300,7 +393,7 @@
       "name": "ndisc6",
       "current": "1.0.2",
       "selection": "IPV6SUPP=y",
-      "source": "release/src/router/ndisc6/config.status",
+      "source": "release/src/router/ndisc6/configure.ac",
       "upstream": "https://www.remlab.net/ndisc6/"
     },
     {
@@ -312,8 +405,7 @@
       "upstream": "https://github.com/traviscross/mtr",
       "github_repo": "traviscross/mtr",
       "latest": "v0.97",
-      "latest_status": "Compare manually",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "Network tools",
@@ -324,15 +416,14 @@
       "upstream": "https://github.com/jirka-h/haveged",
       "github_repo": "jirka-h/haveged",
       "latest": "v1.9.27",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-30 22:58 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "Network tools",
       "name": "pppd and rp-pppoe",
-      "current": "Bundled; versions not declared in target package names",
+      "current": "pppd 2.4.7; rp-pppoe version not verified",
       "selection": "PPP base",
-      "source": "release/src/router/pppd/ and rp-pppoe/",
+      "source": "release/src/router/pppd/pppd/patchlevel.h",
       "upstream": "https://ppp.samba.org/"
     },
     {
@@ -344,8 +435,7 @@
       "upstream": "https://github.com/tytso/e2fsprogs",
       "github_repo": "tytso/e2fsprogs",
       "latest": "v1.47.4",
-      "latest_status": "Current",
-      "latest_checked": "2026-12-31 09:29 UTC"
+      "latest_checked": "2026-12-31 15:40 UTC"
     },
     {
       "area": "Storage tools",
@@ -370,6 +460,409 @@
       "selection": "BCMARM/BCMWL6 target",
       "source": "release/src/router/",
       "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DSL and wireless platform",
+      "name": "wpa_supplicant and wpa_cli",
+      "current": "0.6.10",
+      "selection": "EAPOL=y; observed on router",
+      "source": "release/src/router/wpa_supplicant/src/common/version.h",
+      "upstream": "https://w1.fi/wpa_supplicant/"
+    },
+    {
+      "area": "Network tools",
+      "name": "Broadcom EMF and IGS tools",
+      "current": "Vendor components; version not verified",
+      "selection": "EMF=y; observed on router",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "bridge-utils",
+      "current": "1.0.6",
+      "selection": "Non-HND target",
+      "source": "release/src/router/bridge/configure.in",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "odhcp6c",
+      "current": "Bundled; version not verified",
+      "selection": "IPV6SUPP=y",
+      "source": "release/src/router/odhcp6c/",
+      "upstream": "https://github.com/openwrt/odhcp6c"
+    },
+    {
+      "area": "Network tools",
+      "name": "6relayd",
+      "current": "Bundled; version not verified",
+      "selection": "Observed on router; RTCONFIG_6RELAYD",
+      "source": "release/src/router/6relayd/CMakeLists.txt",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "netstat-nat",
+      "current": "1.4.10",
+      "selection": "Base",
+      "source": "release/src/router/netstat-nat/configure.in",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "ministun",
+      "current": "Bundled; version not verified",
+      "selection": "OPENVPN=y; GETREALIP=y",
+      "source": "release/src/router/ministun/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Network tools",
+      "name": "wget",
+      "current": "1.25.0",
+      "selection": "HTTPS=y",
+      "source": "release/src/router/wget/.tarball-version",
+      "upstream": "https://www.gnu.org/software/wget/"
+    },
+    {
+      "area": "Base system",
+      "name": "htop",
+      "current": "3.5.3",
+      "selection": "HTOP=y",
+      "source": "release/src/router/htop/configure.ac",
+      "upstream": "https://github.com/htop-dev/htop",
+      "github_repo": "htop-dev/htop",
+      "latest": "3.5.3",
+      "latest_checked": "2026-12-31 15:40 UTC"
+    },
+    {
+      "area": "Base system",
+      "name": "hotplug2",
+      "current": "Bundled; version not verified",
+      "selection": "Linux 2.6",
+      "source": "release/src/router/hotplug2/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "udevtrigger",
+      "current": "Bundled; version not verified",
+      "selection": "Linux 2.6",
+      "source": "release/src/router/udev/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "AHS",
+      "current": "Firmware-tree version",
+      "selection": "AHS=y",
+      "source": "release/src/router/ahs/",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "amtm bootstrap",
+      "current": "Bootstrap revision 9; downloaded modules not inventoried",
+      "selection": "Observed on router",
+      "source": "release/src/router/others/amtm",
+      "upstream": "https://diversion.ch/amtm.html"
+    },
+    {
+      "area": "DNS and discovery",
+      "name": "LLTD client",
+      "current": "Bundled; version not verified",
+      "selection": "JFFS2USERICON=y; observed on router",
+      "source": "release/src/router/lltdc/Makefile",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "VPN and routing",
+      "name": "Easy-RSA",
+      "current": "2.0 tree; exact version not verified",
+      "selection": "OPENVPN=y; installed directly into target",
+      "source": "release/src/router/easy-rsa/2.0/",
+      "upstream": "https://github.com/OpenVPN/easy-rsa"
+    },
+    {
+      "area": "Libraries",
+      "name": "OpenSSL 1.1 ABI compatibility shim",
+      "current": "Firmware-tree shim; not OpenSSL 1.1",
+      "selection": "OpenSSL 3 compatibility",
+      "source": "release/src/router/openssl11-compat/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Libraries",
+      "name": "json-c",
+      "current": "0.19",
+      "selection": "Base; HTTPD and FRR",
+      "source": "release/src/router/json-c/CMakeLists.txt",
+      "upstream": "https://github.com/json-c/json-c"
+    },
+    {
+      "area": "Libraries",
+      "name": "json-c legacy ABI",
+      "current": "0.12.1",
+      "selection": "Base; installed into json-c directory",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/json-c/json-c"
+    },
+    {
+      "area": "Libraries",
+      "name": "libxml2",
+      "current": "2.12.10",
+      "selection": "OPENCONNECT=y",
+      "source": "release/src/router/libxml2/configure.ac",
+      "upstream": "https://gitlab.gnome.org/GNOME/libxml2"
+    },
+    {
+      "area": "Libraries",
+      "name": "libyang",
+      "current": "2.1.148",
+      "selection": "FRR=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/CESNET/libyang"
+    },
+    {
+      "area": "Libraries",
+      "name": "PCRE",
+      "current": "8.31",
+      "selection": "FRR=y",
+      "source": "release/src/router/pcre-8.31/configure.ac",
+      "upstream": "https://www.pcre.org/"
+    },
+    {
+      "area": "Libraries",
+      "name": "PCRE2",
+      "current": "10.21",
+      "selection": "FRR=y; built, observed on router; image provenance unverified",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/PCRE2Project/pcre2"
+    },
+    {
+      "area": "Libraries",
+      "name": "zlib",
+      "current": "1.3.2",
+      "selection": "HTTPS=y; FRR=y",
+      "source": "release/src/router/zlib/zlib.h",
+      "upstream": "https://zlib.net/"
+    },
+    {
+      "area": "Libraries",
+      "name": "LZ4",
+      "current": "1.9.2",
+      "selection": "OPENVPN=y; OPENCONNECT=y",
+      "source": "release/src/router/lz4/lib/lz4.h",
+      "upstream": "https://github.com/lz4/lz4"
+    },
+    {
+      "area": "Libraries",
+      "name": "LZO",
+      "current": "2.08",
+      "selection": "OPENVPN=y",
+      "source": "release/src/router/lzo/include/lzo/lzoconf.h",
+      "upstream": "https://www.oberhumer.com/opensource/lzo/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libevent",
+      "current": "2.0.21",
+      "selection": "Avahi build dependency; installation not verified",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://libevent.org/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libcap",
+      "current": "2.27",
+      "selection": "FRR=y",
+      "source": "release/src/router/libcap/Make.Rules",
+      "upstream": "https://sites.google.com/site/fullycapable/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libcap-ng",
+      "current": "0.8.4",
+      "selection": "FRR=y; OPENVPN=y",
+      "source": "release/src/router/libcap-ng/configure.ac",
+      "upstream": "https://github.com/stevegrubb/libcap-ng"
+    },
+    {
+      "area": "Libraries",
+      "name": "libdaemon",
+      "current": "0.14",
+      "selection": "MDNS=y",
+      "source": "release/src/router/libdaemon/configure.ac",
+      "upstream": "http://0pointer.de/lennart/projects/libdaemon/"
+    },
+    {
+      "area": "Libraries",
+      "name": "Expat",
+      "current": "2.8.3",
+      "selection": "MDNS=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/libexpat/libexpat"
+    },
+    {
+      "area": "Libraries",
+      "name": "ncurses",
+      "current": "6.0",
+      "selection": "FRR=y; HTOP=y; TRACEROUTE=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://invisible-island.net/ncurses/"
+    },
+    {
+      "area": "Libraries",
+      "name": "readline",
+      "current": "8.1",
+      "selection": "FRR=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://tiswww.case.edu/php/chet/readline/rltop.html"
+    },
+    {
+      "area": "Libraries",
+      "name": "libiconv",
+      "current": "1.14",
+      "selection": "SAMBA3=3.6.x",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://www.gnu.org/software/libiconv/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libusb",
+      "current": "1.0.23",
+      "selection": "USB=y",
+      "source": "release/src/router/libusb10/libusb/version.h",
+      "upstream": "https://github.com/libusb/libusb"
+    },
+    {
+      "area": "Libraries",
+      "name": "libusb-compat",
+      "current": "0.1.7",
+      "selection": "USB=y",
+      "source": "release/src/router/libusb/configure.ac",
+      "upstream": "https://github.com/libusb/libusb-compat-0.1"
+    },
+    {
+      "area": "Libraries",
+      "name": "libmnl",
+      "current": "1.0.4",
+      "selection": "CONNTRACK=y; BCMARM=y",
+      "source": "release/src/router/libmnl-1.0.4/configure.ac",
+      "upstream": "https://netfilter.org/projects/libmnl/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libnfnetlink",
+      "current": "1.0.1",
+      "selection": "CONNTRACK=y; BCMARM=y",
+      "source": "release/src/router/libnfnetlink-1.0.1/configure.ac",
+      "upstream": "https://netfilter.org/projects/libnfnetlink/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libnetfilter_conntrack",
+      "current": "1.0.7",
+      "selection": "CONNTRACK=y",
+      "source": "release/src/router/libnetfilter_conntrack-1.0.7/configure.ac",
+      "upstream": "https://netfilter.org/projects/libnetfilter_conntrack/"
+    },
+    {
+      "area": "Libraries",
+      "name": "libnetfilter_cttimeout",
+      "current": "1.0.0",
+      "selection": "CONNTRACK=y",
+      "source": "release/src/router/libnetfilter_cttimeout-1.0.0/configure.ac",
+      "upstream": "https://netfilter.org/projects/libnetfilter_cttimeout/"
+    },
+    {
+      "area": "Libraries",
+      "name": "OpenPAM",
+      "current": "20130907",
+      "selection": "OPENVPN=y",
+      "source": "release/src/router/openpam/configure.ac",
+      "upstream": "https://www.openpam.org/"
+    },
+    {
+      "area": "Libraries",
+      "name": "SQLite",
+      "current": "3.42.0 in source; installed library provenance not verified",
+      "selection": "Library observed on router",
+      "source": "release/src/router/sqlite/sqlite3.h",
+      "upstream": "https://sqlite.org/"
+    },
+    {
+      "area": "Libraries",
+      "name": "Jansson",
+      "current": "2.7 in build selection",
+      "selection": "TRACEROUTE=y",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/akheron/jansson"
+    },
+    {
+      "area": "Libraries",
+      "name": "uClibc and compiler runtime",
+      "current": "Toolchain-provided; version not verified",
+      "selection": "ARM uClibc toolchain",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://uclibc.org/"
+    },
+    {
+      "area": "Libraries",
+      "name": "ASUS and Broadcom firmware libraries",
+      "current": "Firmware-tree and vendor components; versions not verified",
+      "selection": "shared, libasuslog, libletsencrypt, libasc, libovpn, libpasswd, libbcm, libbcmcrypto, libupnp_arm, mssl, libdisk, ipaddr, bwdpi_stub",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/RMerl/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "Firmware resources and web interface",
+      "current": "Firmware-tree version",
+      "selection": "rom, others and www assembly directories",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "Software and hardware authentication support",
+      "current": "Firmware-tree version; installed outputs not verified",
+      "selection": "sw-hw-auth assembly directory",
+      "source": "release/src/router/sw-hw-auth/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DSL and wireless platform",
+      "name": "spectrum",
+      "current": "Firmware-tree version",
+      "selection": "DSL_TCLINUX=y; observed on router",
+      "source": "release/src/router/spectrum/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "DSL and wireless platform",
+      "name": "Broadcom WPS and utilities",
+      "current": "Vendor components; versions not verified",
+      "selection": "wps_arm and utils_arm assembly directories",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Base system",
+      "name": "taskset",
+      "current": "1.5.0",
+      "selection": "taskset assembly directory; observed on router",
+      "source": "release/src/router/taskset/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
+    },
+    {
+      "area": "Storage tools",
+      "name": "sd-idle",
+      "current": "Bundled; version not verified",
+      "selection": "HD_SPINDOWN=y; observed on router",
+      "source": "release/src/router/Makefile",
+      "upstream": "https://github.com/oivano/asuswrt-merlin.ng"
     }
   ]
 }
