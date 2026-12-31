@@ -3,10 +3,20 @@
 //##########################################################################
 // Build e2fsdroid
 
+package {
+    // See: http://go/android-license-faq
+    // A large-scale-change added 'default_applicable_licenses' to import
+    // all of the 'license_kinds' from "external_e2fsprogs_license"
+    // to get the below license kinds:
+    //   SPDX-license-identifier-Apache-2.0
+    default_applicable_licenses: ["external_e2fsprogs_license"],
+}
+
 cc_binary {
     name: "e2fsdroid",
     host_supported: true,
     recovery_available: true,
+    vendor_available: true,
     defaults: ["e2fsprogs-defaults"],
 
     srcs: [
@@ -32,17 +42,17 @@ cc_binary {
                 "libcrypto",
                 "liblog",
             ],
-            sanitize: {
-                address: false,  // http://b/68387795 - heap overflow in e2fsdroid
-            },
         },
         android: {
+            static_libs: [
+                "libbase",
+            ],
             shared_libs: [
                 "libext2fs",
                 "libext2_com_err",
                 "libext2_misc",
                 "libcutils",
-                "libbase",
+                "liblog",
                 "libselinux",
                 "libcrypto",
             ],

@@ -141,9 +141,18 @@ static int lsattr_dir_proc (const char * dir_name, struct dirent * de,
 {
 	STRUCT_STAT	st;
 	char *path;
-	int dir_len = strlen(dir_name);
+	size_t dir_len = strlen(dir_name), name_len = strlen (de->d_name);
 
-	path = malloc(dir_len + strlen (de->d_name) + 2);
+	if ((dir_len > 1024 * 1024 * 1024) ||
+	    (name_len > 1024 * 1024 * 1024))
+		return -1;
+
+	path = malloc(dir_len + name_len + 2);
+	if (!path) {
+		fputs(_("Couldn't allocate path variable in lsattr_dir_proc\n"),
+			stderr);
+		return -1;
+	}
 
 	if (dir_len && dir_name[dir_len-1] == '/')
 		sprintf (path, "%s%s", dir_name, de->d_name);
@@ -182,6 +191,8 @@ int main (int argc, char ** argv)
 #endif
 	if (argc && *argv)
 		program_name = *argv;
+	else
+		usage();
 	while ((c = getopt (argc, argv, "RVadlvp")) != EOF)
 		switch (c)
 		{

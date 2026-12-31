@@ -32,7 +32,7 @@ static void alloc_string(struct string *s, int len)
 {
 	s->s = malloc(len);
 /* e2fsck_allocate_memory(ctx, len, "logfile name"); */
-	s->len = len;
+	s->len = s->s ? len : 0;
 	s->end = 0;
 }
 
@@ -155,6 +155,9 @@ static void expand_percent_expression(e2fsck_t ctx, char ch,
 	case 'Y':
 		sprintf(buf, "%d", tm->tm_year + 1900);
 		break;
+	default:
+		sprintf(buf, "%%%c", ch);
+		break;
 	}
 	append_string(s, buf, 0);
 }
@@ -180,12 +183,12 @@ static void expand_logfn(e2fsck_t ctx, const char *log_fn, struct string *s)
 	}
 }
 
-static int	outbufsize;
+static size_t	outbufsize;
 static void	*outbuf;
 
 static int do_read(int fd)
 {
-	int	c;
+	ssize_t		c;
 	char		*n;
 	char	buffer[4096];
 
