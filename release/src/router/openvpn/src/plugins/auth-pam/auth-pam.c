@@ -1110,7 +1110,7 @@ pam_auth(const char *service, const struct user_pass *up)
         /* Call PAM to verify username/password */
         if (status == PAM_SUCCESS)
         {
-            status = pam_authenticate(pamh, 0);
+            status = pam_authenticate(pamh, PAM_DISALLOW_NULL_AUTHTOK);
         }
         if (status == PAM_SUCCESS)
         {

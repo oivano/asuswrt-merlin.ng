@@ -968,7 +968,7 @@ void ovpn_write_server_keys(ovpn_sconf_t *sconf, int unit) {
 		     !ovpn_key_exists(OVPN_TYPE_SERVER, unit, OVPN_SERVER_KEY) &&
 		     !ovpn_key_exists(OVPN_TYPE_SERVER, unit, OVPN_SERVER_CERT))
 		{
-			if (ovpn_generate_server_certificates(unit, sconf->tls_keysize ? 2048 : 1024) != 0) {
+			if (ovpn_generate_server_certificates(unit, 2048) != 0) {
 				logmessage("openvpn", "Certificate generation failed for server %d", unit);
 				fclose(fp_client);
 				return;
