@@ -38,8 +38,12 @@ void check_watchdog()
 {
 	int ret;
 	struct stat sb;
-	time_t now;
-	static unsigned long ts_check = 0;
+	long now;
+	static long ts_check = 0;
+	/* heartbeat file change, followed on the uptime clock: wall time jumps
+	 * at the first NTP sync and made a fresh heartbeat look >300 s old */
+	static time_t hb_ctime = 0;
+	static long hb_seen = 0;
 
 	if (rc_reboot_flag_is_set() || rc_upgrade_flag_is_set())
 		return;
@@ -52,7 +56,7 @@ void check_watchdog()
 	if (!watchdog_heartbeat_dir_is_secure())
 		return;
 	ret = lstat(WATCHDOG_HEARTBEAT_FILE, &sb);
-	time(&now);
+	now = uptime();
 
 	if (ts_check && ((now - ts_check) < 60))
 		return;
@@ -60,9 +64,14 @@ void check_watchdog()
 		ts_check = now;
 
 	if (ret == 0 && S_ISREG(sb.st_mode) && sb.st_uid == 0 && sb.st_nlink == 1) {
-		if ((now - sb.st_ctime) > 300) {
+		if (sb.st_ctime != hb_ctime || !hb_seen) {
+			hb_ctime = sb.st_ctime;
+			hb_seen = now;
+		}
+		else if ((now - hb_seen) > 300) {
 			logmessage("check_watchdog", "[%s] restart watchdog for no heartbeat\n", __FUNCTION__);
 			notify_rc("restart_watchdog");
+			hb_seen = now;
 		}
 	}
 }

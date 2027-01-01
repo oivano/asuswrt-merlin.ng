@@ -1056,6 +1056,8 @@ void start_frr(void)
 	FILE *stderr_log;
 	int running = 0;
 	int have_stderr = 0;
+	int lock = -1;
+	pid_t pid = -1;
 
 	if (!is_frr_enabled()) {
 		_dprintf("FRR is not enabled\n");
@@ -1088,7 +1090,29 @@ void start_frr(void)
 		_dprintf("FRR watchfrr already running - no restart required\n");
 		return;
 	}
+
+	/*
+	 * "frrinit.sh start" returns only once watchfrr has brought every daemon
+	 * up, 25-35 s on this CPU. Called from rc's event loop (ntpd_synced) or
+	 * from ip-up, that held up everything behind it, and rc dropped events
+	 * queued meanwhile ("skip the event": restart_dnsmasq, restart_nasapps,
+	 * ipsec_clock_set). Start in the background; the lock and the second
+	 * watchfrr check keep two starts from overlapping.
+	 */
+	pid = fork();
+	if (pid < 0) {
+		logmessage("FRR", "cannot fork, starting in the foreground");
+	}
+	else if (pid > 0)
+		return;
 	else {
+		lock = file_lock("frr-start");
+		if (pidof("watchfrr") > 0) {
+			file_unlock(lock);
+			_exit(0);
+		}
+	}
+	{
 		stderr_log = frr_open_stderr_capture();
 		if (frr_invoke_script_capture("start", stderr_log) != 0) {
 			have_stderr = 1;
@@ -1112,6 +1136,10 @@ void start_frr(void)
 	}
 	if (stderr_log)
 		fclose(stderr_log);
+	if (pid == 0) {
+		file_unlock(lock);
+		_exit(0);
+	}
 }
 
 void stop_frr(void)
