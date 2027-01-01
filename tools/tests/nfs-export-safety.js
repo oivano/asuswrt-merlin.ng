@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '../..');
 const usb = fs.readFileSync(path.join(root, 'release/src/router/rc/usb.c'), 'utf8');
 const page = fs.readFileSync(path.join(root, 'release/src/router/www/Advanced_AiDisk_NFS.asp'), 'utf8');
 const nfsExports = fs.readFileSync(path.join(root,
-    'release/src/router/nfs-utils-1.3.4/support/nfs/exports.c'), 'utf8');
+    'release/src/router/nfs-utils-2.8.5/support/nfs/exports.c'), 'utf8');
 const start = usb.indexOf('void start_nfsd(void)');
 const end = usb.indexOf('void restart_nfsd(void)', start);
 assert.ok(start >= 0 && end > start);

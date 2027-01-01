@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 
 const root = `${__dirname}/../..`;
-const callback = fs.readFileSync(`${root}/release/src/router/nfs-utils-1.3.4/utils/statd/callback.c`, 'utf8');
+const callback = fs.readFileSync(`${root}/release/src/router/nfs-utils-2.8.5/utils/statd/callback.c`, 'utf8');
 const usb = fs.readFileSync(`${root}/release/src/router/rc/usb.c`, 'utf8');
 const firewall = fs.readFileSync(`${root}/release/src/router/rc/firewall.c`, 'utf8');
 const rcHeader = fs.readFileSync(`${root}/release/src/router/rc/rc.h`, 'utf8');
