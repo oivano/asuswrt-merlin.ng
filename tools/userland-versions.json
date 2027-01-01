@@ -6,7 +6,7 @@
       "6relayd", "acme.sh", "acsd_arm", "ahs", "avahi", "bridge", "busybox",
       "bwdpi_stub", "conntrack", "cstats", "curl", "dnscrypt-proxy", "dnsmasq",
       "dropbear", "dsl_drv_tool", "e2fsprogs", "eapd_arm/linux", "ebtables",
-      "emf_arm", "expat-2.8.3", "frr", "haveged", "hotplug2", "htop", "httpd",
+      "emf_arm", "expat-2.11.0", "frr", "haveged", "hotplug2", "htop", "httpd",
       "hub-ctrl", "igmpproxy", "igs_arm", "inadyn", "infosvr", "ipaddr",
       "iproute2-3.x", "ipset-7.6", "iptables-1.4.x", "jansson-2.7", "json-c",
       "libasc", "libasuslog", "libbcm", "libbcmcrypto", "libcap", "libcap-ng",
@@ -85,7 +85,7 @@
       "libcap": ["libcap"],
       "libcap-ng": ["libcap-ng"],
       "libdaemon": ["libdaemon"],
-      "Expat": ["expat-2.8.3"],
+      "Expat": ["expat-2.11.0"],
       "ncurses": ["ncurses-6.0"],
       "readline": ["readline-8.1"],
       "libiconv": ["libiconv-1.14"],
@@ -699,7 +699,7 @@
     {
       "area": "Libraries",
       "name": "Expat",
-      "current": "2.8.3",
+      "current": "2.11.0",
       "selection": "MDNS=y",
       "source": "release/src/router/Makefile",
       "upstream": "https://github.com/libexpat/libexpat"
