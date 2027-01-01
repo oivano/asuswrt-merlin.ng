@@ -8350,7 +8350,7 @@ SHA256sum: 167d05e19a05631914d6ea17c2427f24ef144cf7107c7df7072e81180795f18a
 Size: 11601
 Installed-Size: 40960
 Filename: libnfnetlink_1.0.1-1_arm.ipk
-Source: ftp://ftp.netfilter.org/pub/libnfnetlink/libnfnetlink-1.0.1.tar.bz2
+Source: https://netfilter.org/projects/libnfnetlink/files/libnfnetlink-1.0.2.tar.bz2
 Description: Low-level library for netfilter related kernel/userspace communication.
 
 

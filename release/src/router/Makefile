@@ -887,7 +887,7 @@ endif
 endif
 
 obj-$(RTCONFIG_CONNTRACK) += conntrack
-obj-$(RTCONFIG_CONNTRACK) += libnfnetlink-1.0.1
+obj-$(RTCONFIG_CONNTRACK) += libnfnetlink-1.0.2
 obj-$(RTCONFIG_CONNTRACK) += libmnl-1.0.5
 obj-$(RTCONFIG_CONNTRACK) += libnetfilter_conntrack-1.0.7
 obj-$(RTCONFIG_CONNTRACK) += libnetfilter_cttimeout-1.0.0
@@ -1559,7 +1559,7 @@ obj-$(RTCONFIG_NFCM) += libev-4.33
 obj-$(RTCONFIG_NFCM) += sqlite
 obj-$(RTCONFIG_NFCM) += json-c
 obj-$(RTCONFIG_NFCM) += nfcm
-obj-$(RTCONFIG_NFCM) += libnfnetlink-1.0.1
+obj-$(RTCONFIG_NFCM) += libnfnetlink-1.0.2
 obj-$(RTCONFIG_NFCM) += libmnl-1.0.5
 obj-$(RTCONFIG_NFCM) += libnetfilter_conntrack-1.0.7
 obj-$(RTCONFIG_NFCM) += libnetfilter_cttimeout-1.0.0
@@ -1594,7 +1594,7 @@ obj-y += cstats
 endif
 
 ifeq ($(RTCONFIG_BCMARM),y)
-obj-y += libnfnetlink-1.0.1
+obj-y += libnfnetlink-1.0.2
 obj-y += libmnl-1.0.5
 obj-y += ipset-7.6
 endif
@@ -2849,7 +2849,7 @@ httpd_uam: shared $(if $(BCM_502L07P2),ethctl_lib) nvram$(BCMEX)$(EX7) libdisk $
 httpd_uam-install:
 	$(MAKE) -C httpd_uam INSTALLDIR=$(INSTALLDIR)/httpd_uam install
 
-conntrack: libnfnetlink-1.0.1 libmnl-1.0.5 libnetfilter_conntrack-1.0.7 libnetfilter_cttimeout-1.0.0 conntrack/Makefile
+conntrack: libnfnetlink-1.0.2 libmnl-1.0.5 libnetfilter_conntrack-1.0.7 libnetfilter_cttimeout-1.0.0 conntrack/Makefile
 	$(MAKE) -C conntrack
 
 conntrack/Makefile:
@@ -2858,7 +2858,7 @@ conntrack/Makefile:
 
 conntrack-configure:
 	( cd conntrack ; \
-		LIBNFNETLINK_CFLAGS="-L$(TOP)/libnfnetlink-1.0.1/src/.libs" \
+		LIBNFNETLINK_CFLAGS="-L$(TOP)/libnfnetlink-1.0.2/src/.libs" \
 		LIBNFNETLINK_LIBS="-lnfnetlink" \
 		LIBMNL_CFLAGS="-L$(TOP)/libmnl-1.0.5/src/.libs" \
 		LIBMNL_LIBS="-lmnl" \
@@ -2866,7 +2866,7 @@ conntrack-configure:
 		LIBNETFILTER_CONNTRACK_LIBS="-lnetfilter_conntrack" \
 		LIBNETFILTER_CTTIMEOUT_CFLAGS="-L$(TOP)/libnetfilter_cttimeout-1.0.0/src/.libs" \
 		LIBNETFILTER_CTTIMEOUT_LIBS="-lnetfilter_cttimeout" \
-		CFLAGS="$(CFLAGS) -I$(TOP)/libnfnetlink-1.0.1/include/ -I$(TOP)/libmnl-1.0.5/include -I$(TOP)/libnfnetlink-1.0.1/include/ -I$(TOP)/libnetfilter_conntrack-1.0.7/include/ -I$(TOP)/libnetfilter_cttimeout-1.0.0/include/ -L$(TOP)/libnfnetlink-1.0.1/src/.libs -lnfnetlink -L$(TOP)/libmnl-1.0.5/src/.libs -lmnl" \
+		CFLAGS="$(CFLAGS) -I$(TOP)/libnfnetlink-1.0.2/include/ -I$(TOP)/libmnl-1.0.5/include -I$(TOP)/libnfnetlink-1.0.2/include/ -I$(TOP)/libnetfilter_conntrack-1.0.7/include/ -I$(TOP)/libnetfilter_cttimeout-1.0.0/include/ -L$(TOP)/libnfnetlink-1.0.2/src/.libs -lnfnetlink -L$(TOP)/libmnl-1.0.5/src/.libs -lmnl" \
 		$(CONFIGURE) \
 		--disable-cthelper \
 		--prefix=/usr \
@@ -2882,27 +2882,27 @@ conntrack-clean:
 	[ ! -f conntrack/Makefile ] || $(MAKE) -C conntrack distclean
 	@rm -f conntrack/Makefile
 
-libnfnetlink-1.0.1: libnfnetlink-1.0.1/Makefile
-	$(MAKE) -C libnfnetlink-1.0.1
+libnfnetlink-1.0.2: libnfnetlink-1.0.2/Makefile
+	$(MAKE) -C libnfnetlink-1.0.2
 
-libnfnetlink-1.0.1/Makefile:
-	$(MAKE) libnfnetlink-1.0.1-configure
+libnfnetlink-1.0.2/Makefile:
+	$(MAKE) libnfnetlink-1.0.2-configure
 
-libnfnetlink-1.0.1-configure:
-	( cd libnfnetlink-1.0.1 && autoreconf -i -f ; \
+libnfnetlink-1.0.2-configure:
+	( cd libnfnetlink-1.0.2 && autoreconf -i -f ; \
 		$(CONFIGURE) \
 		--prefix=/usr \
 		--bindir=/usr/sbin \
 		--libdir=/usr/lib \
 	)
 
-libnfnetlink-1.0.1-install:
-	install -D libnfnetlink-1.0.1/src/.libs/libnfnetlink.so $(INSTALLDIR)/libnfnetlink-1.0.1/usr/lib/libnfnetlink.so.0
-	$(STRIP) $(INSTALLDIR)/libnfnetlink-1.0.1/usr/lib/libnfnetlink.so.0
+libnfnetlink-1.0.2-install:
+	install -D libnfnetlink-1.0.2/src/.libs/libnfnetlink.so $(INSTALLDIR)/libnfnetlink-1.0.2/usr/lib/libnfnetlink.so.0
+	$(STRIP) $(INSTALLDIR)/libnfnetlink-1.0.2/usr/lib/libnfnetlink.so.0
 
-libnfnetlink-1.0.1-clean:
-	[ ! -f libnfnetlink-1.0.1/Makefile ] || $(MAKE) -C libnfnetlink-1.0.1 distclean
-	@rm -f libnfnetlink-1.0.1/Makefile
+libnfnetlink-1.0.2-clean:
+	[ ! -f libnfnetlink-1.0.2/Makefile ] || $(MAKE) -C libnfnetlink-1.0.2 distclean
+	@rm -f libnfnetlink-1.0.2/Makefile
 
 libmnl-1.0.5: libmnl-1.0.5/Makefile
 	$(MAKE) -C $@ && $(MAKE) $@-stage
@@ -2931,7 +2931,7 @@ libmnl-1.0.5-clean:
 	[ ! -f libmnl-1.0.5/Makefile ] || $(MAKE) -C libmnl-1.0.5 distclean
 	@rm -f libmnl-1.0.5/Makefile
 
-libnetfilter_conntrack-1.0.7: libnfnetlink-1.0.1 libmnl-1.0.5 libnetfilter_conntrack-1.0.7/Makefile
+libnetfilter_conntrack-1.0.7: libnfnetlink-1.0.2 libmnl-1.0.5 libnetfilter_conntrack-1.0.7/Makefile
 	$(MAKE) -C libnetfilter_conntrack-1.0.7
 
 libnetfilter_conntrack-1.0.7/Makefile:
@@ -2940,11 +2940,11 @@ libnetfilter_conntrack-1.0.7/Makefile:
 
 libnetfilter_conntrack-1.0.7-configure:
 	( cd libnetfilter_conntrack-1.0.7 ; \
-		LIBNFNETLINK_CFLAGS="-L$(TOP)/libnfnetlink-1.0.1/src/.libs" \
+		LIBNFNETLINK_CFLAGS="-L$(TOP)/libnfnetlink-1.0.2/src/.libs" \
 		LIBNFNETLINK_LIBS="-lnfnetlink" \
 		LIBMNL_CFLAGS="-L$(TOP)/libmnl-1.0.5/src/.libs" \
 		LIBMNL_LIBS="-lmnl" \
-		CFLAGS="$(CFLAGS) -I$(TOP)/libnfnetlink-1.0.1/include/ -I$(TOP)/libmnl-1.0.5/include -L$(TOP)/libnfnetlink-1.0.1/src/.libs -lnfnetlink -L$(TOP)/libmnl-1.0.5/src/.libs -lmnl" \
+		CFLAGS="$(CFLAGS) -I$(TOP)/libnfnetlink-1.0.2/include/ -I$(TOP)/libmnl-1.0.5/include -L$(TOP)/libnfnetlink-1.0.2/src/.libs -lnfnetlink -L$(TOP)/libmnl-1.0.5/src/.libs -lmnl" \
 		$(CONFIGURE) \
 		--prefix=/usr \
 		--bindir=/usr/sbin \
@@ -3498,7 +3498,7 @@ else
 		CFLAGS="-Os $(EXTRACFLAGS) -U CONFIG_NVRAM_SIZE"
 endif
 
-iptables-1.4.x: iptables-1.4.x/Makefile libnfnetlink-1.0.1
+iptables-1.4.x: iptables-1.4.x/Makefile libnfnetlink-1.0.2
 	@$(SEP)
 	$(MAKE) -C $@ KERNEL_DIR=$(LINUX_INC_DIR) COPT_FLAGS="-Os $(EXTRACFLAGS) -U CONFIG_NVRAM_SIZE"
 #		CFLAGS="-Wall -Os -D_GNU_SOURCE $(EXTRACFLAGS) -I$(TOP)/libnfnetlink/include" \

@@ -12,7 +12,7 @@
       "libasc", "libasuslog", "libbcm", "libbcmcrypto", "libcap", "libcap-ng",
       "libdaemon", "libdisk", "libiconv-1.14", "libletsencrypt", "libmnl-1.0.5",
       "libnetfilter_conntrack-1.0.7", "libnetfilter_cttimeout-1.0.0",
-      "libnfnetlink-1.0.1", "libovpn", "libpasswd", "libupnp_arm", "libusb",
+      "libnfnetlink-1.0.2", "libovpn", "libpasswd", "libupnp_arm", "libusb",
       "libusb10", "libxml2", "libyang2", "lltdc", "lz4", "lzo", "ministun",
       "miniupnpd", "mssl", "mtr", "nas_arm", "ncurses-6.0", "ndisc6",
       "netstat-nat", "networkmap", "nfs-utils-2.8.5", "nvram_arm", "odhcp6c",
@@ -92,7 +92,7 @@
       "libusb": ["libusb10"],
       "libusb-compat": ["libusb"],
       "libmnl": ["libmnl-1.0.5"],
-      "libnfnetlink": ["libnfnetlink-1.0.1"],
+      "libnfnetlink": ["libnfnetlink-1.0.2"],
       "libnetfilter_conntrack": ["libnetfilter_conntrack-1.0.7"],
       "libnetfilter_cttimeout": ["libnetfilter_cttimeout-1.0.0"],
       "OpenPAM": ["openpam"],
@@ -757,7 +757,7 @@
       "name": "libnfnetlink",
       "current": "1.0.1",
       "selection": "CONNTRACK=y; BCMARM=y",
-      "source": "release/src/router/libnfnetlink-1.0.1/configure.ac",
+      "source": "release/src/router/libnfnetlink-1.0.2/configure.ac",
       "upstream": "https://netfilter.org/projects/libnfnetlink/"
     },
     {
