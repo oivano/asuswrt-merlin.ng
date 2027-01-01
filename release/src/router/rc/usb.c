@@ -3020,7 +3020,11 @@ void hotplug_usb(void)
 				if (mount_partition(devname, host, NULL, device, EFH_HP_ADD)) {
 _dprintf("restart_nas_services(%d): test 5.\n", getpid());
 					//restart_nas_services(1, 1, 0); // restart all NAS applications
-					notify_rc_and_wait("restart_nasapps");
+					/* rc can be busy for longer than notify_rc_and_wait()
+					 * waits (e.g. a dnsmasq restart with add-on postconf
+					 * scripts right after the mount), and the event was then
+					 * dropped: the file services did not start */
+					notify_rc_and_wait_2min("restart_nasapps");
 				}
 				TRACE_PT(" end of mount\n");
 			}

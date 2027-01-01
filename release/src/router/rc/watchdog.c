@@ -7429,7 +7429,9 @@ void dnsmasq_check()
 	dnsmasq_blocklist_log_check();
 #endif
 
-	if (!pids("dnsmasq")) {
+	/* rc is (re)starting it right now: a second start from here only queues
+	 * another full dnsmasq start (with its postconf scripts) behind it */
+	if (!pids("dnsmasq") && !strstr(nvram_safe_get("rc_service"), "dnsmasq")) {
 #if defined(RTL_WTDOG)
 		stop_rtl_watchdog();
 #endif
