@@ -10,7 +10,7 @@
       "hub-ctrl", "igmpproxy", "igs_arm", "inadyn", "infosvr", "ipaddr",
       "iproute2-3.x", "ipset-7.6", "iptables-1.4.x", "jansson-2.7", "json-c",
       "libasc", "libasuslog", "libbcm", "libbcmcrypto", "libcap", "libcap-ng",
-      "libdaemon", "libdisk", "libiconv-1.14", "libletsencrypt", "libmnl-1.0.4",
+      "libdaemon", "libdisk", "libiconv-1.14", "libletsencrypt", "libmnl-1.0.5",
       "libnetfilter_conntrack-1.0.7", "libnetfilter_cttimeout-1.0.0",
       "libnfnetlink-1.0.1", "libovpn", "libpasswd", "libupnp_arm", "libusb",
       "libusb10", "libxml2", "libyang2", "lltdc", "lz4", "lzo", "ministun",
@@ -91,7 +91,7 @@
       "libiconv": ["libiconv-1.14"],
       "libusb": ["libusb10"],
       "libusb-compat": ["libusb"],
-      "libmnl": ["libmnl-1.0.4"],
+      "libmnl": ["libmnl-1.0.5"],
       "libnfnetlink": ["libnfnetlink-1.0.1"],
       "libnetfilter_conntrack": ["libnetfilter_conntrack-1.0.7"],
       "libnetfilter_cttimeout": ["libnetfilter_cttimeout-1.0.0"],
@@ -747,9 +747,9 @@
     {
       "area": "Libraries",
       "name": "libmnl",
-      "current": "1.0.4",
+      "current": "1.0.5",
       "selection": "CONNTRACK=y; BCMARM=y",
-      "source": "release/src/router/libmnl-1.0.4/configure.ac",
+      "source": "release/src/router/libmnl-1.0.5/configure.ac",
       "upstream": "https://netfilter.org/projects/libmnl/"
     },
     {

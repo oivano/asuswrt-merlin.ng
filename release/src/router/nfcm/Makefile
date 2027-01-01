@@ -6,13 +6,13 @@
 include ../common.mak
 
 CFLAGS += -I$(TOP)/libev-4.33 -I$(TOP)/libnfnetlink-1.0.1/include 
-CFLAGS += -I$(TOP)/libmnl-1.0.4/include -I$(TOP)/libnfnetlink-1.0.1/include 
+CFLAGS += -I$(TOP)/libmnl-1.0.5/include -I$(TOP)/libnfnetlink-1.0.1/include 
 CFLAGS += -I$(TOP)/libnetfilter_conntrack-1.0.7/include -I$(TOP)/sqlite -DSQL -I$(TOP)/json-c
 CFLAGS += -I$(TOP)/shared
 
 LDFLAGS += -L$(TOP)/libev-4.33/.libs -lev 
 LDFLAGS += -L$(TOP)/libnfnetlink-1.0.1/src/.libs -lnfnetlink 
-LDFLAGS += -L$(TOP)/libmnl-1.0.4/src/.libs -lmnl 
+LDFLAGS += -L$(TOP)/libmnl-1.0.5/src/.libs -lmnl 
 LDFLAGS += -L$(TOP)/libnetfilter_conntrack-1.0.7/src/.libs -lnetfilter_conntrack
 LDFLAGS += -L$(TOP)/sqlite/.libs -lsqlite3
 LDFLAGS += -L$(TOP)/json-c/.libs -ljson-c
