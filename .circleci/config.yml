@@ -145,7 +145,7 @@ jobs:
               usr/bin/dropbearmulti \
               usr/sbin/httpd usr/sbin/dnsmasq usr/sbin/miniupnpd usr/sbin/infosvr \
               usr/sbin/openvpn usr/sbin/avahi-daemon usr/sbin/samba_multicall \
-              usr/sbin/nfsd usr/sbin/statd usr/sbin/portmap \
+              usr/sbin/nfsd usr/sbin/mountd usr/sbin/statd usr/sbin/sm-notify usr/sbin/portmap \
               usr/sbin/pppd usr/sbin/pppoe-relay usr/sbin/odhcp6c \
               usr/sbin/igmpproxy usr/sbin/udpxy usr/sbin/openconnect \
               usr/sbin/wsdd2 usr/sbin/phddns \
