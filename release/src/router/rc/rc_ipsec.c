@@ -5321,11 +5321,16 @@ static void _ipsec_restart_local_dns(const char *peer_net)
 	restart = unlink(pending) == 0;
 	if (!restart && errno != ENOENT)
 		restart = 1;
+	file_unlock(lock);
+	/* The tunnel comes up while rc is busy with the boot's other events
+	 * (Diversion's restart_dnsmasq after the USB mount): a plain
+	 * "service restart_dnscrypt" was dropped after rc's short wait ("skip
+	 * the event"), and dnscrypt-proxy stayed on the path it started on.
+	 * This worker is detached and holds no lock now, so it can wait. */
 	if (restart && nvram_get_int("dnscrypt_enable")) {
 		logmessage("ipsec_route", "full tunnel callback: restarting dnscrypt-proxy");
-		_eval(argv, NULL, 0, &pid);
+		notify_rc_and_wait_2min("restart_dnscrypt");
 	}
-	file_unlock(lock);
 	_exit(0);
 
 restart_worker:

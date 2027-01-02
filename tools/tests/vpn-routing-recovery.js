@@ -35,7 +35,7 @@ assert.match(dnsRestart, /ipsec_state_open\(.*?, 1\)/);
 assert.match(dnsRestart, /fork\(\)/);
 assert.match(dnsRestart, /delay = 2;[\s\S]*?sleep\(delay\)/);
 assert.match(dnsRestart, /dup2\(fd, STDOUT_FILENO\)/);
-assert.match(dnsRestart, /file_lock\("ipsec-dns"\);[\s\S]*?unlink\(pending\) == 0;[\s\S]*?nvram_get_int\("dnscrypt_enable"\)[\s\S]*?_eval\(argv, NULL, 0, &pid\);[\s\S]*?file_unlock\(lock\)/);
+assert.match(dnsRestart, /file_lock\("ipsec-dns"\);[\s\S]*?unlink\(pending\) == 0;[\s\S]*?file_unlock\(lock\);[\s\S]*?nvram_get_int\("dnscrypt_enable"\)[\s\S]*?notify_rc_and_wait_2min\("restart_dnscrypt"\);/);
 assert.match(dnsRestart, /pid < 0\)\s*goto restart_dns/);
 assert.match(dnsRestart, /restart_dns:[\s\S]*?_eval\(argv, NULL, 0, &pid\)/);
 assert.match(dnsRestart, /"service", "restart_dnscrypt"/);
