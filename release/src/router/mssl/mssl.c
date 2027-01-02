@@ -524,7 +524,10 @@ int mssl_init_ex(char *cert, char *priv, char *ciphers)
 				 SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
 
 	// Setup EC support
-#ifdef NID_X9_62_prime256v1
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
+	// Use OpenSSL's default groups, which prefer the post-quantum hybrid X25519MLKEM768.
+	// SSL_CTX_set_tmp_ecdh() would restrict us to P-256.
+#elif defined(NID_X9_62_prime256v1)
 	EC_KEY *ecdh = NULL;
 	if ((ecdh = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1)) != NULL) {
 		SSL_CTX_set_tmp_ecdh(ctx, ecdh);
