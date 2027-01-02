@@ -367,9 +367,11 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 		}
 	}
 
+	/* the request stays on the retransmit list: it is still linked there,
+	 * and a response that no handler accepts (spoofed, unsigned) must not
+	 * end it */
 	DBGPRINT(RT_DEBUG_ERROR,"No RADIUS RX handler found (type=%d code=%d id=%d) - dropping "
 		   "packet\n", msg_type, msg->hdr->code, msg->hdr->identifier);
-	Radius_client_msg_free(req);
 
  fail:
 	Radius_msg_free(msg);

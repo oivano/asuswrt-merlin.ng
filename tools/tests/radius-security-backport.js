@@ -31,4 +31,9 @@ for (const key of ['customClient', 'wpaClient']) {
   assert(text[key].includes('Remove ACKed RADIUS packet from retransmit list'));
 }
 
+// a response no handler accepts leaves the request linked for retransmission;
+// freeing it there would leave a dangling entry on the list
+const customTail = text.customClient.slice(text.customClient.indexOf('No RADIUS RX handler found'));
+assert(!/^\s*Radius_client_msg_free\(req\);/m.test(customTail.slice(0, customTail.indexOf(' fail:'))));
+
 console.log('radius-security-backport: PASS');
