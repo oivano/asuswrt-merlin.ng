@@ -7456,7 +7456,11 @@ void dnsmasq_check()
 	}
 #endif
 #ifdef RTCONFIG_DNSCRYPT
-	else if (nvram_get_int("dnscrypt_enable") && nvram_get_int("ntp_ready") && !pids("dnscrypt-proxy")) {
+	/* stop_dnsmasq() also stops dnscrypt-proxy and start_dnsmasq() starts
+	 * it again: while rc runs a dnsmasq or dnscrypt event it is down on
+	 * purpose, and a start from here only queues a redundant event */
+	else if (nvram_get_int("dnscrypt_enable") && nvram_get_int("ntp_ready") && !pids("dnscrypt-proxy") &&
+		 !strstr(nvram_safe_get("rc_service"), "dnsmasq") && !strstr(nvram_safe_get("rc_service"), "dnscrypt")) {
 #if defined(RTL_WTDOG)
 		stop_rtl_watchdog();
 #endif
