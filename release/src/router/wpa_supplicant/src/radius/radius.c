@@ -607,6 +607,11 @@ int radius_msg_verify_msg_auth(struct radius_msg *msg, const u8 *secret,
 		return 1;
 	}
 
+	if (attr->length != sizeof(*attr) + MD5_MAC_LEN) {
+		printf("Invalid Message-Authenticator length\n");
+		return 1;
+	}
+
 	os_memcpy(orig, attr + 1, MD5_MAC_LEN);
 	os_memset(attr + 1, 0, MD5_MAC_LEN);
 	if (req_auth) {

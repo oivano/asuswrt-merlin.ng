@@ -354,6 +354,12 @@ int Radius_msg_verify(struct radius_msg *msg, u8 *secret, size_t secret_len, str
 		return 1;
 	}
 
+	if (attr->length != sizeof(*attr) + MD5_MAC_LEN)
+	{
+		DBGPRINT(RT_DEBUG_ERROR,"Invalid Message-Authenticator length\n");
+		return 1;
+	}
+
 	memcpy(orig, attr + 1, MD5_MAC_LEN);
 	memset(attr + 1, 0, MD5_MAC_LEN);
 	memcpy(orig_authenticator, msg->hdr->authenticator, sizeof(orig_authenticator));

@@ -285,7 +285,7 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 	struct radius_msg *msg;
 	struct radius_rx_handler *handlers;
 	size_t num_handlers;
-	struct radius_msg_list *req, *prev_req;
+	struct radius_msg_list *req, *prev_req, *r;
 
 	DBGPRINT(RT_DEBUG_TRACE, "RADIUS_CLIENT_RECEIVE : msg_type= %d \n", msg_type);
 	len = recv(sock, buf, sizeof(buf), 0);
@@ -319,7 +319,6 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 	handlers = rtapd->radius->auth_handlers;
 	num_handlers = rtapd->radius->num_auth_handlers;
 
-	prev_req = NULL;
 	req = rtapd->radius->msgs;
 	while (req)
 	{
@@ -328,7 +327,6 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 		if (req->msg_type == msg_type && req->msg->hdr->identifier == msg->hdr->identifier)
 			break;
 
-		prev_req = req;
 		req = req->next;
 	}
 
@@ -336,13 +334,6 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 	{
 		goto fail;
 	}
-
-	/* Remove ACKed RADIUS packet from retransmit list */
-	if (prev_req)
-		prev_req->next = req->next;
-	else
-		rtapd->radius->msgs = req->next;
-	rtapd->radius->num_msgs--;
 
 	for (i = 0; i < num_handlers; i++)
 	{
@@ -355,6 +346,19 @@ static void Radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
 			free(msg);
 			/* continue */
 			case RADIUS_RX_QUEUED:
+			/* Remove ACKed RADIUS packet from retransmit list */
+			prev_req = NULL;
+			for (r = rtapd->radius->msgs; r; r = r->next)
+			{
+				if (r == req)
+					break;
+				prev_req = r;
+			}
+			if (prev_req)
+				prev_req->next = req->next;
+			else
+				rtapd->radius->msgs = req->next;
+			rtapd->radius->num_msgs--;
 			Radius_client_msg_free(req);
 			return;
 			case RADIUS_RX_UNKNOWN:
